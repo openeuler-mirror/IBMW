@@ -115,19 +115,19 @@ struct Slot final {
 };
 
 struct Binding final {
-    std::string run_id;
-    std::string capability_id;
-    std::string path_id;
-    std::string deployment_mode;
-    std::string topology_sha256;
-    std::string topology_generation;
+    std::string runId;
+    std::string capabilityId;
+    std::string pathId;
+    std::string deploymentMode;
+    std::string topologySha256;
+    std::string topologyGeneration;
     RuntimeMode mode = RuntimeMode::off;
 
     bool operator==(const Binding& rhs) const
     {
-        return run_id == rhs.run_id && capability_id == rhs.capability_id && path_id == rhs.path_id &&
-               deployment_mode == rhs.deployment_mode && topology_sha256 == rhs.topology_sha256 &&
-               topology_generation == rhs.topology_generation && mode == rhs.mode;
+        return runId == rhs.runId && capabilityId == rhs.capabilityId && pathId == rhs.pathId &&
+               deploymentMode == rhs.deploymentMode && topologySha256 == rhs.topologySha256 &&
+               topologyGeneration == rhs.topologyGeneration && mode == rhs.mode;
     }
 };
 
@@ -142,8 +142,8 @@ std::atomic<uint64_t> sampled_out_count{0};
 std::atomic<uint64_t> accepted_count{0};
 std::atomic<uint64_t> exported_count{0};
 std::atomic<uint64_t> export_discarded_count{0};
-constexpr uint64_t kProducerGateClosed = uint64_t{1} << 63;
-constexpr uint64_t kProducerGateCountMask = ~kProducerGateClosed;
+constexpr uint64_t PRODUCER_GATE_CLOSED = uint64_t{1} << 63;
+constexpr uint64_t PRODUCER_GATE_COUNT_MASK = ~PRODUCER_GATE_CLOSED;
 std::atomic<uint64_t> producer_gate{0};
 std::atomic<uint32_t> owner_count{0};
 std::atomic<RuntimeMode> runtime_mode{RuntimeMode::off};
@@ -207,7 +207,7 @@ public:
         }
         uint64_t gate = producer_gate.load(std::memory_order_acquire);
         for (;;) {
-            if ((gate & kProducerGateClosed) != 0 || (gate & kProducerGateCountMask) == kProducerGateCountMask) {
+            if ((gate & PRODUCER_GATE_CLOSED) != 0 || (gate & PRODUCER_GATE_COUNT_MASK) == PRODUCER_GATE_COUNT_MASK) {
                 return;
             }
             if (producer_gate.compare_exchange_weak(gate, gate + 1, std::memory_order_acq_rel,
@@ -241,13 +241,13 @@ thread_local std::unique_ptr<ProducerAdmission> exact_callback_admission;
 
 void CloseProducerGateAndSeal() noexcept
 {
-    producer_gate.fetch_or(kProducerGateClosed, std::memory_order_acq_rel);
+    producer_gate.fetch_or(PRODUCER_GATE_CLOSED, std::memory_order_acq_rel);
     sealed.store(true, std::memory_order_release);
 }
 
 void WaitForProducers() noexcept
 {
-    while ((producer_gate.load(std::memory_order_acquire) & kProducerGateCountMask) != 0) {
+    while ((producer_gate.load(std::memory_order_acquire) & PRODUCER_GATE_COUNT_MASK) != 0) {
         std::this_thread::yield();
     }
 }
@@ -480,15 +480,15 @@ std::string MetaJson()
 {
     std::ostringstream out;
     out << "{\"schema\":\"mw_perf.dds_comm_trace.meta.v1\",";
-    out << "\"run_id\":\"" << binding.run_id << "\",";
-    out << "\"capability_id\":\"" << binding.capability_id << "\",";
-    out << "\"path_id\":\"" << binding.path_id << "\",";
-    out << "\"deployment_mode\":\"" << binding.deployment_mode << "\",";
+    out << "\"run_id\":\"" << binding.runId << "\",";
+    out << "\"capability_id\":\"" << binding.capabilityId << "\",";
+    out << "\"path_id\":\"" << binding.pathId << "\",";
+    out << "\"deployment_mode\":\"" << binding.deploymentMode << "\",";
     out << "\"finalized\":true,";
     out << "\"stream_id\":\"" << stream_hex << "\",";
     out << "\"producer_pid\":" << process_id << ',' << "\"producer_start_time_ticks\":" << process_start_ticks << ',';
-    out << "\"topology_generation\":\"" << binding.topology_generation << "\",";
-    out << "\"topology_sha256\":\"" << binding.topology_sha256 << "\",";
+    out << "\"topology_generation\":\"" << binding.topologyGeneration << "\",";
+    out << "\"topology_sha256\":\"" << binding.topologySha256 << "\",";
     out << "\"trace_mode\":\"" << ModeName(binding.mode) << "\",";
     out << "\"sampling_algorithm\":" << static_cast<unsigned>(SamplingAlgorithm(binding.mode)) << ',';
     out << "\"sampling_permyriad\":" << SamplingPermyriad(binding.mode) << "}\n";
@@ -672,7 +672,7 @@ SnapshotV1 Snapshot() noexcept
 {
     const bool capturedSealed = sealed.load(std::memory_order_acquire);
     const uint32_t active =
-        static_cast<uint32_t>(producer_gate.load(std::memory_order_acquire) & kProducerGateCountMask);
+        static_cast<uint32_t>(producer_gate.load(std::memory_order_acquire) & PRODUCER_GATE_COUNT_MASK);
     return SnapshotV1{kAbiVersion,
                       sizeof(SnapshotV1),
                       dropped_count.load(),
@@ -688,7 +688,7 @@ SnapshotV2 Snapshot2() noexcept
 {
     const bool capturedSealed = sealed.load(std::memory_order_acquire);
     const uint32_t active =
-        static_cast<uint32_t>(producer_gate.load(std::memory_order_acquire) & kProducerGateCountMask);
+        static_cast<uint32_t>(producer_gate.load(std::memory_order_acquire) & PRODUCER_GATE_COUNT_MASK);
     return SnapshotV2{kAbiVersionV2,
                       sizeof(SnapshotV2),
                       dropped_count.load(),
@@ -740,7 +740,7 @@ size_t ExactDrain(ExactEvent* output, size_t capacity) noexcept
     return count;
 }
 
-const ExactQuery exact_query{kSchemaVersion, sizeof(ExactQuery), &ExactDrain, &ExactSnapshotNow};
+const ExactQuery EXACT_QUERY{kSchemaVersion, sizeof(ExactQuery), &ExactDrain, &ExactSnapshotNow};
 
 void RequestSeal() noexcept
 {
@@ -765,7 +765,7 @@ void QuerySeal() noexcept
     CloseProducerGateAndSeal();
 }
 
-const QueryV1 query{kAbiVersion, sizeof(QueryV1), 0, &QueryInitialize, &QueryDrain, &Snapshot, &QuerySeal};
+const QueryV1 QUERY{kAbiVersion, sizeof(QueryV1), 0, &QueryInitialize, &QueryDrain, &Snapshot, &QuerySeal};
 
 void ResetCountersAndRing() noexcept
 {
@@ -814,10 +814,10 @@ std::string SealJson(bool finalized)
 {
     std::ostringstream out;
     out << "{\"schema\":\"mw_perf.dds_comm_trace.seal.v1\",";
-    out << "\"run_id\":\"" << binding.run_id << "\",";
-    out << "\"capability_id\":\"" << binding.capability_id << "\",";
-    out << "\"path_id\":\"" << binding.path_id << "\",";
-    out << "\"deployment_mode\":\"" << binding.deployment_mode << "\",";
+    out << "\"run_id\":\"" << binding.runId << "\",";
+    out << "\"capability_id\":\"" << binding.capabilityId << "\",";
+    out << "\"path_id\":\"" << binding.pathId << "\",";
+    out << "\"deployment_mode\":\"" << binding.deploymentMode << "\",";
     out << "\"finalized\":" << (finalized ? "true" : "false") << ',' << "\"stream_id\":\"" << stream_hex << "\",";
     out << "\"producer_pid\":" << process_id << ',' << "\"producer_start_time_ticks\":" << process_start_ticks << ',';
     out << "\"trace_mode\":\"" << ModeName(binding.mode) << "\",";
@@ -830,7 +830,7 @@ std::string SealJson(bool finalized)
     out << "\"export_discarded\":" << export_discarded_count.load() << ',';
     out << "\"io_error\":" << (io_error.load() ? "true" : "false") << ',';
     out << "\"sealed\":" << (sealed.load() ? "true" : "false") << ',' << "\"pending\":" << Pending();
-    out << ",\"active_producers\":" << (producer_gate.load(std::memory_order_acquire) & kProducerGateCountMask);
+    out << ",\"active_producers\":" << (producer_gate.load(std::memory_order_acquire) & PRODUCER_GATE_COUNT_MASK);
     out << "}\n";
     return out.str();
 }
@@ -894,11 +894,11 @@ std::string ExactMetaJson()
 {
     std::ostringstream out;
     out << "{\"schema\":\"mw_perf.dds_exact_callback.meta.v1\",";
-    out << "\"run_id\":\"" << binding.run_id << "\",\"capability_id\":\"" << binding.capability_id;
-    out << "\",\"path_id\":\"" << binding.path_id << "\",\"deployment_mode\":\"managed\",\"finalized\":true,";
+    out << "\"run_id\":\"" << binding.runId << "\",\"capability_id\":\"" << binding.capabilityId;
+    out << "\",\"path_id\":\"" << binding.pathId << "\",\"deployment_mode\":\"managed\",\"finalized\":true,";
     out << "\"stream_id\":\"" << stream_hex << "\",\"producer_pid\":" << process_id;
     out << ",\"producer_start_time_ticks\":" << process_start_ticks << ",\"topology_generation\":\"";
-    out << binding.topology_generation << "\",\"topology_sha256\":\"" << binding.topology_sha256;
+    out << binding.topologyGeneration << "\",\"topology_sha256\":\"" << binding.topologySha256;
     out << "\",\"trace_mode\":\"full\",\"record_size\":72}\n";
     return out.str();
 }
@@ -908,8 +908,8 @@ std::string ExactSealJson(bool finalized)
     const ExactSnapshot snapshot = ExactSnapshotNow();
     std::ostringstream out;
     out << "{\"schema\":\"mw_perf.dds_exact_callback.seal.v1\",";
-    out << "\"run_id\":\"" << binding.run_id << "\",\"capability_id\":\"" << binding.capability_id;
-    out << "\",\"path_id\":\"" << binding.path_id;
+    out << "\"run_id\":\"" << binding.runId << "\",\"capability_id\":\"" << binding.capabilityId;
+    out << "\",\"path_id\":\"" << binding.pathId;
     out << "\",\"deployment_mode\":\"managed\",\"finalized\":" << (finalized ? "true" : "false") << ",\"stream_id\":\"";
     out << stream_hex << "\",\"producer_pid\":" << process_id;
     out << ",\"producer_start_time_ticks\":" << process_start_ticks;
@@ -1135,8 +1135,8 @@ void Shutdown() noexcept
         DrainAndExport();
         ExportExact();
         lock.lock();
-        const bool finalized =
-            sealed.load() && (producer_gate.load() & kProducerGateCountMask) == 0 && Pending() == 0 && !io_error.load();
+        const bool finalized = sealed.load() && (producer_gate.load() & PRODUCER_GATE_COUNT_MASK) == 0 &&
+                               Pending() == 0 && !io_error.load();
         const std::string sealJson = SealJson(finalized);
         if (!PublishFile(prefix + ".seal.json", reinterpret_cast<const uint8_t*>(sealJson.data()), sealJson.size())) {
             io_error.store(true);
@@ -1159,13 +1159,13 @@ void Shutdown() noexcept
     runtime_mode.store(RuntimeMode::off, std::memory_order_release);
 }
 
-RuntimeMode mode() noexcept
+RuntimeMode Mode() noexcept
 {
     return runtime_mode.load(std::memory_order_relaxed);
 }
-bool active() noexcept
+bool Active() noexcept
 {
-    return mode() != RuntimeMode::off;
+    return Mode() != RuntimeMode::off;
 }
 uint64_t NowNs() noexcept
 {
@@ -1174,7 +1174,7 @@ uint64_t NowNs() noexcept
 
 void Submit(Event event) noexcept
 {
-    const RuntimeMode current = mode();
+    const RuntimeMode current = Mode();
     if (current == RuntimeMode::off) {
         return;
     }
@@ -1237,7 +1237,7 @@ void UnsupportedAsync() noexcept
 
 bool ExactActive() noexcept
 {
-    return mode() == RuntimeMode::full && managed.load(std::memory_order_acquire) &&
+    return Mode() == RuntimeMode::full && managed.load(std::memory_order_acquire) &&
            exact_enabled.load(std::memory_order_acquire);
 }
 
@@ -1380,7 +1380,7 @@ void ExactUnsupportedMultiHandler() noexcept
 }
 const ExactQuery* ExactQueryInternal() noexcept
 {
-    return &exact_query;
+    return &EXACT_QUERY;
 }
 
 #ifdef IBMW_COMM_TRACE_TEST_HOOKS
@@ -1403,7 +1403,7 @@ void InjectExactDroppedForTest() noexcept
     }
 }
 
-const RuntimeFaultHooksForTest runtime_fault_hooks_for_test{
+const RuntimeFaultHooksForTest RUNTIME_FAULT_HOOKS_FOR_TEST{
     1,
     sizeof(RuntimeFaultHooksForTest),
     &InjectStageDroppedForTest,
@@ -1416,10 +1416,10 @@ const RuntimeFaultHooksForTest runtime_fault_hooks_for_test{
 #endif
 
 #ifdef IBMW_COMM_TRACE_TEST_HOOKS
-const QueryV2 query2{kAbiVersionV2, sizeof(QueryV2), reinterpret_cast<uint64_t>(&runtime_fault_hooks_for_test),
+const QueryV2 QUERY2{kAbiVersionV2, sizeof(QueryV2), reinterpret_cast<uint64_t>(&RUNTIME_FAULT_HOOKS_FOR_TEST),
                      &Snapshot2, &RequestSeal};
 #else
-const QueryV2 query2{kAbiVersionV2, sizeof(QueryV2), 0, &Snapshot2, &RequestSeal};
+const QueryV2 QUERY2{kAbiVersionV2, sizeof(QueryV2), 0, &Snapshot2, &RequestSeal};
 #endif
 
 Event MakeEvent(uint64_t startNs, uint64_t endNs, const SampleKey& key, uint32_t topicHash, EventKind kind,
@@ -1501,10 +1501,10 @@ void SetExactEnabledForTest(bool value) noexcept
 
 extern "C" const ibmw::extensions::dds_extension::comm_trace::QueryV1* ibmw_dds_comm_trace_query_v1() noexcept
 {
-    return &ibmw::extensions::dds_extension::comm_trace::query;
+    return &ibmw::extensions::dds_extension::comm_trace::QUERY;
 }
 
 extern "C" const ibmw::extensions::dds_extension::comm_trace::QueryV2* ibmw_dds_comm_trace_query_v2() noexcept
 {
-    return &ibmw::extensions::dds_extension::comm_trace::query2;
+    return &ibmw::extensions::dds_extension::comm_trace::QUERY2;
 }

@@ -36,7 +36,7 @@ constexpr uint64_t MAX_MQTT_QOS = 2;
 constexpr double MIN_PUBLISH_RATE_HZ = 0.000001;
 constexpr double MAX_PUBLISH_RATE_HZ = 1000000;
 constexpr double MAX_DELAY_SECONDS = 86400;
-constexpr const char* kDrivers[] = {"dds", "ros2", "zenoh", "mqtt", "tcp", "udp", "http", "iceoryx", "shm", "local"};
+constexpr const char* DRIVERS[] = {"dds", "ros2", "zenoh", "mqtt", "tcp", "udp", "http", "iceoryx", "shm", "local"};
 
 uint64_t PositiveInteger(const Invocation& invocation, const std::string& name, const char* fallback)
 {
@@ -121,7 +121,7 @@ std::string SelectPublishDriver(const Invocation& invocation)
     }
     std::string selectedDriver;
     unsigned selected = 0;
-    for (const auto* driver : kDrivers) {
+    for (const auto* driver : DRIVERS) {
         if (invocation.HasOption(std::string("--") + driver)) {
             selectedDriver = driver;
             ++selected;
@@ -349,14 +349,14 @@ void AddRuntimeSections(YAML::Node& runtime, const std::string& driver, YAML::No
 
 void ParsePublicationSchedule(const Invocation& invocation, PublicationConfig& result)
 {
-    result.topic = invocation.positional_args.at(0);
-    result.type_name = invocation.positional_args.at(1);
-    if (result.topic.empty() || result.type_name.empty()) {
+    result.topic = invocation.positionalArgs.at(0);
+    result.typeName = invocation.positionalArgs.at(1);
+    if (result.topic.empty() || result.typeName.empty()) {
         throw std::invalid_argument("Topic and type must not be empty.");
     }
     result.rate = Number(invocation, "--rate", "1", MIN_PUBLISH_RATE_HZ, MAX_PUBLISH_RATE_HZ);
     result.wait = Number(invocation, "--wait", "1", 0, MAX_DELAY_SECONDS);
-    result.keep_alive = Number(invocation, "--keep-alive", "0.2", 0, MAX_DELAY_SECONDS);
+    result.keepAlive = Number(invocation, "--keep-alive", "0.2", 0, MAX_DELAY_SECONDS);
     if (invocation.HasOption("--once") && invocation.HasOption("--times")) {
         throw std::invalid_argument("--once and --times are mutually exclusive.");
     }
@@ -373,8 +373,8 @@ struct OptionSpec {
     OptionValueMode mode;
 };
 
-constexpr auto REQUIRED = OptionValueMode::kRequired;
-constexpr auto FLAG = OptionValueMode::kNone;
+constexpr auto REQUIRED = OptionValueMode::REQUIRED;
+constexpr auto FLAG = OptionValueMode::NONE;
 
 // Help output keeps this order.
 constexpr OptionSpec PUBLICATION_OPTIONS[] = {
@@ -461,7 +461,7 @@ void AddPublicationOptions(Command& pub)
     pub.AddArgument("<topic>", "Topic to publish (may be new)");
     pub.AddArgument("<type>", "Canonical message type, including dds:, ros2: or json:");
     pub.AddArgument("<values>", "Quoted JSON/YAML message contents");
-    for (const auto* driver : kDrivers) {
+    for (const auto* driver : DRIVERS) {
         const std::string name(driver);
         pub.AddOption("--" + name,
                       name == "dds"     ? "-d"

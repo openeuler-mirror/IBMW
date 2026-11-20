@@ -231,7 +231,7 @@ bool DdsExtension::OnInit(runtime::core::Engine* corePtr)
         MW_ERROR("DDS communication trace initialization failed.");
         return false;
     }
-    comm_trace_owner_ = comm_trace::active();
+    comm_trace_owner_ = comm_trace::Active();
 #endif
 
     return true;

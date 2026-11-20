@@ -168,8 +168,8 @@ public:
         }
         std::filesystem::remove_all(path_);
     }
-    int fd() const { return fd_; }
-    const std::string& path() const { return path_; }
+    int Fd() const { return fd_; }
+    const std::string& Path() const { return path_; }
 
 private:
     std::string path_;
@@ -180,7 +180,7 @@ void SetManagedEnvironment(const TempDirectory& directory, const char* pathId = 
 {
     setenv("IBMW_COMM_TRACE", "full", 1);
     setenv("IBMW_COMM_TRACE_SINK", "managed", 1);
-    const std::string fd = std::to_string(directory.fd());
+    const std::string fd = std::to_string(directory.Fd());
     setenv("MW_PERF_COMM_TRACE_DIR_FD", fd.c_str(), 1);
     setenv("MW_PERF_RUN_ID", "run-1", 1);
     setenv("MW_PERF_CAPABILITY_ID", "dds-stage-only", 1);
@@ -485,7 +485,7 @@ TEST_F(DdsCommTraceTest, RuntimeOffGuardDoesNotReadClockOrTouchRing)
     clock_calls.store(0, std::memory_order_relaxed);
     SetClockForTest(&CountingClock);
     SetModeForTest(RuntimeMode::off);
-    if (active()) {
+    if (Active()) {
         Submit(MakeEvent(NowNs(), NowNs(), Key(1), 0, EventKind::publish_write));
     }
     InvalidIdentity();
@@ -671,7 +671,7 @@ TEST_F(DdsCommTraceTest, ShutdownClosesGateBeforePreEntryUnsupportedAsyncCanIncr
 TEST_F(DdsCommTraceTest, ShutdownClosesGateBeforePreEntryExactSubmitCanPersist)
 {
     TempDirectory directory;
-    ASSERT_GE(directory.fd(), 0);
+    ASSERT_GE(directory.Fd(), 0);
     SetManagedEnvironment(directory);
     setenv("MW_PERF_CAPABILITY_ID", kExactCapabilityId, 1);
     setenv("MW_PERF_EXACT_REQUIRED", "1", 1);
@@ -697,7 +697,7 @@ TEST_F(DdsCommTraceTest, ShutdownClosesGateBeforePreEntryExactSubmitCanPersist)
 TEST_F(DdsCommTraceTest, ShutdownWaitsForAdmittedExactSubmitBeforeExport)
 {
     TempDirectory directory;
-    ASSERT_GE(directory.fd(), 0);
+    ASSERT_GE(directory.Fd(), 0);
     SetManagedEnvironment(directory);
     setenv("MW_PERF_CAPABILITY_ID", kExactCapabilityId, 1);
     setenv("MW_PERF_EXACT_REQUIRED", "1", 1);
@@ -720,25 +720,25 @@ TEST_F(DdsCommTraceTest, ShutdownWaitsForAdmittedExactSubmitBeforeExport)
     finalizer.join();
     SetProducerAdmittedHookForTest(nullptr);
 
-    const auto files = Files(directory.path());
+    const auto files = Files(directory.Path());
     const auto stream =
         std::find_if(files.begin(), files.end(), [](const std::string& name) { return EndsWith(name, ".ibce"); });
     ASSERT_NE(stream, files.end());
-    const auto bytes = ReadFile(directory.path() + "/" + *stream);
+    const auto bytes = ReadFile(directory.Path() + "/" + *stream);
     ASSERT_EQ(bytes.size(), EXACT_HEADER_SIZE + sizeof(ExactEvent));
     EXPECT_EQ(GetLe64(bytes.data() + EXACT_RECORD_COUNT_OFFSET), 1U);
     EXPECT_EQ(GetLe64(bytes.data() + EXACT_DROPPED_OFFSET), 1U);
     const auto seal = std::find_if(files.begin(), files.end(),
                                    [](const std::string& name) { return EndsWith(name, ".exact.seal.json"); });
     ASSERT_NE(seal, files.end());
-    const auto sealBytes = ReadFile(directory.path() + "/" + *seal);
+    const auto sealBytes = ReadFile(directory.Path() + "/" + *seal);
     EXPECT_NE(std::string(sealBytes.begin(), sealBytes.end()).find("\"finalized\":false"), std::string::npos);
 }
 
 TEST_F(DdsCommTraceTest, ShutdownWaitsForSynchronousExactCallbackBeforeCounterSeal)
 {
     TempDirectory directory;
-    ASSERT_GE(directory.fd(), 0);
+    ASSERT_GE(directory.Fd(), 0);
     SetManagedEnvironment(directory);
     setenv("MW_PERF_CAPABILITY_ID", kExactCapabilityId, 1);
     setenv("MW_PERF_EXACT_REQUIRED", "1", 1);
@@ -761,14 +761,14 @@ TEST_F(DdsCommTraceTest, ShutdownWaitsForSynchronousExactCallbackBeforeCounterSe
     callback.join();
     finalizer.join();
 
-    const auto files = Files(directory.path());
+    const auto files = Files(directory.Path());
     const auto stream =
         std::find_if(files.begin(), files.end(), [](const std::string& name) { return EndsWith(name, ".ibce"); });
     const auto seal = std::find_if(files.begin(), files.end(),
                                    [](const std::string& name) { return EndsWith(name, ".exact.seal.json"); });
     ASSERT_NE(stream, files.end());
     ASSERT_NE(seal, files.end());
-    const auto bytes = ReadFile(directory.path() + "/" + *stream);
+    const auto bytes = ReadFile(directory.Path() + "/" + *stream);
     ASSERT_EQ(bytes.size(), EXACT_HEADER_SIZE + sizeof(ExactEvent));
     EXPECT_EQ(GetLe64(bytes.data() + EXACT_RECORD_COUNT_OFFSET), 1U);
     EXPECT_EQ(GetLe64(bytes.data() + EXACT_DROPPED_OFFSET), 0U);
@@ -776,7 +776,7 @@ TEST_F(DdsCommTraceTest, ShutdownWaitsForSynchronousExactCallbackBeforeCounterSe
     EXPECT_EQ(GetLe64(bytes.data() + EXACT_MISSING_REGISTRATION_OFFSET), 1U);
     EXPECT_EQ(GetLe64(bytes.data() + EXACT_UNSUPPORTED_ASYNC_OFFSET), 1U);
     EXPECT_EQ(GetLe64(bytes.data() + EXACT_UNSUPPORTED_MULTI_HANDLER_OFFSET), 1U);
-    const auto sealBytes = ReadFile(directory.path() + "/" + *seal);
+    const auto sealBytes = ReadFile(directory.Path() + "/" + *seal);
     ExpectSynchronousCallbackSeal(std::string(sealBytes.begin(), sealBytes.end()));
 }
 
@@ -810,7 +810,7 @@ TEST_F(DdsCommTraceTest, QuerySealClosesGateAndStabilizesAllProducerAccounting)
 TEST_F(DdsCommTraceTest, ManagedRequestSealClosesGateAndLeavesShutdownToOwner)
 {
     TempDirectory directory;
-    ASSERT_GE(directory.fd(), 0);
+    ASSERT_GE(directory.Fd(), 0);
     SetManagedEnvironment(directory);
     ASSERT_TRUE(Initialize());
     const QueryV2* api = ibmw_dds_comm_trace_query_v2();
@@ -819,7 +819,7 @@ TEST_F(DdsCommTraceTest, ManagedRequestSealClosesGateAndLeavesShutdownToOwner)
     ASSERT_TRUE(sealedSnapshot.sealed);
     EXPECT_TRUE(sealedSnapshot.managed);
     EXPECT_EQ(sealedSnapshot.owners, 1U);
-    const auto filesBeforeShutdown = Files(directory.path());
+    const auto filesBeforeShutdown = Files(directory.Path());
     EXPECT_TRUE(std::none_of(filesBeforeShutdown.begin(), filesBeforeShutdown.end(),
                              [](const std::string& name) { return EndsWith(name, ".seal.json"); }));
 
@@ -831,7 +831,7 @@ TEST_F(DdsCommTraceTest, ManagedRequestSealClosesGateAndLeavesShutdownToOwner)
 
     Shutdown();
     EXPECT_EQ(api->snapshot().owners, 0U);
-    const auto files = Files(directory.path());
+    const auto files = Files(directory.Path());
     EXPECT_TRUE(
         std::any_of(files.begin(), files.end(), [](const std::string& name) { return EndsWith(name, ".seal.json"); }));
 }
@@ -857,7 +857,7 @@ TEST_F(DdsCommTraceTest, SampledAccountingUsesOneDecisionForEveryStage)
 TEST_F(DdsCommTraceTest, ManagedExporterBindsMetaHeaderPayloadAndSeal)
 {
     TempDirectory directory;
-    ASSERT_GE(directory.fd(), 0);
+    ASSERT_GE(directory.Fd(), 0);
     SetManagedEnvironment(directory);
     ASSERT_TRUE(Initialize());
     // One record more than a segment holds, so the export spans two segments.
@@ -866,14 +866,14 @@ TEST_F(DdsCommTraceTest, ManagedExporterBindsMetaHeaderPayloadAndSeal)
     }
     Shutdown();
 
-    const auto files = Files(directory.path());
+    const auto files = Files(directory.Path());
     const auto metaIt =
         std::find_if(files.begin(), files.end(), [](const std::string& name) { return EndsWith(name, ".meta.json"); });
     const auto sealIt =
         std::find_if(files.begin(), files.end(), [](const std::string& name) { return EndsWith(name, ".seal.json"); });
     ASSERT_NE(metaIt, files.end());
     ASSERT_NE(sealIt, files.end());
-    const auto meta = ReadFile(directory.path() + "/" + *metaIt);
+    const auto meta = ReadFile(directory.Path() + "/" + *metaIt);
     const std::string metaJson(meta.begin(), meta.end());
     ExpectManagedMeta(metaJson);
 
@@ -884,7 +884,7 @@ TEST_F(DdsCommTraceTest, ManagedExporterBindsMetaHeaderPayloadAndSeal)
         if (!EndsWith(name, ".ibct")) {
             continue;
         }
-        const auto bytes = ReadFile(directory.path() + "/" + name);
+        const auto bytes = ReadFile(directory.Path() + "/" + name);
         uint64_t records = 0;
         ASSERT_NO_FATAL_FAILURE(ExpectStageSegment(bytes, expectedMetaSha, expectedOrdinal, records));
         expectedOrdinal += records;
@@ -892,7 +892,7 @@ TEST_F(DdsCommTraceTest, ManagedExporterBindsMetaHeaderPayloadAndSeal)
     }
     EXPECT_EQ(expectedOrdinal, 1025U);
     EXPECT_GE(segmentCount, 2U);
-    const auto seal = ReadFile(directory.path() + "/" + *sealIt);
+    const auto seal = ReadFile(directory.Path() + "/" + *sealIt);
     const std::string sealJson(seal.begin(), seal.end());
     ExpectManagedSeal(sealJson, segmentCount);
     EXPECT_TRUE(
@@ -902,7 +902,7 @@ TEST_F(DdsCommTraceTest, ManagedExporterBindsMetaHeaderPayloadAndSeal)
 TEST_F(DdsCommTraceTest, ManagedExactExporterRoundTripsIndependentArtifact)
 {
     TempDirectory directory;
-    ASSERT_GE(directory.fd(), 0);
+    ASSERT_GE(directory.Fd(), 0);
     SetManagedEnvironment(directory);
     setenv("MW_PERF_CAPABILITY_ID", kExactCapabilityId, 1);
     setenv("MW_PERF_EXACT_REQUIRED", "1", 1);
@@ -911,7 +911,7 @@ TEST_F(DdsCommTraceTest, ManagedExactExporterRoundTripsIndependentArtifact)
     Submit(MakeEvent(EXACT_START_NS, EXACT_END_NS, Delivery(EXACT_DELIVERY_SEQUENCE), 1, EventKind::dispatch));
     Shutdown();
 
-    const auto files = Files(directory.path());
+    const auto files = Files(directory.Path());
     const auto exactMeta = std::find_if(files.begin(), files.end(),
                                         [](const std::string& name) { return EndsWith(name, ".exact.meta.json"); });
     const auto exactStream =
@@ -923,12 +923,12 @@ TEST_F(DdsCommTraceTest, ManagedExactExporterRoundTripsIndependentArtifact)
     ASSERT_NE(exactSeal, files.end());
     EXPECT_TRUE(
         std::any_of(files.begin(), files.end(), [](const std::string& name) { return EndsWith(name, ".ibct"); }));
-    const auto stream = ReadFile(directory.path() + "/" + *exactStream);
+    const auto stream = ReadFile(directory.Path() + "/" + *exactStream);
     ASSERT_EQ(stream.size(), EXACT_HEADER_SIZE + sizeof(ExactEvent));
     EXPECT_EQ(std::string(reinterpret_cast<const char*>(stream.data()), 7), "IBMWDCE");
     EXPECT_EQ(GetLe16(stream.data() + EXACT_RECORD_SIZE_OFFSET), sizeof(ExactEvent));
     EXPECT_EQ(GetLe64(stream.data() + EXACT_RECORD_COUNT_OFFSET), 1U);
-    const auto seal = ReadFile(directory.path() + "/" + *exactSeal);
+    const auto seal = ReadFile(directory.Path() + "/" + *exactSeal);
     const std::string sealJson(seal.begin(), seal.end());
     EXPECT_NE(sealJson.find("\"finalized\":true"), std::string::npos);
     EXPECT_NE(sealJson.find("\"record_count\":1"), std::string::npos);
@@ -946,7 +946,7 @@ TEST_F(DdsCommTraceTest, TwoOwnersAndBindingConflictDoNotSealEarly)
     EXPECT_FALSE(Initialize());
     Shutdown();
     EXPECT_FALSE(ibmw_dds_comm_trace_query_v1()->snapshot().sealed);
-    const auto beforeFinalRelease = Files(directory.path());
+    const auto beforeFinalRelease = Files(directory.Path());
     EXPECT_TRUE(std::none_of(beforeFinalRelease.begin(), beforeFinalRelease.end(),
                              [](const std::string& name) { return EndsWith(name, ".seal.json"); }));
     Shutdown();
@@ -957,11 +957,11 @@ TEST_F(DdsCommTraceTest, ManagedInitializeRestoresCloexecOnSourceDirectoryFd)
 {
     TempDirectory directory;
     SetManagedEnvironment(directory);
-    const int flags = fcntl(directory.fd(), F_GETFD);
+    const int flags = fcntl(directory.Fd(), F_GETFD);
     ASSERT_GE(flags, 0);
-    ASSERT_EQ(fcntl(directory.fd(), F_SETFD, flags & ~FD_CLOEXEC), 0);
+    ASSERT_EQ(fcntl(directory.Fd(), F_SETFD, flags & ~FD_CLOEXEC), 0);
     ASSERT_TRUE(Initialize());
-    EXPECT_NE(fcntl(directory.fd(), F_GETFD) & FD_CLOEXEC, 0);
+    EXPECT_NE(fcntl(directory.Fd(), F_GETFD) & FD_CLOEXEC, 0);
     Shutdown();
 }
 
@@ -979,13 +979,13 @@ TEST_F(DdsCommTraceTest, WriterFailureLeavesPartAndProducesNoFalseFinalization)
     const SnapshotV2 snapshot = ibmw_dds_comm_trace_query_v2()->snapshot();
     EXPECT_TRUE(snapshot.io_error);
     EXPECT_EQ(snapshot.export_discarded, 1U);
-    const auto files = Files(directory.path());
+    const auto files = Files(directory.Path());
     EXPECT_TRUE(
         std::any_of(files.begin(), files.end(), [](const std::string& name) { return EndsWith(name, ".part"); }));
     const auto sealIt =
         std::find_if(files.begin(), files.end(), [](const std::string& name) { return EndsWith(name, ".seal.json"); });
     ASSERT_NE(sealIt, files.end());
-    const auto seal = ReadFile(directory.path() + "/" + *sealIt);
+    const auto seal = ReadFile(directory.Path() + "/" + *sealIt);
     EXPECT_NE(std::string(seal.begin(), seal.end()).find("\"finalized\":false"), std::string::npos);
 }
 
@@ -1004,7 +1004,7 @@ TEST_F(DdsCommTraceTest, DirectorySyncFailureRollsBackVisibleSeal)
     SetDirectorySyncFailureForTest(true);
     Shutdown();
     EXPECT_TRUE(ibmw_dds_comm_trace_query_v2()->snapshot().io_error);
-    const auto files = Files(directory.path());
+    const auto files = Files(directory.Path());
     EXPECT_TRUE(
         std::none_of(files.begin(), files.end(), [](const std::string& name) { return EndsWith(name, ".seal.json"); }));
 }

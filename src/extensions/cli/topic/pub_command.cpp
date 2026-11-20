@@ -88,7 +88,7 @@ ibmw::util::TypeSupportRef LoadMessageType(const Invocation& invocation, YAML::N
 std::shared_ptr<void> ParseMessage(const Invocation& invocation, const ibmw::util::TypeSupportRef& type,
                                    const std::string& typeName)
 {
-    const auto documents = YAML::LoadAll(invocation.positional_args.at(2));
+    const auto documents = YAML::LoadAll(invocation.positionalArgs.at(2));
     if (documents.size() != 1) {
         throw std::invalid_argument("Message contents must be one JSON/YAML document.");
     }
@@ -165,7 +165,7 @@ int RunTopicPubCommandImpl(const Invocation& invocation)
     auto publication = ParsePublicationOptions(invocation);
     const auto& driver = publication.driver;
     const auto& topic = publication.topic;
-    const auto& typeName = publication.type_name;
+    const auto& typeName = publication.typeName;
     auto& config = publication.root;
     auto runtime = config["ibmw"];
 
@@ -200,7 +200,7 @@ int RunTopicPubCommandImpl(const Invocation& invocation)
     WaitUntil(Clock::now() + ToClockDuration(publication.wait));
     const uint64_t sent = PublishMessages(engine, *registered, object, serialization, publication);
     if (!stop_requested) {
-        WaitUntil(Clock::now() + ToClockDuration(publication.keep_alive));
+        WaitUntil(Clock::now() + ToClockDuration(publication.keepAlive));
     }
     std::cerr << "Published " << sent << " message(s).\n";
     engine.Shutdown();

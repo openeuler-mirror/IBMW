@@ -26,10 +26,10 @@ struct PublicationConfig {
     std::string driver;
     YAML::Node root;
     std::string topic;
-    std::string type_name;
+    std::string typeName;
     double rate;
     double wait;
-    double keep_alive;
+    double keepAlive;
     uint64_t count;
 };
 

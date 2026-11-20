@@ -957,12 +957,12 @@ namespace {
 
 // Upper bounds for everything copied into one bag's extra_file folder: the
 // copy is meant for configuration files, not for whole data directories.
-constexpr uintmax_t kMaxExtraFileBytes = 256ULL << 20;
-constexpr size_t kMaxExtraFileEntries = 10000;
+constexpr uintmax_t MAX_EXTRA_FILE_BYTES = 256ULL << 20;
+constexpr size_t MAX_EXTRA_FILE_ENTRIES = 10000;
 
 struct ExtraFileEntry {
     std::filesystem::path rel; // relative to the copied directory
-    bool is_dir;
+    bool isDir;
 };
 
 bool AddExtraRegularFile(const std::filesystem::directory_entry& file, const std::filesystem::path& root,
@@ -979,15 +979,15 @@ bool AddExtraRegularFile(const std::filesystem::directory_entry& file, const std
 
 // Lists the tree under `root` without following symbolic links; returns
 // false (with a warning) if it holds more than `budget` bytes or more than
-// kMaxExtraFileEntries entries.
+// MAX_EXTRA_FILE_ENTRIES entries.
 bool CollectExtraFileTree(const std::filesystem::path& root, uintmax_t budget, std::vector<ExtraFileEntry>& entries,
                           uintmax_t& total)
 {
     for (auto it = std::filesystem::recursive_directory_iterator(root);
          it != std::filesystem::recursive_directory_iterator(); ++it) {
-        if (entries.size() >= kMaxExtraFileEntries) {
+        if (entries.size() >= MAX_EXTRA_FILE_ENTRIES) {
             MW_WARN("Extra file path '{}' has more than {} entries, skip copying.", root.string(),
-                    kMaxExtraFileEntries);
+                    MAX_EXTRA_FILE_ENTRIES);
             return false;
         }
         const auto status = it->symlink_status();
@@ -1016,7 +1016,7 @@ void CopyExtraFileTree(const std::filesystem::path& srcPath, const std::filesyst
 {
     std::filesystem::create_directories(dest);
     for (const auto& entry : entries) {
-        if (entry.is_dir) {
+        if (entry.isDir) {
             std::filesystem::create_directories(dest / entry.rel);
         } else if (std::filesystem::is_regular_file(std::filesystem::symlink_status(srcPath / entry.rel))) {
             // Re-checked: the entry may have been replaced since it was listed.
@@ -1058,7 +1058,7 @@ void CopyExtraFilePath(const std::string& filePathStr, const std::filesystem::pa
     if (std::filesystem::is_directory(srcPath)) {
         std::vector<ExtraFileEntry> entries;
         uintmax_t total = copied;
-        if (!CollectExtraFileTree(srcPath, kMaxExtraFileBytes, entries, total)) {
+        if (!CollectExtraFileTree(srcPath, MAX_EXTRA_FILE_BYTES, entries, total)) {
             return;
         }
         // A failure part way leaves a partial tree (reported by the caller); the
@@ -1072,8 +1072,9 @@ void CopyExtraFilePath(const std::string& filePathStr, const std::filesystem::pa
         return;
     }
     const uintmax_t size = std::filesystem::file_size(srcPath);
-    if (size > kMaxExtraFileBytes - copied) {
-        MW_WARN("Extra file path '{}' exceeds the {} bytes limit, skip copying.", srcPath.string(), kMaxExtraFileBytes);
+    if (size > MAX_EXTRA_FILE_BYTES - copied) {
+        MW_WARN("Extra file path '{}' exceeds the {} bytes limit, skip copying.", srcPath.string(),
+                MAX_EXTRA_FILE_BYTES);
         return;
     }
     std::filesystem::create_directories(extraFileDir);

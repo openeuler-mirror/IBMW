@@ -69,8 +69,8 @@ public:
         }
         std::this_thread::sleep_until(deadline);
         std::lock_guard lock(mutex_);
-        if (callback_error_) {
-            std::rethrow_exception(callback_error_);
+        if (callbackError_) {
+            std::rethrow_exception(callbackError_);
         }
         DiscoverySnapshot result;
         for (const auto& [id, endpoint] : endpoints_) {
@@ -89,7 +89,7 @@ public:
         }
         std::lock_guard lock(mutex_);
         endpoints_.clear();
-        callback_error_ = nullptr;
+        callbackError_ = nullptr;
     }
 
 private:
@@ -100,7 +100,7 @@ private:
         try {
             function();
         } catch (...) {
-            callback_error_ = std::current_exception();
+            callbackError_ = std::current_exception();
         }
     }
 
@@ -214,7 +214,7 @@ private:
     dds::DomainParticipant* participant_ = nullptr;
     std::mutex mutex_;
     std::map<std::string, DiscoveredEndpoint> endpoints_;
-    std::exception_ptr callback_error_;
+    std::exception_ptr callbackError_;
 };
 } // namespace
 } // namespace ibmw::discovery

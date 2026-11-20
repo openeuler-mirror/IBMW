@@ -35,7 +35,7 @@ using ibmw::discovery::EndpointRole;
 
 int RunTopicTypeCommandImpl(const Invocation& invocation)
 {
-    const std::string topicName = invocation.positional_args.front();
+    const std::string topicName = invocation.positionalArgs.front();
     const auto graph = DiscoverTopics(invocation);
     const auto advertisements = VisibleEndpoints(graph, topicName, invocation.HasOption("--include-hidden-topics"));
     if (advertisements.empty()) {

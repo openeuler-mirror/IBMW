@@ -33,7 +33,7 @@ public:
         uint64_t received = 0;
         size_t window = 0;
         bool ready = false;
-        double bytes_per_second = 0;
+        double bytesPerSecond = 0;
         double mean = 0;
         size_t minimum = 0;
         size_t maximum = 0;
@@ -107,7 +107,7 @@ private:
         result.ready = samples_.size() >= MIN_WINDOW && elapsed > 0 && now >= samples_.back().time;
         // Include silence since the last message, as ros2 topic bw does.
         if (result.ready) {
-            result.bytes_per_second = static_cast<double>(total / elapsed);
+            result.bytesPerSecond = static_cast<double>(total / elapsed);
         }
         return result;
     }

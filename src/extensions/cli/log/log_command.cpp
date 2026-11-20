@@ -31,7 +31,7 @@ namespace protocol = ibmw::protocols::log_control_extension;
 
 int List(const Invocation& invocation)
 {
-    const auto levels = QueryLogLevels(invocation, invocation.positional_args);
+    const auto levels = QueryLogLevels(invocation, invocation.positionalArgs);
     for (const auto& [name, value] : levels) {
         std::cout << name << ' ' << value << '\n';
     }
@@ -40,7 +40,7 @@ int List(const Invocation& invocation)
 
 int Set(const Invocation& invocation)
 {
-    SetLogLevel(invocation, invocation.positional_args[0], invocation.positional_args[1]);
+    SetLogLevel(invocation, invocation.positionalArgs[0], invocation.positionalArgs[1]);
     std::cout << "Set log level successful\n";
     return 0;
 }
@@ -50,7 +50,7 @@ void AddOptions(Command& command)
     service::AddCallTransportOptions(command, false);
     command.AddOption("--service", {}, "name",
                       "Log control service base name (default: " + std::string(protocol::kServiceName) + ")",
-                      OptionValueMode::kRequired);
+                      OptionValueMode::REQUIRED);
 }
 } // namespace
 } // namespace ibmw::cli::log

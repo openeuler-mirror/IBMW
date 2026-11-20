@@ -146,12 +146,12 @@ void AddEchoCommand(Command& topic)
     AddObservationOptions(echo);
     echo.AddOption("--once", {}, {}, "Print one message and exit");
     echo.AddOption("--queue-size", {}, "messages",
-                   "Maximum messages waiting for output, positive integer (default: 100)", Mode::kRequired);
+                   "Maximum messages waiting for output, positive integer (default: 100)", Mode::REQUIRED);
     echo.AddOption("--field", {}, "path", "Print a dot-separated field path (numeric segments index arrays)",
-                   Mode::kRequired);
-    echo.AddOption("--format", {}, "format", "yaml (default) or json (one JSON value per line)", Mode::kRequired);
+                   Mode::REQUIRED);
+    echo.AddOption("--format", {}, "format", "yaml (default) or json (one JSON value per line)", Mode::REQUIRED);
     echo.AddOption("--type-support", {}, "path", "Local TypeSupport package for binary-to-text decoding; repeatable",
-                   Mode::kRequired);
+                   Mode::REQUIRED);
     echo.AddOption("--raw", {}, {}, "Print serialized bytes as hexadecimal without decoding");
 }
 

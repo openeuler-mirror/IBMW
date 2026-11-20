@@ -98,7 +98,7 @@ bool IsConcreteKey(std::string_view key) noexcept
 
 std::string Encode(const Snapshot& snapshot)
 {
-    if (snapshot.endpoints.size() > kMaxEndpoints) {
+    if (snapshot.endpoints.size() > MAX_ENDPOINTS) {
         throw std::runtime_error("Too many Zenoh discovery endpoints.");
     }
     Json::Value root(Json::objectValue);
@@ -124,7 +124,7 @@ std::string Encode(const Snapshot& snapshot)
     Json::StreamWriterBuilder writer;
     writer["indentation"] = "";
     auto result = Json::writeString(writer, root);
-    if (result.size() > kMaxSnapshotBytes) {
+    if (result.size() > MAX_SNAPSHOT_BYTES) {
         throw std::runtime_error("Zenoh discovery snapshot exceeds size limit.");
     }
     return result;
@@ -132,7 +132,7 @@ std::string Encode(const Snapshot& snapshot)
 
 Snapshot Decode(std::string_view payload, std::string_view replyKey, const DiscoverySource& source)
 {
-    if (payload.empty() || payload.size() > kMaxSnapshotBytes) {
+    if (payload.empty() || payload.size() > MAX_SNAPSHOT_BYTES) {
         throw std::runtime_error("Invalid Zenoh discovery snapshot size.");
     }
     Json::CharReaderBuilder builder;
@@ -144,7 +144,7 @@ Snapshot Decode(std::string_view payload, std::string_view replyKey, const Disco
     const std::unique_ptr<Json::CharReader> reader(builder.newCharReader());
     if (!reader->parse(payload.data(), payload.data() + payload.size(), &root, &error) || !root.isObject() ||
         !root["version"].isUInt() || root["version"].asUInt() != 1 || !root["revision"].isUInt64() ||
-        !root["endpoints"].isArray() || root["endpoints"].size() > kMaxEndpoints) {
+        !root["endpoints"].isArray() || root["endpoints"].size() > MAX_ENDPOINTS) {
         throw std::runtime_error("Invalid or unsupported Zenoh discovery snapshot.");
     }
     Snapshot result{.instance = ReadString(root, "instance", true),

@@ -142,9 +142,9 @@ void ValidateBackendOptions(const Invocation& in, const std::string& b)
 
 void ParseCallArguments(const Invocation& in, CallOptions& out)
 {
-    out.service = in.positional_args.at(0);
-    out.type = in.positional_args.at(1);
-    out.request = in.positional_args.at(2);
+    out.service = in.positionalArgs.at(0);
+    out.type = in.positionalArgs.at(1);
+    out.request = in.positionalArgs.at(2);
     if (out.service.empty() || out.type.empty()) {
         throw std::invalid_argument("Service and type must not be empty.");
     }
@@ -310,7 +310,7 @@ void AddCallTransportOptions(Command& command, bool nativeRos2)
     }
     command.AddOption("--zenoh", "-z", {}, "Call through Zenoh");
     for (const auto* b : {"http", "grpc", "mqtt"}) {
-        command.AddOption(std::string("--") + b, {}, "endpoint", std::string("Call through ") + b, Mode::kRequired);
+        command.AddOption(std::string("--") + b, {}, "endpoint", std::string("Call through ") + b, Mode::REQUIRED);
     }
     for (const auto& [name, description] :
          {std::pair{"--domain", "DDS/ROS 2 domain"},
@@ -329,7 +329,7 @@ void AddCallTransportOptions(Command& command, bool nativeRos2)
           {"--mqtt-client-cert", "MQTT TLS client certificate"},
           {"--mqtt-client-key", "MQTT TLS client private key"}}) {
         if (nativeRos2 || std::string_view(name) != "--ros-domain") {
-            command.AddOption(name, {}, "value", description, Mode::kRequired);
+            command.AddOption(name, {}, "value", description, Mode::REQUIRED);
         }
     }
     if (nativeRos2) {
@@ -344,7 +344,7 @@ void AddCallOptions(Command& command)
     command.AddArgument("<request>", "One quoted JSON/YAML request object");
     AddCallTransportOptions(command);
     command.AddOption("--type-support", {}, "library", "Request/response TypeSupport library; repeatable",
-                      OptionValueMode::kRequired);
+                      OptionValueMode::REQUIRED);
     command.AddOption("--include-hidden-services", {}, {}, "Explicit calls already allow hidden service names");
 }
 } // namespace ibmw::cli::service

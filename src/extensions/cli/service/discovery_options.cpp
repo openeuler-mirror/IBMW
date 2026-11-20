@@ -79,30 +79,29 @@ void AddDiscoveryOptions(Command& command)
     command.AddOption("--registry", {}, {}, "Query local runtime registrations (default)");
     command.AddOption("--registry-path", {}, "path",
                       "Local registry root (default: " + extension::DefaultRuntimeRegistryPath().string() + ")",
-                      OptionValueMode::kRequired);
+                      OptionValueMode::REQUIRED);
     command.AddOption("--include-hidden-services", {}, {}, "Consider hidden services as well");
     command.AddOption("--dds", "-d", {}, "Discover DDS request/reply endpoints");
     command.AddOption("--ros2", "-r", {}, "Query native ROS 2 services");
     command.AddOption("--zenoh", "-z", {}, "Query IBMW Zenoh service directories");
-    command.AddOption("--http", {}, "host:port", "Query an IBMW HTTP server directory", OptionValueMode::kRequired);
+    command.AddOption("--http", {}, "host:port", "Query an IBMW HTTP server directory", OptionValueMode::REQUIRED);
     command.AddOption("--grpc", {}, "host:port", "Query an IBMW gRPC server directory (HTTP/2)",
-                      OptionValueMode::kRequired);
+                      OptionValueMode::REQUIRED);
     command.AddOption("--mqtt", {}, "broker-uri", "Query IBMW services through an MQTT broker",
-                      OptionValueMode::kRequired);
+                      OptionValueMode::REQUIRED);
     command.AddOption("--mqtt-truststore", {}, "path", "MQTT TLS CA certificate (otherwise system trust store)",
-                      OptionValueMode::kRequired);
-    command.AddOption("--mqtt-client-cert", {}, "path", "MQTT TLS client certificate", OptionValueMode::kRequired);
-    command.AddOption("--mqtt-client-key", {}, "path", "MQTT TLS client private key", OptionValueMode::kRequired);
-    command.AddOption("--domain", {}, "id", "Domain for selected DDS/ROS 2 sources", OptionValueMode::kRequired);
+                      OptionValueMode::REQUIRED);
+    command.AddOption("--mqtt-client-cert", {}, "path", "MQTT TLS client certificate", OptionValueMode::REQUIRED);
+    command.AddOption("--mqtt-client-key", {}, "path", "MQTT TLS client private key", OptionValueMode::REQUIRED);
+    command.AddOption("--domain", {}, "id", "Domain for selected DDS/ROS 2 sources", OptionValueMode::REQUIRED);
     command.AddOption("--dds-domain", {}, "id", "DDS domain (overrides --domain; default: 0)",
-                      OptionValueMode::kRequired);
+                      OptionValueMode::REQUIRED);
     command.AddOption("--ros-domain", {}, "id", "ROS 2 domain (otherwise --domain, ROS_DOMAIN_ID or 0)",
-                      OptionValueMode::kRequired);
-    command.AddOption("--zenoh-domain", {}, "name", "Zenoh limit_domain", OptionValueMode::kRequired);
-    command.AddOption("--zenoh-config", {}, "path", "Zenoh native connection configuration",
-                      OptionValueMode::kRequired);
+                      OptionValueMode::REQUIRED);
+    command.AddOption("--zenoh-domain", {}, "name", "Zenoh limit_domain", OptionValueMode::REQUIRED);
+    command.AddOption("--zenoh-config", {}, "path", "Zenoh native connection configuration", OptionValueMode::REQUIRED);
     command.AddOption("--timeout", {}, "seconds", "Discovery deadline, including connections (default: 2)",
-                      OptionValueMode::kRequired);
+                      OptionValueMode::REQUIRED);
 }
 
 namespace {

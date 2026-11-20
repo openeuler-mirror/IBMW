@@ -57,7 +57,7 @@ void AddLogDoctorOptions(Command& command, bool root)
         // Validation and connection setup still use the original RPC option parser.
         for (const auto* backend : {"http", "grpc", "mqtt"}) {
             command.AddOption(std::string("--") + backend, {}, "endpoint",
-                              std::string("Log service RPC through ") + backend, Mode::kRequired);
+                              std::string("Log service RPC through ") + backend, Mode::REQUIRED);
         }
         for (const auto& [flag, help] :
              {std::pair{"--transport-library", "Log RPC transport extension override"},
@@ -69,17 +69,17 @@ void AddLogDoctorOptions(Command& command, bool root)
               {"--mqtt-truststore", "MQTT TLS CA certificate"},
               {"--mqtt-client-cert", "MQTT TLS client certificate"},
               {"--mqtt-client-key", "MQTT TLS client private key"}}) {
-            command.AddOption(flag, {}, "value", help, Mode::kRequired);
+            command.AddOption(flag, {}, "value", help, Mode::REQUIRED);
         }
     }
     command.AddOption("--log-backend", {}, "backend",
-                      "Choose one selected backend for log RPC: dds/http/grpc/mqtt/zenoh", Mode::kRequired);
+                      "Choose one selected backend for log RPC: dds/http/grpc/mqtt/zenoh", Mode::REQUIRED);
     command.AddOption("--service", {}, "name",
-                      "Log service base name (default: " + std::string(protocol::kServiceName) + ")", Mode::kRequired);
+                      "Log service base name (default: " + std::string(protocol::kServiceName) + ")", Mode::REQUIRED);
     command.AddOption("--module", {}, "name", "Check one registered logger/module (default: all in the log service)",
-                      Mode::kRequired);
+                      Mode::REQUIRED);
     command.AddOption("--expect-level", {}, "module=level", "Explicit expected log level; repeat for different modules",
-                      Mode::kRequired);
+                      Mode::REQUIRED);
     if (!root) {
         command.AddOption("--report", {}, {}, "Print all log check results");
         command.AddOption("--report-failed", {}, {}, "Print only log warnings and incomplete checks");
@@ -210,7 +210,7 @@ service::CallOptions PreflightLogCall(const LogCheckOptions& result)
 {
     auto rpc = result.connection;
     rpc.options.erase("--service");
-    rpc.positional_args = {
+    rpc.positionalArgs = {
         ibmw::rpc::GetFullFuncName("json", result.service, "GetModuleLogLevel"),
         std::string(protocol::GetModuleLogLevelReq::kTypeName) + " -> " + protocol::GetModuleLogLevelRsp::kTypeName,
         "{}"};

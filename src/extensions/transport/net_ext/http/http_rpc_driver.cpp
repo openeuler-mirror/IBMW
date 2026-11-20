@@ -119,10 +119,10 @@ using DynResponse = http::response<http::dynamic_body>;
 
 // HTTP content types and the serialization types they carry.
 struct MediaTypeEntry {
-    std::string_view content_type;
-    std::string_view serialization_type;
+    std::string_view contentType;
+    std::string_view serializationType;
 };
-constexpr std::array<MediaTypeEntry, 3> kMediaTypes{{
+constexpr std::array<MediaTypeEntry, 3> MEDIA_TYPES{{
     {"application/json", "json"},
     {"application/cdr", "cdr"},
     {"application/ros2", "ros2"},
@@ -130,8 +130,8 @@ constexpr std::array<MediaTypeEntry, 3> kMediaTypes{{
 
 const MediaTypeEntry* FindByContentType(std::string_view contentType)
 {
-    for (const auto& entry : kMediaTypes) {
-        if (ibmw::common::net::HttpMediaTypeIs(contentType, entry.content_type)) {
+    for (const auto& entry : MEDIA_TYPES) {
+        if (ibmw::common::net::HttpMediaTypeIs(contentType, entry.contentType)) {
             return &entry;
         }
     }
@@ -140,8 +140,8 @@ const MediaTypeEntry* FindByContentType(std::string_view contentType)
 
 const MediaTypeEntry* FindBySerializationType(std::string_view serializationType)
 {
-    for (const auto& entry : kMediaTypes) {
-        if (serializationType == entry.serialization_type) {
+    for (const auto& entry : MEDIA_TYPES) {
+        if (serializationType == entry.serializationType) {
             return &entry;
         }
     }
@@ -268,8 +268,8 @@ void CopyBufferArray(const ibmw::util::BufferArrayView& src, const MutableBuffer
 struct CallState {
     std::mutex mutex;
     std::atomic<bool> finished{false}; // written under mutex; also read as a hint
-    uint32_t ret_code = 0;
-    std::shared_ptr<ibmw::util::BufferArrayView> rsp_buf;
+    uint32_t retCode = 0;
+    std::shared_ptr<ibmw::util::BufferArrayView> rspBuf;
     asio::any_completion_handler<void()> waiter;
 };
 
@@ -295,8 +295,8 @@ void CompleteCall(CallState& callState, uint32_t retCode, std::shared_ptr<ibmw::
             return;
         }
         callState.finished.store(true, std::memory_order_relaxed);
-        callState.ret_code = retCode;
-        callState.rsp_buf = std::move(rspBuf);
+        callState.retCode = retCode;
+        callState.rspBuf = std::move(rspBuf);
         waiter = std::move(callState.waiter);
     }
     if (waiter) {
@@ -382,8 +382,8 @@ HttpHandleStatus ReplyAnswer(const DynRequest& req, DynResponse& rsp, CallState&
     std::shared_ptr<ibmw::util::BufferArrayView> rspBuf;
     {
         std::lock_guard lock(callState.mutex);
-        retCode = callState.ret_code;
-        rspBuf = std::move(callState.rsp_buf);
+        retCode = callState.retCode;
+        rspBuf = std::move(callState.rspBuf);
     }
 
     if (retCode != 0) [[unlikely]] {
@@ -418,7 +418,7 @@ uint32_t FillRequest(DynRequest& req, runtime::core::service::ServiceMessageFram
     if (mediaType == nullptr) {
         return IBMW_RPC_STATUS_CLI_INVALID_SERIALIZATION_TYPE;
     }
-    req.set(http::field::content_type, ibmw::common::net::ToBeastStringView(mediaType->content_type));
+    req.set(http::field::content_type, ibmw::common::net::ToBeastStringView(mediaType->contentType));
 
     // Set other context meta fields to http header
     auto [metaKeyValsArray, metaKeyValsArrayLen] = clientCallWrapper.ctx_ref.GetMetaKeyValsArray();
@@ -676,8 +676,8 @@ asio::awaitable<HttpHandleStatus> HttpRpcDriver::HandleServiceRequest(
         co_return ReplyError(req, rsp, IBMW_RPC_STATUS_SVR_INVALID_DESERIALIZATION_TYPE,
                              "Http req has invalid content type.");
     }
-    std::string serializationType(mediaType->serialization_type);
-    rsp.set(http::field::content_type, ibmw::common::net::ToBeastStringView(mediaType->content_type));
+    std::string serializationType(mediaType->serializationType);
+    rsp.set(http::field::content_type, ibmw::common::net::ToBeastStringView(mediaType->contentType));
 
     FillServerContext(req, *ctxPtr, serializationType, info.func_name, Name(), timeout);
 

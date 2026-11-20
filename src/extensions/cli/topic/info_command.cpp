@@ -99,7 +99,7 @@ void PrintEndpoint(const DiscoveredEndpoint& endpoint, std::string_view role)
 
 int RunTopicInfoCommandImpl(const Invocation& invocation)
 {
-    const std::string topicName = invocation.positional_args.front();
+    const std::string topicName = invocation.positionalArgs.front();
     const auto graph = DiscoverTopics(invocation);
     // Like ROS 2, an explicit info query also resolves hidden topics.
     const auto advertisements = VisibleEndpoints(graph, topicName, true);

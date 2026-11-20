@@ -65,22 +65,22 @@ namespace fastdds = eprosima::fastdds::dds;
 namespace dds_ext = ibmw::extensions::dds_extension;
 namespace transport = ibmw::runtime::core::transport;
 
-constexpr uint64_t kSampleCount = 1000;
-constexpr size_t kPayloadSize = 2 * sizeof(uint64_t);
+constexpr uint64_t SAMPLE_COUNT = 1000;
+constexpr size_t PAYLOAD_SIZE = 2 * sizeof(uint64_t);
 // Program name plus one option (unused in the trace-off build).
 [[maybe_unused]] constexpr int ARGC_WITH_OPTION = 2;
 constexpr int USAGE_ERROR_EXIT_CODE = 2;
-constexpr char kCaptureCapability[] = "dds.ordinary.nonplain.single_driver.sync_callback";
-constexpr char kCaptureContract[] = "mw_perf.p0a_contract.v8";
-constexpr char kCaptureContractSha[] = "c8f76997156ecd6e608f0d5d4a0d756d3e5748e8b21c67895936ee004a614575";
+constexpr char CAPTURE_CAPABILITY[] = "dds.ordinary.nonplain.single_driver.sync_callback";
+constexpr char CAPTURE_CONTRACT[] = "mw_perf.p0a_contract.v8";
+constexpr char CAPTURE_CONTRACT_SHA[] = "c8f76997156ecd6e608f0d5d4a0d756d3e5748e8b21c67895936ee004a614575";
 #ifdef IBMW_MANAGED_EXACT_FAULT_CANDIDATE
-constexpr const char kWrongRunId[] = "runtime-fault-wrong-run-id";
+constexpr const char WRONG_RUN_ID[] = "runtime-fault-wrong-run-id";
 #endif
 
 #ifdef IBMW_TRACE_OFF_BUSINESS_CANDIDATE
 struct RollbackHandshake {
-    int ready_fd;
-    int release_fd;
+    int readyFd;
+    int releaseFd;
 };
 
 int ParseInheritedFd(const char* name, const char* value)
@@ -116,13 +116,13 @@ void CompleteRollbackHandshake(const RollbackHandshake& handshake)
     const char ready = 'R';
     ssize_t written = -1;
     do {
-        written = write(handshake.ready_fd, &ready, 1);
+        written = write(handshake.readyFd, &ready, 1);
     } while (written < 0 && errno == EINTR);
     if (written != 1) {
         throw std::runtime_error("rollback ready handshake write failed");
     }
 
-    pollfd descriptor{handshake.release_fd, POLLIN, 0};
+    pollfd descriptor{handshake.releaseFd, POLLIN, 0};
     int polled = -1;
     do {
         constexpr int rollbackReleaseWaitMs = 30000;
@@ -134,7 +134,7 @@ void CompleteRollbackHandshake(const RollbackHandshake& handshake)
     char release = 0;
     ssize_t received = -1;
     do {
-        received = read(handshake.release_fd, &release, 1);
+        received = read(handshake.releaseFd, &release, 1);
     } while (received < 0 && errno == EINTR);
     if (received != 1 || release != 'G') {
         throw std::runtime_error("rollback release handshake expected G");
@@ -220,15 +220,15 @@ dds_ext::comm_trace::DeliveryKey FaultDeliveryKey()
         key.reader_guid[index] = static_cast<uint8_t>(index + READER_GUID_FIRST_BYTE);
     }
     key.sample.sequence_high = 0;
-    key.sample.sequence_low = static_cast<uint32_t>(kSampleCount + 1);
+    key.sample.sequence_low = static_cast<uint32_t>(SAMPLE_COUNT + 1);
     return key;
 }
 #endif
 
 struct CaptureV2Handshake {
-    int control_fd = -1;
+    int controlFd = -1;
 };
-constexpr int kCaptureReleaseWaitMs = 30000;
+constexpr int CAPTURE_RELEASE_WAIT_MS = 30000;
 
 int ParseCaptureFd(const char* name)
 {
@@ -283,10 +283,10 @@ bool CaptureBindingValid()
     const bool validFault = IsCaptureFault(captureFault);
     return !((!faultRole && std::strcmp(captureRole, "exact_anchor") != 0) ||
              (faultRole ? !validFault : std::strcmp(captureFault, "none") != 0) ||
-             !equals("MW_PERF_CAPABILITY_ID", kCaptureCapability) ||
-             !equals("MW_PERF_CAPTURE_WORKLOAD_ID", kCaptureCapability) ||
-             !equals("MW_PERF_CAPTURE_CONTRACT_ID", kCaptureContract) ||
-             !equals("MW_PERF_CAPTURE_CONTRACT_SHA256", kCaptureContractSha));
+             !equals("MW_PERF_CAPABILITY_ID", CAPTURE_CAPABILITY) ||
+             !equals("MW_PERF_CAPTURE_WORKLOAD_ID", CAPTURE_CAPABILITY) ||
+             !equals("MW_PERF_CAPTURE_CONTRACT_ID", CAPTURE_CONTRACT) ||
+             !equals("MW_PERF_CAPTURE_CONTRACT_SHA256", CAPTURE_CONTRACT_SHA));
 }
 
 std::optional<CaptureV2Handshake> ParseCaptureV2Handshake()
@@ -310,19 +310,19 @@ std::optional<CaptureV2Handshake> ParseCaptureV2Handshake()
 void CaptureV2ReadyRelease(const CaptureV2Handshake& handshake)
 {
     const char ready = 'R';
-    if (send(handshake.control_fd, &ready, 1, 0) != 1) {
+    if (send(handshake.controlFd, &ready, 1, 0) != 1) {
         throw std::runtime_error("v2 ready write failed");
     }
-    pollfd descriptor{handshake.control_fd, POLLIN, 0};
+    pollfd descriptor{handshake.controlFd, POLLIN, 0};
     int result = -1;
     do {
-        result = poll(&descriptor, 1, kCaptureReleaseWaitMs);
+        result = poll(&descriptor, 1, CAPTURE_RELEASE_WAIT_MS);
     } while (result < 0 && errno == EINTR);
     if (result != 1 || (descriptor.revents & POLLIN) == 0) {
         throw std::runtime_error("v2 release timeout");
     }
     char release = 0;
-    if (recv(handshake.control_fd, &release, 1, 0) != 1 || release != 'G') {
+    if (recv(handshake.controlFd, &release, 1, 0) != 1 || release != 'G') {
         throw std::runtime_error("v2 release expected G");
     }
 }
@@ -330,31 +330,31 @@ void CaptureV2ReadyRelease(const CaptureV2Handshake& handshake)
 bool CaptureV2Complete(const CaptureV2Handshake& handshake)
 {
     const char complete = 'C';
-    if (send(handshake.control_fd, &complete, 1, 0) != 1) {
+    if (send(handshake.controlFd, &complete, 1, 0) != 1) {
         return false;
     }
-    pollfd descriptor{handshake.control_fd, POLLIN | POLLHUP, 0};
+    pollfd descriptor{handshake.controlFd, POLLIN | POLLHUP, 0};
     int result = -1;
     do {
-        result = poll(&descriptor, 1, kCaptureReleaseWaitMs);
+        result = poll(&descriptor, 1, CAPTURE_RELEASE_WAIT_MS);
     } while (result < 0 && errno == EINTR);
     char evidence = 0;
     ssize_t received = -1;
     if (result == 1 && (descriptor.revents & POLLIN) != 0) {
         do {
-            received = recv(handshake.control_fd, &evidence, 1, 0);
+            received = recv(handshake.controlFd, &evidence, 1, 0);
         } while (received < 0 && errno == EINTR);
     }
     const bool granted = received == 1 && evidence == 'E';
-    return close(handshake.control_fd) == 0 && granted;
+    return close(handshake.controlFd) == 0 && granted;
 }
 #endif
 
 // Returned by the startup steps when the candidate may go on running.
 constexpr int CONTINUE_STARTUP = -1;
-constexpr char kStartupFailure[] = "managed exact candidate startup failure: ";
-constexpr char kPkgPath[] = "managed_exact_candidate_pkg";
-constexpr char kModuleName[] = "managed_exact_candidate_module";
+constexpr char STARTUP_FAILURE[] = "managed exact candidate startup failure: ";
+constexpr char PKG_PATH[] = "managed_exact_candidate_pkg";
+constexpr char MODULE_NAME[] = "managed_exact_candidate_module";
 
 // What the command line and the environment asked this run to do.
 struct CandidateOptions {
@@ -380,7 +380,7 @@ int ParseVariantArguments(int argc, char** argv, CandidateOptions& options)
     try {
         options.rollbackHandshake = ParseRollbackHandshake();
     } catch (const std::exception& error) {
-        std::cerr << kStartupFailure << error.what() << std::endl;
+        std::cerr << STARTUP_FAILURE << error.what() << std::endl;
         return 1;
     }
     return CONTINUE_STARTUP;
@@ -401,8 +401,8 @@ int ParseVariantArguments(int argc, char** argv, CandidateOptions& options)
         std::cerr << "managed exact fault candidate: argv fault does not match authenticated request" << std::endl;
         return USAGE_ERROR_EXIT_CODE;
     }
-    if (options.fault == "producer_identity_mismatch" && setenv("MW_PERF_RUN_ID", kWrongRunId, 1) != 0) {
-        std::cerr << kStartupFailure << "run identity override failed" << std::endl;
+    if (options.fault == "producer_identity_mismatch" && setenv("MW_PERF_RUN_ID", WRONG_RUN_ID, 1) != 0) {
+        std::cerr << STARTUP_FAILURE << "run identity override failed" << std::endl;
         return 1;
     }
     return CONTINUE_STARTUP;
@@ -437,12 +437,12 @@ int PrepareStartup(int argc, char** argv, CandidateOptions& options)
     try {
         options.captureV2Handshake = ParseCaptureV2Handshake();
     } catch (const std::exception& error) {
-        std::cerr << kStartupFailure << error.what() << std::endl;
+        std::cerr << STARTUP_FAILURE << error.what() << std::endl;
         return 1;
     }
 #endif
     if (std::signal(SIGTERM, RequestStop) == SIG_ERR || std::signal(SIGINT, RequestStop) == SIG_ERR) {
-        std::cerr << kStartupFailure << "cannot install the stop handlers" << std::endl;
+        std::cerr << STARTUP_FAILURE << "cannot install the stop handlers" << std::endl;
         return 1;
     }
     return CONTINUE_STARTUP;
@@ -493,7 +493,7 @@ void RecordArrival(CallbackState& state, const void* message)
     std::lock_guard<std::mutex> lock(state.callbackMutex);
     const uint32_t arrival = state.callbackCount.load(std::memory_order_relaxed);
     bool valid = received != nullptr && received->serialization_type() == "id" &&
-                 received->data().size() == kPayloadSize && arrival < kSampleCount;
+                 received->data().size() == PAYLOAD_SIZE && arrival < SAMPLE_COUNT;
     uint64_t receivedToken = 0;
     uint64_t ordinal = 0;
     if (valid) {
@@ -534,15 +534,15 @@ void RegisterCandidateHandler(transport::TransportDriverDispatcher& dispatcher, 
             releaseCallback();
             state.callbackCv.notify_one();
         });
-    if (!dispatcher.OnMessage(transport::MessageHandlerAccessInfoWrapper{.pkg_path = kPkgPath,
-                                                                         .module_name = kModuleName,
+    if (!dispatcher.OnMessage(transport::MessageHandlerAccessInfoWrapper{.pkg_path = PKG_PATH,
+                                                                         .module_name = MODULE_NAME,
                                                                          .topic_name = topic,
                                                                          .msg_type_support = typeSupport,
                                                                          .callback = callback->NativeHandle()})) {
         throw std::runtime_error("callback registration failed");
     }
     if (!dispatcher.RegisterSendType(transport::RegisterSendTypeAccessInfoWrapper{
-            .pkg_path = kPkgPath, .module_name = kModuleName, .topic_name = topic, .msg_type_support = typeSupport})) {
+            .pkg_path = PKG_PATH, .module_name = MODULE_NAME, .topic_name = topic, .msg_type_support = typeSupport})) {
         throw std::runtime_error("send type registration failed");
     }
 }
@@ -570,13 +570,13 @@ void PublishSamples(transport::TransportDriverDispatcher& dispatcher, const std:
     ibmw::dds::GenericMsg sent;
     sent.serialization_type("id");
     sent.msg_context({});
-    for (uint64_t ordinal = 1; ordinal <= kSampleCount; ++ordinal) {
-        std::vector<uint8_t> payload(kPayloadSize);
+    for (uint64_t ordinal = 1; ordinal <= SAMPLE_COUNT; ++ordinal) {
+        std::vector<uint8_t> payload(PAYLOAD_SIZE);
         std::copy_n(reinterpret_cast<const uint8_t*>(&token), sizeof(token), payload.data());
         std::copy_n(reinterpret_cast<const uint8_t*>(&ordinal), sizeof(ordinal), payload.data() + sizeof(token));
         sent.data(std::move(payload));
-        dispatcher.Send(transport::SendAccessInfoWrapper{.pkg_path = kPkgPath,
-                                                         .module_name = kModuleName,
+        dispatcher.Send(transport::SendAccessInfoWrapper{.pkg_path = PKG_PATH,
+                                                         .module_name = MODULE_NAME,
                                                          .topic_name = topic,
                                                          .msg_type = ibmw_string_view_t{msgType.data(), msgType.size()},
                                                          .ctx_ptr = nullptr,
@@ -588,8 +588,8 @@ void WaitForCallbacks(CallbackState& state)
 {
     std::unique_lock<std::mutex> lock(state.callbackMutex);
     if (!state.callbackCv.wait_for(
-            lock, 15s, [&state] { return state.callbackCount.load(std::memory_order_relaxed) >= kSampleCount; }) ||
-        state.callbackCount.load(std::memory_order_relaxed) != kSampleCount || !state.callbacksValid) {
+            lock, 15s, [&state] { return state.callbackCount.load(std::memory_order_relaxed) >= SAMPLE_COUNT; }) ||
+        state.callbackCount.load(std::memory_order_relaxed) != SAMPLE_COUNT || !state.callbacksValid) {
         throw std::runtime_error("DDS callback failed");
     }
 }
@@ -603,7 +603,7 @@ void VerifyOverlayStageEvents()
     }
     // Each sample produces three stage events, one of them publish_write.
     constexpr uint64_t STAGE_EVENTS_PER_SAMPLE = 3;
-    std::vector<dds_ext::comm_trace::Event> events(STAGE_EVENTS_PER_SAMPLE * kSampleCount);
+    std::vector<dds_ext::comm_trace::Event> events(STAGE_EVENTS_PER_SAMPLE * SAMPLE_COUNT);
     const size_t eventCount = stageQuery->drain(events.data(), events.size());
     size_t publishCount = 0;
     for (size_t index = 0; index < eventCount; ++index) {
@@ -611,7 +611,7 @@ void VerifyOverlayStageEvents()
             ++publishCount;
         }
     }
-    if (eventCount != events.size() || publishCount != kSampleCount) {
+    if (eventCount != events.size() || publishCount != SAMPLE_COUNT) {
         throw std::runtime_error("SendObserved route did not produce the required publish stage events");
     }
 }
@@ -736,7 +736,7 @@ int FinalResult(bool runCompleted, CallbackState& state)
     int result = 1;
     if (runCompleted) {
         std::lock_guard<std::mutex> lock(state.callbackMutex);
-        if (state.callbackCount.load(std::memory_order_relaxed) == kSampleCount && state.callbacksValid) {
+        if (state.callbackCount.load(std::memory_order_relaxed) == SAMPLE_COUNT && state.callbacksValid) {
             result = 0;
         } else {
             std::cerr << "managed exact candidate final callback validation failed" << std::endl;
@@ -764,7 +764,7 @@ int main(int argc, char** argv)
     dds_ext::DdsTransportDriver driver(bus);
 #if !defined(IBMW_TRACE_OFF_BUSINESS_CANDIDATE) && !defined(IBMW_MANAGED_EXACT_FAULT_CANDIDATE)
     if (options.verifyOverlayDso && !HasPublishOverlay(driver)) {
-        std::cerr << kStartupFailure << "extension DSO publish overlay unavailable" << std::endl;
+        std::cerr << STARTUP_FAILURE << "extension DSO publish overlay unavailable" << std::endl;
         return 1;
     }
 #endif
@@ -788,7 +788,7 @@ int main(int argc, char** argv)
         RunCandidate(options, topic, driver, candidateDispatcher.dispatcher, state, callback);
         runCompleted = true;
     } catch (const std::exception& error) {
-        std::cerr << kStartupFailure << error.what() << std::endl;
+        std::cerr << STARTUP_FAILURE << error.what() << std::endl;
     }
 
     ShutdownStarted(started, candidateDispatcher.dispatcher, bus);

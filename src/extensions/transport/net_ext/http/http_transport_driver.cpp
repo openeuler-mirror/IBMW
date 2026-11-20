@@ -93,10 +93,10 @@ using DynResponse = http::response<http::dynamic_body>;
 
 // HTTP content types and the serialization types they carry.
 struct MediaTypeEntry {
-    std::string_view content_type;
-    std::string_view serialization_type;
+    std::string_view contentType;
+    std::string_view serializationType;
 };
-constexpr std::array<MediaTypeEntry, 3> kMediaTypes{{
+constexpr std::array<MediaTypeEntry, 3> MEDIA_TYPES{{
     {"application/json", "json"},
     {"application/cdr", "cdr"},
     {"application/ros2", "ros2"},
@@ -104,8 +104,8 @@ constexpr std::array<MediaTypeEntry, 3> kMediaTypes{{
 
 const MediaTypeEntry* FindByContentType(std::string_view contentType)
 {
-    for (const auto& entry : kMediaTypes) {
-        if (ibmw::common::net::HttpMediaTypeIs(contentType, entry.content_type)) {
+    for (const auto& entry : MEDIA_TYPES) {
+        if (ibmw::common::net::HttpMediaTypeIs(contentType, entry.contentType)) {
             return &entry;
         }
     }
@@ -182,9 +182,9 @@ std::string_view PickSerializationType(const runtime::core::transport::MessageFr
 
 void SetContentType(ReqType& req, std::string_view serializationType)
 {
-    for (const auto& entry : kMediaTypes) {
-        if (serializationType == entry.serialization_type) {
-            req.set(http::field::content_type, ibmw::common::net::ToBeastStringView(entry.content_type));
+    for (const auto& entry : MEDIA_TYPES) {
+        if (serializationType == entry.serializationType) {
+            req.set(http::field::content_type, ibmw::common::net::ToBeastStringView(entry.contentType));
             return;
         }
     }
@@ -382,8 +382,8 @@ asio::awaitable<HttpHandleStatus> HttpTransportDriver::HandleMessageRequest(
     if (mediaType == nullptr) {
         MW_THROW("Http req has invalid content type {}.", reqContentType);
     }
-    std::string serializationType(mediaType->serialization_type);
-    rsp.set(http::field::content_type, ibmw::common::net::ToBeastStringView(mediaType->content_type));
+    std::string serializationType(mediaType->serializationType);
+    rsp.set(http::field::content_type, ibmw::common::net::ToBeastStringView(mediaType->contentType));
 
     rsp.keep_alive(req.keep_alive());
     rsp.prepare_payload();

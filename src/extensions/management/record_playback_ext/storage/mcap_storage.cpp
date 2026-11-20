@@ -28,7 +28,7 @@ namespace ibmw::extensions::record_playback_extension {
 
 namespace {
 
-constexpr uint32_t kBagVersion = 1;
+constexpr uint32_t BAG_VERSION = 1;
 // Estimated per-message storage overhead used for split decisions.
 constexpr size_t MESSAGE_OVERHEAD_BYTES = 64;
 
@@ -596,7 +596,7 @@ mcap::Compression McapStorage::Compression() const
 void McapStorage::WriteMetadata()
 {
     YAML::Node information;
-    information["version"] = kBagVersion;
+    information["version"] = BAG_VERSION;
     information["storage_id"] = options_.storage_id;
     information["message_count"] = summary_.message_count;
     information["start_timestamp"] = summary_.start_timestamp;

@@ -96,7 +96,7 @@ TEST(ZenohDiscoveryProtocolTest, RejectsMalformedOrMismatchedSnapshots)
                  std::runtime_error);
     EXPECT_THROW(zenoh_protocol::Decode(encoded, key, {.backend = DiscoveryBackend::kZenoh, .domain = "else"}),
                  std::runtime_error);
-    EXPECT_THROW(zenoh_protocol::Decode(std::string(zenoh_protocol::kMaxSnapshotBytes + 1, ' '), key, source),
+    EXPECT_THROW(zenoh_protocol::Decode(std::string(zenoh_protocol::MAX_SNAPSHOT_BYTES + 1, ' '), key, source),
                  std::runtime_error);
     Json::Value json;
     Json::CharReaderBuilder reader;

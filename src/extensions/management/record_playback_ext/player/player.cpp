@@ -65,7 +65,7 @@ bool IsLocalOnly(const TopicAdvertisement& advertisement)
 struct Route {
     TopicAdvertisement advertisement;
     std::unique_ptr<UnixRuntimePlaybackClient> client;
-    bool player_owned = false;
+    bool playerOwned = false;
 };
 
 using RouteMap = std::unordered_map<std::string, std::vector<Route>>;
@@ -168,9 +168,9 @@ RouteChannelMap SelectRouteChannels(const BagInfo& info, const PlayerOptions& op
 struct RouteSetup {
     const PlayerOptions& options;
     const PlayerControl& control;
-    const BagPlayer::EventCallback& event_callback;
-    const BagPlayer::PlayerPublisherSupportCallback& publisher_support_callback;
-    const BagPlayer::RouteCompatibilityCallback& compatibility_callback;
+    const BagPlayer::EventCallback& eventCallback;
+    const BagPlayer::PlayerPublisherSupportCallback& publisherSupportCallback;
+    const BagPlayer::RouteCompatibilityCallback& compatibilityCallback;
 };
 
 bool AddRuntimeRoutes(RouteMap& candidateRoutes, const std::string& key, std::vector<TopicAdvertisement> advertisements)
@@ -184,7 +184,7 @@ bool AddRuntimeRoutes(RouteMap& candidateRoutes, const std::string& key, std::ve
             return false;
         }
         entries.emplace_back(
-            Route{.advertisement = std::move(advertisement), .client = std::move(client), .player_owned = false});
+            Route{.advertisement = std::move(advertisement), .client = std::move(client), .playerOwned = false});
     }
     return true;
 }
@@ -200,7 +200,7 @@ bool AddPlayerOwnedRoute(RouteMap& candidateRoutes, const std::string& key, cons
     if (!supportCallback(publisher)) {
         return false;
     }
-    candidateRoutes[key].emplace_back(Route{.advertisement = std::move(publisher), .player_owned = true});
+    candidateRoutes[key].emplace_back(Route{.advertisement = std::move(publisher), .playerOwned = true});
     return true;
 }
 
@@ -209,11 +209,11 @@ bool AddCandidateRoutes(const RouteSetup& setup, const RouteChannelMap& routeCha
                         RouteMap& candidateRoutes)
 {
     for (const auto& [key, channel] : routeChannels) {
-        const bool playerOwned = AddPlayerOwnedRoute(candidateRoutes, key, channel, setup.publisher_support_callback);
+        const bool playerOwned = AddPlayerOwnedRoute(candidateRoutes, key, channel, setup.publisherSupportCallback);
         const auto runtimeRoute = setup.options.runtime_routes.find(key);
         if (runtimeRoute != setup.options.runtime_routes.end()) {
             auto advertisements = SelectAdvertisements(graph.Find(channel.topic.topic), channel, runtimeRoute->second,
-                                                       setup.compatibility_callback);
+                                                       setup.compatibilityCallback);
             if (advertisements.empty() || !AddRuntimeRoutes(candidateRoutes, key, std::move(advertisements))) {
                 return false;
             }
@@ -241,8 +241,8 @@ RouteMap ConnectRoutes(const RouteSetup& setup, const RouteChannelMap& routeChan
             break;
         }
         StopRoutes(candidateRoutes);
-        if (!waitingPrinted && setup.event_callback) {
-            setup.event_callback("Waiting for configured subscriber Runtime(s)...");
+        if (!waitingPrinted && setup.eventCallback) {
+            setup.eventCallback("Waiting for configured subscriber Runtime(s)...");
             waitingPrinted = true;
         }
         std::this_thread::sleep_for(ROUTE_RETRY_INTERVAL);
@@ -258,7 +258,7 @@ void ReportRoutes(const RouteMap& routes, const BagPlayer::EventCallback& eventC
     for (const auto& [key, entries] : routes) {
         static_cast<void>(key);
         for (const auto& entry : entries) {
-            if (entry.player_owned) {
+            if (entry.playerOwned) {
                 eventCallback("  " + entry.advertisement.topic.topic + " -> Player-owned publisher");
             } else {
                 eventCallback("  " + entry.advertisement.topic.topic + " -> Runtime " + entry.advertisement.runtime_id +
@@ -270,8 +270,8 @@ void ReportRoutes(const RouteMap& routes, const BagPlayer::EventCallback& eventC
 
 struct PlaybackQueue {
     std::mutex mutex;
-    std::condition_variable can_push;
-    std::condition_variable can_pop;
+    std::condition_variable canPush;
+    std::condition_variable canPop;
     std::deque<BagMessage> messages;
     bool finished = false;
     bool stopped = false;
@@ -284,14 +284,14 @@ void ProduceMessages(const BagReader& reader, const BagReadOptions& readOptions,
     try {
         reader.ReadMessages(readOptions, [&control, &queue, readAheadQueueSize](BagMessage&& message) {
             std::unique_lock lock(queue.mutex);
-            queue.can_push.wait(lock, [&control, &queue, readAheadQueueSize] {
+            queue.canPush.wait(lock, [&control, &queue, readAheadQueueSize] {
                 return queue.stopped || control.IsStopped() || queue.messages.size() < readAheadQueueSize;
             });
             if (queue.stopped || control.IsStopped()) {
                 return false;
             }
             queue.messages.emplace_back(std::move(message));
-            queue.can_pop.notify_one();
+            queue.canPop.notify_one();
             return true;
         });
     } catch (...) {
@@ -302,21 +302,21 @@ void ProduceMessages(const BagReader& reader, const BagReadOptions& readOptions,
         std::lock_guard lock(queue.mutex);
         queue.finished = true;
     }
-    queue.can_pop.notify_all();
+    queue.canPop.notify_all();
 }
 
 // Returns false when playback is stopped or the producer has finished.
 bool PopMessage(PlaybackQueue& queue, const PlayerControl& control, BagMessage& message)
 {
     std::unique_lock lock(queue.mutex);
-    queue.can_pop.wait(lock,
-                       [&control, &queue] { return control.IsStopped() || !queue.messages.empty() || queue.finished; });
+    queue.canPop.wait(lock,
+                      [&control, &queue] { return control.IsStopped() || !queue.messages.empty() || queue.finished; });
     if (control.IsStopped() || (queue.messages.empty() && queue.finished)) {
         return false;
     }
     message = std::move(queue.messages.front());
     queue.messages.pop_front();
-    queue.can_push.notify_one();
+    queue.canPush.notify_one();
     return true;
 }
 
@@ -365,7 +365,7 @@ void PublishToRoute(const std::vector<Route>& route, const ibmw::transport::Seri
         } else {
             copy.topic = target.topic;
         }
-        if (route[index].player_owned) {
+        if (route[index].playerOwned) {
             MW_ASSERT(playerPublishCallback, "Player publisher callback is unavailable.");
             playerPublishCallback(target, copy);
         } else {
@@ -381,8 +381,8 @@ void FinishPlayback(PlaybackQueue& queue, std::thread& producer, RouteMap& route
         std::lock_guard lock(queue.mutex);
         queue.stopped = true;
     }
-    queue.can_push.notify_all();
-    queue.can_pop.notify_all();
+    queue.canPush.notify_all();
+    queue.canPop.notify_all();
     if (producer.joinable()) {
         producer.join();
     }
@@ -490,9 +490,9 @@ uint64_t BagPlayer::PlayOnce(uint64_t loopIndex)
     const auto routeChannels = SelectRouteChannels(info, options_);
     RouteMap routes = ConnectRoutes(RouteSetup{.options = options_,
                                                .control = control_,
-                                               .event_callback = event_callback_,
-                                               .publisher_support_callback = player_publisher_support_callback_,
-                                               .compatibility_callback = route_compatibility_callback_},
+                                               .eventCallback = event_callback_,
+                                               .publisherSupportCallback = player_publisher_support_callback_,
+                                               .compatibilityCallback = route_compatibility_callback_},
                                     routeChannels);
     if (control_.IsStopped()) {
         StopRoutes(routes);

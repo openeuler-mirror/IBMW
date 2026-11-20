@@ -76,13 +76,13 @@ void ExecuteSql(const std::filesystem::path& path, const std::vector<std::string
     ASSERT_EQ(sqlite3_close(database), SQLITE_OK);
 }
 
-const std::string kSchemasTable =
+const std::string SCHEMAS_TABLE =
     "CREATE TABLE schemas(id INTEGER,type_name TEXT,serialization_type TEXT,"
     "schema_name TEXT,schema_encoding TEXT,schema_data BLOB,schema_hash TEXT)";
-const std::string kChannelsTable =
+const std::string CHANNELS_TABLE =
     "CREATE TABLE channels(id INTEGER,schema_id INTEGER,topic TEXT,msg_type "
     "TEXT,serialization_type TEXT,qos_json TEXT)";
-const std::string kMessagesTable =
+const std::string MESSAGES_TABLE =
     "CREATE TABLE messages(id INTEGER PRIMARY KEY AUTOINCREMENT,channel_id "
     "INTEGER,sequence INTEGER,log_time INTEGER,publish_time INTEGER,payload "
     "BLOB)";
@@ -259,7 +259,7 @@ TEST(SqliteBagReaderIntegrityTest, RejectsCorruptAndMissingTables)
     EXPECT_THROW(reader.Open(corrupt), ibmw::common::util::IbmwException);
 
     const std::vector<std::vector<std::string>> missingTableFixtures{
-        {kSchemasTable, kChannelsTable}, {kSchemasTable, kMessagesTable}, {kChannelsTable, kMessagesTable}};
+        {SCHEMAS_TABLE, CHANNELS_TABLE}, {SCHEMAS_TABLE, MESSAGES_TABLE}, {CHANNELS_TABLE, MESSAGES_TABLE}};
     for (size_t index = 0; index < missingTableFixtures.size(); ++index) {
         const auto path = temporary.Path() / ("missing-" + std::to_string(index) + ".db3");
         ExecuteSql(path, missingTableFixtures[index]);
@@ -294,7 +294,7 @@ TEST(SqliteBagReaderIntegrityTest, RejectsInvalidReferencesAndNarrowing)
     TemporaryDirectory temporary("ibmw-sqlite-ids");
     const auto expectRejected = [&temporary](std::string_view name, std::vector<std::string> rows) {
         const auto path = temporary.Path() / (std::string(name) + ".db3");
-        std::vector<std::string> statements{kSchemasTable, kChannelsTable, kMessagesTable};
+        std::vector<std::string> statements{SCHEMAS_TABLE, CHANNELS_TABLE, MESSAGES_TABLE};
         statements.insert(statements.end(), rows.begin(), rows.end());
         ExecuteSql(path, statements);
         const size_t openFds = OpenFileDescriptorCount();
@@ -317,7 +317,7 @@ TEST(SqliteBagReaderIntegrityTest, EnforcesSequenceBoundaryOnRead)
 {
     TemporaryDirectory temporary("ibmw-sqlite-sequence");
     const auto valid = temporary.Path() / "valid.db3";
-    ExecuteSql(valid, {kSchemasTable, kChannelsTable, kMessagesTable, InsertSchema(1), InsertChannel(1, 1),
+    ExecuteSql(valid, {SCHEMAS_TABLE, CHANNELS_TABLE, MESSAGES_TABLE, InsertSchema(1), InsertChannel(1, 1),
                        InsertMessage(std::numeric_limits<uint32_t>::max())});
     SqliteBagReader validReader;
     ASSERT_NO_THROW(validReader.Open(valid));
@@ -327,7 +327,7 @@ TEST(SqliteBagReaderIntegrityTest, EnforcesSequenceBoundaryOnRead)
     }));
 
     const auto overflow = temporary.Path() / "overflow.db3";
-    ExecuteSql(overflow, {kSchemasTable, kChannelsTable, kMessagesTable, InsertSchema(1), InsertChannel(1, 1),
+    ExecuteSql(overflow, {SCHEMAS_TABLE, CHANNELS_TABLE, MESSAGES_TABLE, InsertSchema(1), InsertChannel(1, 1),
                           InsertMessage(static_cast<uint64_t>(std::numeric_limits<uint32_t>::max()) + 1)});
     SqliteBagReader overflowReader;
     ASSERT_NO_THROW(overflowReader.Open(overflow));
@@ -343,7 +343,7 @@ TEST(SqliteBagReaderIntegrityTest, CountsMessagesPerChannel)
     for (const int channelCount : {3, 5}) {
         const auto path = temporary.Path() / ("counts" + std::to_string(channelCount) + ".db3");
         std::vector<std::string> statements{
-            kSchemasTable, kChannelsTable, kMessagesTable, InsertSchema(1),
+            SCHEMAS_TABLE, CHANNELS_TABLE, MESSAGES_TABLE, InsertSchema(1),
             "INSERT INTO channels VALUES(1,1,'/a','test:StorageMessage','cdr','{\"reliability\":\"reliable\"}')"};
         for (int id = 2; id <= channelCount; ++id) {
             statements.push_back("INSERT INTO channels VALUES(" + std::to_string(id) + ",1,'/t" + std::to_string(id) +
@@ -379,7 +379,7 @@ TEST(SqliteBagReaderIntegrityTest, RejectsInvalidQosJson)
     for (const char* qos : {"not json", "[]", "{\"depth\":1}", ""}) {
         const auto path = temporary.Path() / ("qos" + std::to_string(index++) + ".db3");
         ExecuteSql(path,
-                   {kSchemasTable, kChannelsTable, kMessagesTable, InsertSchema(1),
+                   {SCHEMAS_TABLE, CHANNELS_TABLE, MESSAGES_TABLE, InsertSchema(1),
                     std::string("INSERT INTO channels VALUES(1,1,'/a','test:StorageMessage','cdr','") + qos + "')"});
         SqliteBagReader reader;
         EXPECT_THROW(reader.Open(path), ibmw::common::util::IbmwException) << qos;
@@ -392,7 +392,7 @@ TEST(SqliteBagReaderIntegrityTest, IntegrityCheckCanBeDisabled)
 {
     TemporaryDirectory temporary("ibmw-sqlite-quick-check");
     const auto path = temporary.Path() / "damaged.db3";
-    ExecuteSql(path, {"PRAGMA page_size=4096", kSchemasTable, kChannelsTable, kMessagesTable, InsertSchema(1),
+    ExecuteSql(path, {"PRAGMA page_size=4096", SCHEMAS_TABLE, CHANNELS_TABLE, MESSAGES_TABLE, InsertSchema(1),
                       InsertChannel(1, 1), InsertMessage(1), "CREATE TABLE unrelated(data BLOB)",
                       "INSERT INTO unrelated VALUES(zeroblob(100))"});
     int64_t rootPage = 0;

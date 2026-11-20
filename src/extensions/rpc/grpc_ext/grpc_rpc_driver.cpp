@@ -206,8 +206,8 @@ chrono::nanoseconds GrpcTimeoutOf(const http2::RequestPtr& req)
 struct CallState {
     std::mutex mutex;
     std::atomic<bool> finished{false}; // written under mutex; also read as a hint
-    uint32_t ret_code = 0;
-    std::shared_ptr<ibmw::util::BufferArrayView> rsp_buf;
+    uint32_t retCode = 0;
+    std::shared_ptr<ibmw::util::BufferArrayView> rspBuf;
     boost::asio::any_completion_handler<void()> waiter;
 };
 
@@ -235,8 +235,8 @@ void FinishCall(CallState& callState, const std::weak_ptr<boost::asio::io_contex
             return;
         }
         callState.finished.store(true, std::memory_order_relaxed);
-        callState.ret_code = retCode;
-        callState.rsp_buf = std::move(rspBuf);
+        callState.retCode = retCode;
+        callState.rspBuf = std::move(rspBuf);
         waiter = std::move(callState.waiter);
     }
     if (waiter) {
@@ -330,8 +330,8 @@ void WriteGrpcResponse(http2::ResponsePtr& rsp, CallState& callState)
     std::shared_ptr<ibmw::util::BufferArrayView> rspBuf;
     {
         std::lock_guard lock(callState.mutex);
-        retCode = callState.ret_code;
-        rspBuf = std::move(callState.rsp_buf);
+        retCode = callState.retCode;
+        rspBuf = std::move(callState.rspBuf);
     }
 
     const size_t rspSize = retCode == 0 ? rspBuf->BufferSize() : 0;

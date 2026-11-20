@@ -113,7 +113,7 @@ ObservationOptions ParseObservationOptions(const Invocation& invocation, std::st
                               ? std::chrono::duration<double>(Seconds(invocation, "--duration", "1"))
                               : std::chrono::duration<double>::max();
     TopicSubscription::Options options{.source = sources.front(),
-                                       .topic = invocation.positional_args.front(),
+                                       .topic = invocation.positionalArgs.front(),
                                        .type = OptionValue(invocation, "--type"),
                                        .config_file = OptionValue(invocation, "--config-file")};
     if (options.topic.empty()) {
@@ -190,19 +190,19 @@ void AddObservationOptions(ibmw::cli::Command& command, std::optional<size_t> de
     if (defaultWindow) {
         command.AddOption("--window", "-w", "messages",
                           "Window size in messages, at least 2 (default: " + std::to_string(*defaultWindow) + ")",
-                          Mode::kRequired);
+                          Mode::REQUIRED);
     }
-    command.AddOption("--type", {}, "type", "Select a message type when the topic has multiple types", Mode::kRequired);
-    command.AddOption("--timeout", {}, "seconds", "Wait for a publisher (default: 10 seconds)", Mode::kRequired);
+    command.AddOption("--type", {}, "type", "Select a message type when the topic has multiple types", Mode::REQUIRED);
+    command.AddOption("--timeout", {}, "seconds", "Wait for a publisher (default: 10 seconds)", Mode::REQUIRED);
     command.AddOption("--duration", {}, "seconds", "Stop after this observation duration (default: until Ctrl+C)",
-                      Mode::kRequired);
+                      Mode::REQUIRED);
     command.AddOption("--config-file", {}, "path",
-                      "Transport connection configuration; domains come from discovery options", Mode::kRequired);
+                      "Transport connection configuration; domains come from discovery options", Mode::REQUIRED);
     command.AddOption("--qos-reliability", {}, "policy",
                       "best_effort (default; reliable for DDS exclusive ownership) or reliable; DDS/ROS 2 only",
-                      Mode::kRequired);
+                      Mode::REQUIRED);
     command.AddOption("--qos-durability", {}, "policy", "volatile (default) or transient_local; DDS/ROS 2 only",
-                      Mode::kRequired);
+                      Mode::REQUIRED);
     command.AddOption("--include-hidden-topics", {}, {}, "Explicit topic queries already include hidden topics");
 }
 

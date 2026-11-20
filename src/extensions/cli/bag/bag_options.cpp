@@ -143,24 +143,24 @@ const std::set<std::string>& LogLevels()
 
 void SetPollingInterval(RecordCliOptions& o, std::string_view v, std::string_view l)
 {
-    o.polling_interval_ms = ParseUnsigned<uint32_t>(v, l);
+    o.pollingIntervalMs = ParseUnsigned<uint32_t>(v, l);
 }
 
 void SetWaitForAllAcked(PlayCliOptions& o, std::string_view v, std::string_view l)
 {
-    o.wait_for_all_acked_seconds = ParseDouble(v, l);
+    o.waitForAllAckedSeconds = ParseDouble(v, l);
 }
 
 template <class Options>
 void SetMaxBagSize(Options& o, std::string_view v, std::string_view l)
 {
-    o.max_bag_size = ParseUnsigned<uint64_t>(v, l);
+    o.maxBagSize = ParseUnsigned<uint64_t>(v, l);
 }
 
 template <class Options>
 void SetMaxBagDuration(Options& o, std::string_view v, std::string_view l)
 {
-    o.max_bag_duration_seconds = ParseDouble(v, l);
+    o.maxBagDurationSeconds = ParseDouble(v, l);
 }
 
 using RecordSpec = OptionSpec<RecordCliOptions>;
@@ -172,45 +172,44 @@ constexpr auto RECORD_OPTION_SPECS = std::to_array<RecordSpec>({
     {"-e", "--regex", "a regular expression",
      [](RecordCliOptions& o, std::string_view v, std::string_view) { o.regex = v; }, true},
     {"-x", "--exclude", "a regular expression",
-     [](RecordCliOptions& o, std::string_view v, std::string_view) { o.exclude_regex = v; }, true},
+     [](RecordCliOptions& o, std::string_view v, std::string_view) { o.excludeRegex = v; }, true},
     {"", "--include-unpublished-topics", "",
-     [](RecordCliOptions& o, std::string_view, std::string_view) { o.include_unpublished_topics = true; }, true},
+     [](RecordCliOptions& o, std::string_view, std::string_view) { o.includeUnpublishedTopics = true; }, true},
     {"", "--include-hidden-topics", "",
-     [](RecordCliOptions& o, std::string_view, std::string_view) { o.include_hidden_topics = true; }, true},
+     [](RecordCliOptions& o, std::string_view, std::string_view) { o.includeHiddenTopics = true; }, true},
     {"", "--ignore-leaf-topics", "",
-     [](RecordCliOptions& o, std::string_view, std::string_view) { o.ignore_leaf_topics = true; }, true},
-    {"", "--no-discovery", "", [](RecordCliOptions& o, std::string_view, std::string_view) { o.no_discovery = true; },
+     [](RecordCliOptions& o, std::string_view, std::string_view) { o.ignoreLeafTopics = true; }, true},
+    {"", "--no-discovery", "", [](RecordCliOptions& o, std::string_view, std::string_view) { o.noDiscovery = true; },
      true},
     {"-p", "--polling-interval", "milliseconds", SetPollingInterval, true},
     {"-s", "--storage", "a storage ID",
-     [](RecordCliOptions& o, std::string_view v, std::string_view) { o.storage_id = v; }, true},
+     [](RecordCliOptions& o, std::string_view v, std::string_view) { o.storageId = v; }, true},
     {"-f", "--serialization-format", "a format",
-     [](RecordCliOptions& o, std::string_view v, std::string_view) { o.serialization_format = v; }, true},
+     [](RecordCliOptions& o, std::string_view v, std::string_view) { o.serializationFormat = v; }, true},
     {"-b", "--max-bag-size", "bytes", SetMaxBagSize<RecordCliOptions>, true},
     {"-d", "--max-bag-duration", "seconds", SetMaxBagDuration<RecordCliOptions>, true},
     {"", "--max-cache-size", "bytes",
-     [](RecordCliOptions& o, std::string_view v, std::string_view l) { o.max_cache_size = ParseSize(v, l); }, true},
+     [](RecordCliOptions& o, std::string_view v, std::string_view l) { o.maxCacheSize = ParseSize(v, l); }, true},
     {"", "--compression-mode", "a mode",
-     [](RecordCliOptions& o, std::string_view v, std::string_view) { o.compression_mode = v; }, true},
+     [](RecordCliOptions& o, std::string_view v, std::string_view) { o.compressionMode = v; }, true},
     {"", "--compression-format", "a format",
-     [](RecordCliOptions& o, std::string_view v, std::string_view) { o.compression_format = v; }, true},
+     [](RecordCliOptions& o, std::string_view v, std::string_view) { o.compressionFormat = v; }, true},
     {"", "--compression-queue-size", "a count",
-     [](RecordCliOptions& o, std::string_view v, std::string_view l) { o.compression_queue_size = ParseSize(v, l); },
+     [](RecordCliOptions& o, std::string_view v, std::string_view l) { o.compressionQueueSize = ParseSize(v, l); },
      true},
     {"", "--compression-threads", "a count",
-     [](RecordCliOptions& o, std::string_view v, std::string_view l) { o.compression_threads = ParseSize(v, l); },
-     true},
-    {"", "--snapshot-mode", "", [](RecordCliOptions& o, std::string_view, std::string_view) { o.snapshot_mode = true; },
+     [](RecordCliOptions& o, std::string_view v, std::string_view l) { o.compressionThreads = ParseSize(v, l); }, true},
+    {"", "--snapshot-mode", "", [](RecordCliOptions& o, std::string_view, std::string_view) { o.snapshotMode = true; },
      true},
     {"", "--storage-preset-profile", "a profile",
-     [](RecordCliOptions& o, std::string_view v, std::string_view) { o.storage_preset_profile = v; }, true},
+     [](RecordCliOptions& o, std::string_view v, std::string_view) { o.storagePresetProfile = v; }, true},
     {"", "--storage-config-file", "a path",
-     [](RecordCliOptions& o, std::string_view v, std::string_view) { o.storage_config_file = v; }, true},
-    {"", "--start-paused", "", [](RecordCliOptions& o, std::string_view, std::string_view) { o.start_paused = true; },
+     [](RecordCliOptions& o, std::string_view v, std::string_view) { o.storageConfigFile = v; }, true},
+    {"", "--start-paused", "", [](RecordCliOptions& o, std::string_view, std::string_view) { o.startPaused = true; },
      true},
-    {"", "--use-sim-time", "", [](RecordCliOptions& o, std::string_view, std::string_view) { o.use_sim_time = true; },
+    {"", "--use-sim-time", "", [](RecordCliOptions& o, std::string_view, std::string_view) { o.useSimTime = true; },
      true},
-    {"", "--log-level", "a level", [](RecordCliOptions& o, std::string_view v, std::string_view) { o.log_level = v; },
+    {"", "--log-level", "a level", [](RecordCliOptions& o, std::string_view v, std::string_view) { o.logLevel = v; },
      true},
 });
 
@@ -230,25 +229,25 @@ using PlaySpec = OptionSpec<PlayCliOptions>;
 // "--long=<value>" errors of bag play name only the long option.
 constexpr auto PLAY_OPTION_SPECS = std::to_array<PlaySpec>({
     {"-s", "--storage", "a storage ID",
-     [](PlayCliOptions& o, std::string_view v, std::string_view) { o.storage_id = v; }},
+     [](PlayCliOptions& o, std::string_view v, std::string_view) { o.storageId = v; }},
     {"", "--read-ahead-queue-size", "a count",
-     [](PlayCliOptions& o, std::string_view v, std::string_view l) { o.read_ahead_queue_size = ParseSize(v, l); }},
+     [](PlayCliOptions& o, std::string_view v, std::string_view l) { o.readAheadQueueSize = ParseSize(v, l); }},
     {"-r", "--rate", "a factor",
      [](PlayCliOptions& o, std::string_view v, std::string_view l) { o.rate = ParseDouble(v, l); }},
     {"-l", "--loop", "", [](PlayCliOptions& o, std::string_view, std::string_view) { o.loop = true; }},
     {"-m", "--remap", "from:=to", [](PlayCliOptions& o, std::string_view v, std::string_view) { ParseRemap(v, o); }},
     {"-d", "--delay", "seconds",
-     [](PlayCliOptions& o, std::string_view v, std::string_view l) { o.delay_seconds = ParseDouble(v, l); }},
+     [](PlayCliOptions& o, std::string_view v, std::string_view l) { o.delaySeconds = ParseDouble(v, l); }},
     {"", "--disable-keyboard-controls", "",
-     [](PlayCliOptions& o, std::string_view, std::string_view) { o.disable_keyboard_controls = true; }},
-    {"-p", "--start-paused", "", [](PlayCliOptions& o, std::string_view, std::string_view) { o.start_paused = true; }},
+     [](PlayCliOptions& o, std::string_view, std::string_view) { o.disableKeyboardControls = true; }},
+    {"-p", "--start-paused", "", [](PlayCliOptions& o, std::string_view, std::string_view) { o.startPaused = true; }},
     {"", "--start-offset", "seconds",
-     [](PlayCliOptions& o, std::string_view v, std::string_view l) { o.start_offset_seconds = ParseDouble(v, l); }},
-    {"", "--config-file", "a path", [](PlayCliOptions& o, std::string_view v, std::string_view) { o.config_file = v; }},
+     [](PlayCliOptions& o, std::string_view v, std::string_view l) { o.startOffsetSeconds = ParseDouble(v, l); }},
+    {"", "--config-file", "a path", [](PlayCliOptions& o, std::string_view v, std::string_view) { o.configFile = v; }},
     {"", "--storage-config-file", "a path",
-     [](PlayCliOptions& o, std::string_view v, std::string_view) { o.storage_config_file = v; }},
+     [](PlayCliOptions& o, std::string_view v, std::string_view) { o.storageConfigFile = v; }},
     {"", "--wait-for-all-acked", "seconds", SetWaitForAllAcked},
-    {"", "--log-level", "a level", [](PlayCliOptions& o, std::string_view v, std::string_view) { o.log_level = v; }},
+    {"", "--log-level", "a level", [](PlayCliOptions& o, std::string_view v, std::string_view) { o.logLevel = v; }},
 });
 
 void SetConvertInput(ConvertCliOptions& options, std::string_view value)
@@ -273,29 +272,29 @@ constexpr auto CONVERT_OPTION_SPECS = std::to_array<ConvertSpec>({
     {"-o", "--output", "a bag path",
      [](ConvertCliOptions& o, std::string_view v, std::string_view) { SetConvertOutput(o, v); }},
     {"", "--input-format", "a format",
-     [](ConvertCliOptions& o, std::string_view v, std::string_view) { o.input_format = v; }},
+     [](ConvertCliOptions& o, std::string_view v, std::string_view) { o.inputFormat = v; }},
     {"", "--output-format", "a format",
-     [](ConvertCliOptions& o, std::string_view v, std::string_view) { o.output_format = v; }},
+     [](ConvertCliOptions& o, std::string_view v, std::string_view) { o.outputFormat = v; }},
     {"-s", "--storage", "a storage ID",
-     [](ConvertCliOptions& o, std::string_view v, std::string_view) { o.storage_id = v; }},
+     [](ConvertCliOptions& o, std::string_view v, std::string_view) { o.storageId = v; }},
     {"", "--input-storage", "a storage ID",
-     [](ConvertCliOptions& o, std::string_view v, std::string_view) { o.input_storage_id = v; }},
+     [](ConvertCliOptions& o, std::string_view v, std::string_view) { o.inputStorageId = v; }},
     {"-b", "--max-bag-size", "bytes", SetMaxBagSize<ConvertCliOptions>, true},
     {"-d", "--max-bag-duration", "seconds", SetMaxBagDuration<ConvertCliOptions>},
     {"", "--compression-mode", "a mode",
-     [](ConvertCliOptions& o, std::string_view v, std::string_view) { o.compression_mode = v; }},
+     [](ConvertCliOptions& o, std::string_view v, std::string_view) { o.compressionMode = v; }},
     {"", "--compression-format", "a format",
-     [](ConvertCliOptions& o, std::string_view v, std::string_view) { o.compression_format = v; }},
+     [](ConvertCliOptions& o, std::string_view v, std::string_view) { o.compressionFormat = v; }},
     {"", "--compression-queue-size", "a count",
-     [](ConvertCliOptions& o, std::string_view v, std::string_view l) { o.compression_queue_size = ParseSize(v, l); }},
+     [](ConvertCliOptions& o, std::string_view v, std::string_view l) { o.compressionQueueSize = ParseSize(v, l); }},
     {"", "--compression-threads", "a count",
-     [](ConvertCliOptions& o, std::string_view v, std::string_view l) { o.compression_threads = ParseSize(v, l); }},
+     [](ConvertCliOptions& o, std::string_view v, std::string_view l) { o.compressionThreads = ParseSize(v, l); }},
     {"", "--storage-preset-profile", "a profile",
-     [](ConvertCliOptions& o, std::string_view v, std::string_view) { o.storage_preset_profile = v; }},
+     [](ConvertCliOptions& o, std::string_view v, std::string_view) { o.storagePresetProfile = v; }},
     {"", "--input-storage-config-file", "a path",
-     [](ConvertCliOptions& o, std::string_view v, std::string_view) { o.input_storage_config_file = v; }},
+     [](ConvertCliOptions& o, std::string_view v, std::string_view) { o.inputStorageConfigFile = v; }},
     {"", "--storage-config-file", "a path",
-     [](ConvertCliOptions& o, std::string_view v, std::string_view) { o.storage_config_file = v; }},
+     [](ConvertCliOptions& o, std::string_view v, std::string_view) { o.storageConfigFile = v; }},
 });
 
 bool IsValidCompressionMode(const std::string& mode)
@@ -315,17 +314,17 @@ bool IsMissingOrRegularFile(const std::filesystem::path& path)
 
 void ValidateRecordStorageOptions(const RecordCliOptions& options)
 {
-    MW_ASSERT(options.storage_id == "mcap" || options.storage_id == "sqlite3", "Storage must be mcap or sqlite3.");
-    MW_ASSERT(!options.serialization_format.empty(), "Serialization format cannot be empty.");
-    MW_ASSERT(options.max_bag_duration_seconds >= 0.0, "Max bag duration cannot be negative.");
-    MW_ASSERT(IsValidCompressionMode(options.compression_mode), "Unsupported compression mode '{}'.",
-              options.compression_mode);
-    MW_ASSERT(options.compression_mode == "none" || IsValidCompressionFormat(options.compression_format),
+    MW_ASSERT(options.storageId == "mcap" || options.storageId == "sqlite3", "Storage must be mcap or sqlite3.");
+    MW_ASSERT(!options.serializationFormat.empty(), "Serialization format cannot be empty.");
+    MW_ASSERT(options.maxBagDurationSeconds >= 0.0, "Max bag duration cannot be negative.");
+    MW_ASSERT(IsValidCompressionMode(options.compressionMode), "Unsupported compression mode '{}'.",
+              options.compressionMode);
+    MW_ASSERT(options.compressionMode == "none" || IsValidCompressionFormat(options.compressionFormat),
               "Compression mode requires zstd or lz4 format.");
-    MW_ASSERT(options.storage_id == "mcap" || options.compression_mode == "none",
+    MW_ASSERT(options.storageId == "mcap" || options.compressionMode == "none",
               "Compression is only supported by MCAP storage.");
-    MW_ASSERT(options.compression_queue_size > 0, "Compression queue size must be greater than zero.");
-    MW_ASSERT(options.max_cache_size > 0,
+    MW_ASSERT(options.compressionQueueSize > 0, "Compression queue size must be greater than zero.");
+    MW_ASSERT(options.maxCacheSize > 0,
               "Max cache size must be greater than zero; synchronous recording is "
               "unsupported.");
 }
@@ -335,65 +334,63 @@ void ValidateRecordOptions(const RecordCliOptions& options)
     MW_ASSERT(!options.topics.empty() || options.all || !options.regex.empty(),
               "bag record requires topics, --all, or --regex.");
     options.discovery.Validate();
-    MW_ASSERT(options.discovery.source.backend != ibmw::discovery::DiscoveryBackend::kDds || !options.use_sim_time,
+    MW_ASSERT(options.discovery.source.backend != ibmw::discovery::DiscoveryBackend::kDds || !options.useSimTime,
               "--use-sim-time requires logical /clock names; raw DDS recording does not remap topics.");
-    MW_ASSERT(options.polling_interval_ms > 0, "Polling interval must be greater than zero.");
+    MW_ASSERT(options.pollingIntervalMs > 0, "Polling interval must be greater than zero.");
     ValidateRecordStorageOptions(options);
-    MW_ASSERT(LogLevels().contains(options.log_level), "Invalid log level.");
-    MW_ASSERT(IsMissingOrRegularFile(options.storage_config_file), "Storage config file does not exist.");
+    MW_ASSERT(LogLevels().contains(options.logLevel), "Invalid log level.");
+    MW_ASSERT(IsMissingOrRegularFile(options.storageConfigFile), "Storage config file does not exist.");
 }
 
 void ValidatePlayOptions(const PlayCliOptions& options)
 {
-    MW_ASSERT(!options.bag_path.empty(), "bag play requires a bag path.");
-    MW_ASSERT(options.read_ahead_queue_size > 0, "Read-ahead queue cannot be zero.");
+    MW_ASSERT(!options.bagPath.empty(), "bag play requires a bag path.");
+    MW_ASSERT(options.readAheadQueueSize > 0, "Read-ahead queue cannot be zero.");
     MW_ASSERT(options.rate > 0.0, "Playback rate must be greater than zero.");
-    MW_ASSERT(options.delay_seconds >= 0.0, "Playback delay cannot be negative.");
-    MW_ASSERT(options.start_offset_seconds >= 0.0, "Playback start offset cannot be negative.");
-    MW_ASSERT(options.wait_for_all_acked_seconds >= -1.0, "Acknowledgment timeout cannot be less than -1.");
-    MW_ASSERT(LogLevels().contains(options.log_level), "Unsupported log level '{}'.", options.log_level);
-    MW_ASSERT(!options.config_file.empty(), "bag play requires --config-file.");
-    MW_ASSERT(std::filesystem::is_regular_file(options.config_file), "Player config file does not exist.");
-    MW_ASSERT(IsMissingOrRegularFile(options.storage_config_file), "Storage config file does not exist.");
+    MW_ASSERT(options.delaySeconds >= 0.0, "Playback delay cannot be negative.");
+    MW_ASSERT(options.startOffsetSeconds >= 0.0, "Playback start offset cannot be negative.");
+    MW_ASSERT(options.waitForAllAckedSeconds >= -1.0, "Acknowledgment timeout cannot be less than -1.");
+    MW_ASSERT(LogLevels().contains(options.logLevel), "Unsupported log level '{}'.", options.logLevel);
+    MW_ASSERT(!options.configFile.empty(), "bag play requires --config-file.");
+    MW_ASSERT(std::filesystem::is_regular_file(options.configFile), "Player config file does not exist.");
+    MW_ASSERT(IsMissingOrRegularFile(options.storageConfigFile), "Storage config file does not exist.");
 }
 
 void ValidateConvertFormats(const ConvertCliOptions& options)
 {
     MW_ASSERT(!options.input.empty(), "bag convert requires an input bag.");
     MW_ASSERT(!options.output.empty(), "bag convert requires --output.");
-    MW_ASSERT(options.storage_id == "mcap" || options.storage_id == "sqlite3",
-              "Output storage must be mcap or sqlite3.");
-    MW_ASSERT(options.input_format == "auto" || options.input_format == "ibmw" || options.input_format == "rosbag2",
+    MW_ASSERT(options.storageId == "mcap" || options.storageId == "sqlite3", "Output storage must be mcap or sqlite3.");
+    MW_ASSERT(options.inputFormat == "auto" || options.inputFormat == "ibmw" || options.inputFormat == "rosbag2",
               "Input format must be auto, ibmw, or rosbag2.");
-    MW_ASSERT(options.output_format == "ibmw" || options.output_format == "rosbag2",
+    MW_ASSERT(options.outputFormat == "ibmw" || options.outputFormat == "rosbag2",
               "Output format must be ibmw or rosbag2.");
-    MW_ASSERT(
-        options.input_storage_id.empty() || options.input_storage_id == "mcap" || options.input_storage_id == "sqlite3",
-        "Input storage must be mcap or sqlite3.");
-    MW_ASSERT(options.max_bag_duration_seconds >= 0.0, "Max bag duration cannot be negative.");
+    MW_ASSERT(options.inputStorageId.empty() || options.inputStorageId == "mcap" || options.inputStorageId == "sqlite3",
+              "Input storage must be mcap or sqlite3.");
+    MW_ASSERT(options.maxBagDurationSeconds >= 0.0, "Max bag duration cannot be negative.");
 }
 
 void ValidateConvertOptions(const ConvertCliOptions& options)
 {
     ValidateConvertFormats(options);
-    MW_ASSERT(IsValidCompressionMode(options.compression_mode), "Unsupported compression mode '{}'.",
-              options.compression_mode);
-    MW_ASSERT(options.compression_mode == "none" || options.storage_id == "mcap",
+    MW_ASSERT(IsValidCompressionMode(options.compressionMode), "Unsupported compression mode '{}'.",
+              options.compressionMode);
+    MW_ASSERT(options.compressionMode == "none" || options.storageId == "mcap",
               "Compression is only supported for MCAP output.");
-    MW_ASSERT(options.compression_mode == "none" || IsValidCompressionFormat(options.compression_format),
+    MW_ASSERT(options.compressionMode == "none" || IsValidCompressionFormat(options.compressionFormat),
               "Compression requires zstd or lz4.");
-    MW_ASSERT(options.compression_mode != "none" || options.compression_format.empty(),
+    MW_ASSERT(options.compressionMode != "none" || options.compressionFormat.empty(),
               "Compression format requires a compression mode.");
-    MW_ASSERT(options.compression_mode == "none" || options.compression_queue_size > 0,
+    MW_ASSERT(options.compressionMode == "none" || options.compressionQueueSize > 0,
               "Compression queue size cannot be zero.");
-    MW_ASSERT(IsMissingOrRegularFile(options.input_storage_config_file), "Input storage config file does not exist.");
-    MW_ASSERT(IsMissingOrRegularFile(options.storage_config_file), "Output storage config file does not exist.");
+    MW_ASSERT(IsMissingOrRegularFile(options.inputStorageConfigFile), "Input storage config file does not exist.");
+    MW_ASSERT(IsMissingOrRegularFile(options.storageConfigFile), "Output storage config file does not exist.");
 }
 
 // "--topics" takes every following argument up to the next option.
 void ParsePlayTopics(ArgCursor& args, PlayCliOptions& options)
 {
-    MW_ASSERT(!options.bag_path.empty(), "Place the bag path before --topics.");
+    MW_ASSERT(!options.bagPath.empty(), "Place the bag path before --topics.");
     const size_t previousSize = options.topics.size();
     while (args.index < args.argc && args.argv[args.index][0] != '-') {
         options.topics.emplace_back(args.argv[args.index++]);
@@ -510,7 +507,7 @@ RecordCliOptions ParseRecordOptions(int argc, const char* const * argv)
         }
         if (IsHelpOption(argument)) {
             PrintBagUsage();
-            options.help_requested = true;
+            options.helpRequested = true;
             return options;
         }
         MW_ASSERT(!IsOptionLike(argument), "Unsupported bag record option '{}'.", argument);
@@ -531,23 +528,23 @@ InfoCliOptions ParseInfoOptions(int argc, const char* const * argv)
         const std::string argument = argv[index++];
         if (argument == "-s" || argument == "--storage") {
             MW_ASSERT(index < argc, "{} requires a storage ID.", argument);
-            options.storage_id = argv[index++];
+            options.storageId = argv[index++];
             continue;
         }
         if (argument.starts_with("--storage=")) {
-            options.storage_id = argument.substr(std::string("--storage=").size());
+            options.storageId = argument.substr(std::string("--storage=").size());
             continue;
         }
         if (IsHelpOption(argument)) {
             PrintBagUsage();
-            options.help_requested = true;
+            options.helpRequested = true;
             return options;
         }
         MW_ASSERT(!IsOptionLike(argument), "Unsupported bag info option '{}'.", argument);
-        MW_ASSERT(options.bag_path.empty(), "bag info accepts one bag path.");
-        options.bag_path = argument;
+        MW_ASSERT(options.bagPath.empty(), "bag info accepts one bag path.");
+        options.bagPath = argument;
     }
-    MW_ASSERT(!options.bag_path.empty(), "bag info requires a bag path.");
+    MW_ASSERT(!options.bagPath.empty(), "bag info requires a bag path.");
     return options;
 }
 
@@ -566,12 +563,12 @@ PlayCliOptions ParsePlayOptions(int argc, const char* const * argv)
         }
         if (IsHelpOption(argument)) {
             PrintBagUsage();
-            options.help_requested = true;
+            options.helpRequested = true;
             return options;
         }
         MW_ASSERT(!IsOptionLike(argument), "Unsupported bag play option '{}'.", argument);
-        MW_ASSERT(options.bag_path.empty(), "bag play accepts one bag path.");
-        options.bag_path = argument;
+        MW_ASSERT(options.bagPath.empty(), "bag play accepts one bag path.");
+        options.bagPath = argument;
     }
     ValidatePlayOptions(options);
     return options;
@@ -588,7 +585,7 @@ ConvertCliOptions ParseConvertOptions(int argc, const char* const * argv)
         }
         if (IsHelpOption(argument)) {
             PrintBagUsage();
-            options.help_requested = true;
+            options.helpRequested = true;
             return options;
         }
         MW_ASSERT(!IsOptionLike(argument), "Unsupported bag convert option '{}'.", argument);

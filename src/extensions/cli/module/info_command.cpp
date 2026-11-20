@@ -98,7 +98,7 @@ int RunModuleInfoCommandImpl(const Invocation& invocation)
             throw std::invalid_argument(name + " requires exactly one nonempty value.");
         }
     }
-    const auto& moduleName = invocation.positional_args.front();
+    const auto& moduleName = invocation.positionalArgs.front();
     const auto selected = invocation.OptionValue("--runtime");
     const runtime::core::runtime_graph::RuntimeRegistry registry(
         invocation.OptionValue("--registry-path", extension::DefaultRuntimeRegistryPath().string()));
@@ -134,10 +134,10 @@ void AddInfoCommand(Command& module)
     auto& info = module.AddSubcommand("info", "Show a local module's published and subscribed topics");
     info.SetHandler(RunModuleInfoCommandImpl);
     info.AddArgument("<module>", "Module name (use --runtime to select among identical names)");
-    info.AddOption("--runtime", {}, "id", "Inspect the module in this runtime", OptionValueMode::kRequired);
+    info.AddOption("--runtime", {}, "id", "Inspect the module in this runtime", OptionValueMode::REQUIRED);
     info.AddOption("--registry-path", {}, "path",
                    "Local registry root (default: " + extension::DefaultRuntimeRegistryPath().string() + ")",
-                   OptionValueMode::kRequired);
+                   OptionValueMode::REQUIRED);
 }
 
 } // namespace ibmw::cli::module

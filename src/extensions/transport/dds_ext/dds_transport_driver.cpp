@@ -200,13 +200,13 @@ constexpr uint64_t NON_PLAIN_PROFILE_LOG_INTERVAL = 1024;
 
 #ifdef IBMW_ENABLE_COMM_TRACE
 struct ExactCallbackInvocationContext final {
-    comm_trace::DeliveryKey delivery_key;
-    uint64_t start_ns = 0;
-    uint64_t expected_registration_id = 0;
+    comm_trace::DeliveryKey deliveryKey;
+    uint64_t startNs = 0;
+    uint64_t expectedRegistrationId = 0;
     bool admitted = false;
     bool entered = false;
     bool exited = false;
-    bool registration_valid = false;
+    bool registrationValid = false;
 };
 
 void ExactCallbackEnter(void* opaqueContext, uint64_t callbackRegistrationId) noexcept
@@ -216,15 +216,14 @@ void ExactCallbackEnter(void* opaqueContext, uint64_t callbackRegistrationId) no
         return;
     }
     context.entered = true;
-    if (!context.admitted || callbackRegistrationId == 0 ||
-        callbackRegistrationId != context.expected_registration_id) {
+    if (!context.admitted || callbackRegistrationId == 0 || callbackRegistrationId != context.expectedRegistrationId) {
         if (context.admitted) {
             comm_trace::ExactMissingRegistration();
         }
         return;
     }
-    context.registration_valid = true;
-    context.start_ns = comm_trace::NowNs();
+    context.registrationValid = true;
+    context.startNs = comm_trace::NowNs();
 }
 
 void ExactCallbackExit(void* opaqueContext, uint32_t status) noexcept
@@ -234,11 +233,11 @@ void ExactCallbackExit(void* opaqueContext, uint32_t status) noexcept
         return;
     }
     context.exited = true;
-    if (!context.entered || !context.registration_valid) {
+    if (!context.entered || !context.registrationValid) {
         return;
     }
-    comm_trace::ExactSubmitCallback(context.start_ns, comm_trace::NowNs(), context.delivery_key,
-                                    context.expected_registration_id, status == 0 ? 0 : 1);
+    comm_trace::ExactSubmitCallback(context.startNs, comm_trace::NowNs(), context.deliveryKey,
+                                    context.expectedRegistrationId, status == 0 ? 0 : 1);
 }
 #endif
 
@@ -1397,7 +1396,7 @@ void DdsTransportDriver::SendNonPlainType(runtime::core::transport::MessageFrame
     const uint64_t writeStartNs = profileStats ? DdsLoanedAsyncProfileStats::NowNs() : 0;
 
 #ifdef IBMW_ENABLE_COMM_TRACE
-    if (comm_trace::active()) {
+    if (comm_trace::Active()) {
         const bool validPublishEnvelope = envelope != nullptr && envelope->valid();
         const bool emitPublishWrite = comm_trace::ShouldEmitPublishWrite(validPublishEnvelope);
         const uint64_t traceStartNs =
@@ -1734,10 +1733,10 @@ void RecordNonPlainCallbackTime(Stats& stats, uint64_t callbackStartNs)
 struct NonPlainTraceState {
 #ifdef IBMW_ENABLE_COMM_TRACE
     bool active = false;
-    uint64_t take_start_ns = 0;
-    uint64_t take_end_ns = 0;
-    comm_trace::DeliveryKey delivery_key;
-    bool identity_valid = false;
+    uint64_t takeStartNs = 0;
+    uint64_t takeEndNs = 0;
+    comm_trace::DeliveryKey deliveryKey;
+    bool identityValid = false;
 #endif
 };
 
@@ -1762,12 +1761,12 @@ auto TakeNonPlainSample(eprosima::fastdds::dds::DataReader* reader, void* ddsMsg
 {
     const uint64_t takeStartNs = profileStats ? DdsLoanedAsyncProfileStats::NowNs() : 0;
 #ifdef IBMW_ENABLE_COMM_TRACE
-    trace.active = comm_trace::active();
-    trace.take_start_ns = trace.active ? comm_trace::NowNs() : 0;
+    trace.active = comm_trace::Active();
+    trace.takeStartNs = trace.active ? comm_trace::NowNs() : 0;
 #endif
     auto ret = reader->take_next_sample(ddsMsg, &sampleInfo);
 #ifdef IBMW_ENABLE_COMM_TRACE
-    trace.take_end_ns = trace.active ? comm_trace::NowNs() : 0;
+    trace.takeEndNs = trace.active ? comm_trace::NowNs() : 0;
 #endif
     if (profileStats) {
         const uint64_t takeNs = DdsLoanedAsyncProfileStats::NowNs() - takeStartNs;
@@ -1784,13 +1783,13 @@ auto TakeNonPlainSample(eprosima::fastdds::dds::DataReader* reader, void* ddsMsg
 void SubmitTakeTrace(NonPlainTraceState& trace, const eprosima::fastdds::dds::SampleInfo& sampleInfo,
                      eprosima::fastdds::dds::DataReader* reader, const std::string& ddsTopicName)
 {
-    trace.identity_valid =
-        trace.active && comm_trace::MakeDeliveryKey(sampleInfo.sample_identity, reader->guid(), &trace.delivery_key);
+    trace.identityValid =
+        trace.active && comm_trace::MakeDeliveryKey(sampleInfo.sample_identity, reader->guid(), &trace.deliveryKey);
     if (!trace.active) {
         return;
     }
-    if (trace.identity_valid) {
-        comm_trace::Submit(comm_trace::MakeEvent(trace.take_start_ns, trace.take_end_ns, trace.delivery_key,
+    if (trace.identityValid) {
+        comm_trace::Submit(comm_trace::MakeEvent(trace.takeStartNs, trace.takeEndNs, trace.deliveryKey,
                                                  comm_trace::TopicHash(ddsTopicName.data(), ddsTopicName.size()),
                                                  comm_trace::EventKind::take_receive));
         return;
@@ -1830,8 +1829,8 @@ void InvokeWithExactTrace(const runtime::core::transport::MessageHandlerTool& ha
                 invoke(handler, nullptr);
                 return;
             }
-            ExactCallbackInvocationContext context{.delivery_key = traceDeliveryKey,
-                                                   .expected_registration_id = handler.callback_registration_id,
+            ExactCallbackInvocationContext context{.deliveryKey = traceDeliveryKey,
+                                                   .expectedRegistrationId = handler.callback_registration_id,
                                                    .admitted = true};
             const runtime::core::transport::internal::CallbackInvocationEnvelopeV1 envelope{
                 .abi_version = runtime::core::transport::internal::kCallbackInvocationEnvelopeAbiV1,
@@ -1852,8 +1851,8 @@ void FinishDispatchTrace(const NonPlainTraceState& trace, bool exactCallbackAdmi
     if (exactCallbackAdmitted) {
         comm_trace::ExactCallbackEnd();
     }
-    if (trace.active && trace.identity_valid) {
-        comm_trace::Submit(comm_trace::MakeEvent(traceDispatchStartNs, comm_trace::NowNs(), trace.delivery_key,
+    if (trace.active && trace.identityValid) {
+        comm_trace::Submit(comm_trace::MakeEvent(traceDispatchStartNs, comm_trace::NowNs(), trace.deliveryKey,
                                                  comm_trace::TopicHash(ddsTopicName.data(), ddsTopicName.size()),
                                                  comm_trace::EventKind::dispatch, status));
     }
@@ -1868,11 +1867,11 @@ void DispatchNonPlainSync(const runtime::core::transport::MessageHandlerTool& ha
                           [[maybe_unused]] const NonPlainTraceState& trace)
 {
 #ifdef IBMW_ENABLE_COMM_TRACE
-    const uint64_t traceDispatchStartNs = trace.active && trace.identity_valid ? comm_trace::NowNs() : 0;
-    const bool exactCallbackAdmitted = trace.active && trace.identity_valid && comm_trace::ExactCallbackBegin();
+    const uint64_t traceDispatchStartNs = trace.active && trace.identityValid ? comm_trace::NowNs() : 0;
+    const bool exactCallbackAdmitted = trace.active && trace.identityValid && comm_trace::ExactCallbackBegin();
     try {
-        if (comm_trace::ExactActive() && trace.identity_valid) {
-            InvokeWithExactTrace(handlerTool, messageHandler, ctxPtr, msgSharedPtr, trace.delivery_key,
+        if (comm_trace::ExactActive() && trace.identityValid) {
+            InvokeWithExactTrace(handlerTool, messageHandler, ctxPtr, msgSharedPtr, trace.deliveryKey,
                                  exactCallbackAdmitted);
         } else {
             handlerTool.DoMessageCallback(ctxPtr, messageHandler, msgSharedPtr);
@@ -2103,7 +2102,7 @@ void DdsTransportDriver::DdsDataReaderListener::HandleNonPlainType(eprosima::fas
             continue;
         }
 #ifdef IBMW_ENABLE_COMM_TRACE
-        if (trace.active && trace.identity_valid) {
+        if (trace.active && trace.identityValid) {
             comm_trace::UnsupportedAsync();
         }
         if (comm_trace::ExactActive()) {
@@ -2225,7 +2224,7 @@ const ZeroCopyConfig& DdsTransportDriver::GetZeroCopyConfig(const std::string& d
 // ---------------------------------------------------------------------------
 
 namespace {
-constexpr size_t kPlainCdrEncapHeaderBytes = 4;
+constexpr size_t PLAIN_CDR_ENCAP_HEADER_BYTES = 4;
 
 // Tells whether the publisher can loan requestedSize bytes and gives its usable loan size.
 bool CheckPlainLoanRequest(const auto& pubInfo, size_t requestedSize, const std::string& ddsTopicName,
@@ -2242,7 +2241,8 @@ bool CheckPlainLoanRequest(const auto& pubInfo, size_t requestedSize, const std:
     // FastDDS loan_sample chunk size is fixed at type_size - encap header
     // bytes (the user-visible payload region). Reject oversized requests
     // up front so the user sees a clean failure instead of buffer overrun.
-    usableSize = (pubInfo.type_size > kPlainCdrEncapHeaderBytes) ? (pubInfo.type_size - kPlainCdrEncapHeaderBytes) : 0;
+    usableSize =
+        (pubInfo.type_size > PLAIN_CDR_ENCAP_HEADER_BYTES) ? (pubInfo.type_size - PLAIN_CDR_ENCAP_HEADER_BYTES) : 0;
     if (requestedSize > usableSize) {
         MW_WARN(
             "DdsTransportDriver::LoanSample: requested_size={} exceeds "

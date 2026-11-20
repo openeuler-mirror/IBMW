@@ -42,11 +42,11 @@ void PrintSummary(const ModuleCheckSummary& summary)
 void AddModuleDoctorOptions(Command& command, bool root)
 {
     command.AddOption("--runtime", {}, "id", "Only check module lifecycle records in this local runtime",
-                      OptionValueMode::kRequired);
+                      OptionValueMode::REQUIRED);
     if (!root) {
         command.AddOption("--registry-path", {}, "path",
                           "Local registry root (default: " + extension::DefaultRuntimeRegistryPath().string() + ")",
-                          OptionValueMode::kRequired);
+                          OptionValueMode::REQUIRED);
         command.AddOption("--report", {}, {}, "Print all recorded initialization/start results");
         command.AddOption("--report-failed", {}, {}, "Print only recorded initialization/start failures");
         command.AddOption("--include-warnings", {}, {}, "Return failure (1) for recorded module lifecycle failures");

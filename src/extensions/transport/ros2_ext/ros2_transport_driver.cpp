@@ -75,7 +75,7 @@ struct convert<ibmw::extensions::ros2_extension::Ros2TransportDriver::Options> {
         return node;
     }
 
-    static bool decodeQos(const Node& node, Options::QosOptions& qos)
+    static bool DecodeQos(const Node& node, Options::QosOptions& qos)
     {
         if (node) {
             if (node["history"]) {
@@ -113,7 +113,7 @@ struct convert<ibmw::extensions::ros2_extension::Ros2TransportDriver::Options> {
                 auto pubTopicOptions =
                     Options::PubTopicOptions{.topic_name = pubTopicOptionsNode["topic"].as<std::string>()};
                 if (pubTopicOptionsNode["qos"]) {
-                    decodeQos(pubTopicOptionsNode["qos"], pubTopicOptions.qos);
+                    DecodeQos(pubTopicOptionsNode["qos"], pubTopicOptions.qos);
                 }
                 if (pubTopicOptionsNode["use_serialized"]) {
                     pubTopicOptions.use_serialized = pubTopicOptionsNode["use_serialized"].as<bool>();
@@ -130,7 +130,7 @@ struct convert<ibmw::extensions::ros2_extension::Ros2TransportDriver::Options> {
                     subTopicOptions.use_serialized = subTopicOptionsNode["use_serialized"].as<bool>();
                 }
                 if (subTopicOptionsNode["qos"]) {
-                    decodeQos(subTopicOptionsNode["qos"], subTopicOptions.qos);
+                    DecodeQos(subTopicOptionsNode["qos"], subTopicOptions.qos);
                 }
                 rhs.sub_topics_options.emplace_back(std::move(subTopicOptions));
             }

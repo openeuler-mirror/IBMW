@@ -42,7 +42,7 @@ inline void Check(z_result_t code, const char* operation)
 
 inline std::string ReadBytes(const z_loaned_bytes_t* bytes)
 {
-    if (z_bytes_len(bytes) > zenoh_protocol::kMaxSnapshotBytes) {
+    if (z_bytes_len(bytes) > zenoh_protocol::MAX_SNAPSHOT_BYTES) {
         throw std::runtime_error("Zenoh discovery reply exceeds size limit.");
     }
     Owned<z_owned_string_t> text;

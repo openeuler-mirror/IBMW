@@ -28,13 +28,13 @@
 namespace ibmw::cli::topic {
 namespace {
 
-constexpr size_t kDefaultHzWindow = 10000;
+constexpr size_t DEFAULT_HZ_WINDOW = 10000;
 constexpr int RATE_DECIMALS = 3;
 constexpr int DEVIATION_DECIMALS = 5;
 
 int RunTopicHzCommandImpl(const Invocation& invocation)
 {
-    auto options = ParseObservationOptions(invocation, "hz", kDefaultHzWindow);
+    auto options = ParseObservationOptions(invocation, "hz", DEFAULT_HZ_WINDOW);
     RateStatistics statistics(options.window);
     uint64_t printedReceived = 0;
     return RunObservation(
@@ -69,7 +69,7 @@ void AddHzCommand(Command& topic)
 {
     auto& hz = topic.AddSubcommand("hz", "Measure the received topic rate using a steady clock");
     hz.SetHandler(RunTopicHzCommandImpl);
-    AddObservationOptions(hz, kDefaultHzWindow);
+    AddObservationOptions(hz, DEFAULT_HZ_WINDOW);
 }
 
 } // namespace ibmw::cli::topic

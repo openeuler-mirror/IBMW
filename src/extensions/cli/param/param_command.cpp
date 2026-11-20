@@ -51,8 +51,8 @@ void ValidateOptions(const Invocation& invocation)
     if (backends != 1) {
         throw std::invalid_argument("param requires exactly one backend: --dds, --http, --grpc, --mqtt or --zenoh.");
     }
-    for (size_t index = 0; index < std::min(size_t{2}, invocation.positional_args.size()); ++index) {
-        if (invocation.positional_args[index].empty()) {
+    for (size_t index = 0; index < std::min(size_t{2}, invocation.positionalArgs.size()); ++index) {
+        if (invocation.positionalArgs[index].empty()) {
             throw std::invalid_argument("Module and parameter names must not be empty.");
         }
     }
@@ -73,10 +73,10 @@ Rsp Call(const Invocation& invocation, std::string_view method, const Req& reque
     const auto serviceName = invocation.OptionValue("--service", protocol::kServiceName);
     const auto function = ibmw::rpc::GetFullFuncName("json", serviceName, method);
     const auto jsonRequest = nlohmann::json(request).dump();
-    rpc.positional_args = {function, {}, jsonRequest};
+    rpc.positionalArgs = {function, {}, jsonRequest};
     // ParseCallOptions validates the generic service type label. Actual protocol
     // TypeSupport is built in below, so users never provide a library or type pair.
-    rpc.positional_args[1] = std::string(Req::kTypeName) + " -> " + Rsp::kTypeName;
+    rpc.positionalArgs[1] = std::string(Req::kTypeName) + " -> " + Rsp::kTypeName;
     auto options = service::ParseCallOptions(rpc);
     service::CallTypes types;
     types.function = function;
@@ -114,11 +114,11 @@ int List(const Invocation& invocation)
     }
     const auto prefixes = invocation.options.find("--param-prefixes");
     std::vector<std::string> modules;
-    const bool all = invocation.positional_args.empty();
+    const bool all = invocation.positionalArgs.empty();
     if (all) {
         modules = Call<protocol::ListModulesReq, protocol::ListModulesRsp>(invocation, "ListModules", {}).module_names;
     } else {
-        modules = {invocation.positional_args.front()};
+        modules = {invocation.positionalArgs.front()};
     }
     std::sort(modules.begin(), modules.end());
     std::vector<std::pair<std::string, std::vector<std::string>>> groups;
@@ -159,7 +159,7 @@ int Get(const Invocation& invocation)
     ValidateOptions(invocation);
     const auto result = Call<protocol::GetParameterReq, protocol::GetParameterRsp>(
         invocation, "Get",
-        {.module_name = invocation.positional_args[0], .parameter_key = invocation.positional_args[1]});
+        {.module_name = invocation.positionalArgs[0], .parameter_key = invocation.positionalArgs[1]});
     if (!invocation.HasOption("--hide-type")) {
         std::cout << "String value is: ";
     }
@@ -171,9 +171,9 @@ int Set(const Invocation& invocation)
 {
     ValidateOptions(invocation);
     Call<protocol::SetParameterReq, protocol::SetParameterRsp>(invocation, "Set",
-                                                               {.module_name = invocation.positional_args[0],
-                                                                .parameter_key = invocation.positional_args[1],
-                                                                .parameter_value = invocation.positional_args[2]});
+                                                               {.module_name = invocation.positionalArgs[0],
+                                                                .parameter_key = invocation.positionalArgs[1],
+                                                                .parameter_value = invocation.positionalArgs[2]});
     std::cout << "Set parameter successful\n";
     return 0;
 }
@@ -183,7 +183,7 @@ void AddOptions(Command& command)
     service::AddCallTransportOptions(command, false);
     command.AddOption("--service", {}, "name",
                       "Parameter service base name (default: " + std::string(protocol::kServiceName) + ")",
-                      OptionValueMode::kRequired);
+                      OptionValueMode::REQUIRED);
 }
 } // namespace
 } // namespace ibmw::cli::param
@@ -198,9 +198,9 @@ int RunParamCommand(int argc, const char* const * argv)
             "list", "List parameters in one module, or all modules of the selected parameter service");
         list.AddArgument("[module]", "Module name", false).SetHandler(param::List);
         list.AddOption("--filter", {}, "regex", "Only show parameter names matching this regex",
-                       OptionValueMode::kRequired);
+                       OptionValueMode::REQUIRED);
         list.AddOption("--param-prefixes", {}, "prefix", "Only show this dotted namespace prefix; repeatable",
-                       OptionValueMode::kRequired);
+                       OptionValueMode::REQUIRED);
         list.AddOption("--param-type", {}, {}, "Show parameter types");
         param::AddOptions(list);
         auto& get = command.AddSubcommand("get", "Read a module parameter");

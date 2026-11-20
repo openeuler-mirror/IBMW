@@ -80,7 +80,7 @@ public:
         const char* previous = std::getenv("IBMW_DDS_RELIABLE_EXTRA_SAMPLES");
         if (previous != nullptr) {
             previous_ = previous;
-            had_previous_ = true;
+            hadPrevious_ = true;
         }
         if (value == nullptr) {
             unsetenv("IBMW_DDS_RELIABLE_EXTRA_SAMPLES");
@@ -91,7 +91,7 @@ public:
 
     ~ScopedExtraSamplesEnv()
     {
-        if (had_previous_) {
+        if (hadPrevious_) {
             setenv("IBMW_DDS_RELIABLE_EXTRA_SAMPLES", previous_.c_str(), 1);
         } else {
             unsetenv("IBMW_DDS_RELIABLE_EXTRA_SAMPLES");
@@ -99,7 +99,7 @@ public:
     }
 
 private:
-    bool had_previous_ = false;
+    bool hadPrevious_ = false;
     std::string previous_;
 };
 

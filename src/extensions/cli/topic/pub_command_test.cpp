@@ -77,7 +77,7 @@ TEST(PubCommandTest, PublishesRequestedCountAtBoundedRateAndCanRestart)
 PublicationConfig Parse(const std::vector<std::pair<std::string, std::string>>& options)
 {
     Invocation invocation;
-    invocation.positional_args = {"/pub", "json:PublicationFixture", "{value: 42}"};
+    invocation.positionalArgs = {"/pub", "json:PublicationFixture", "{value: 42}"};
     for (const auto& [name, value] : options) {
         invocation.options[name].push_back(value);
     }

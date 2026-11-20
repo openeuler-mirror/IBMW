@@ -19,13 +19,13 @@
 
 namespace {
 
-constexpr char kTopicCommandName[] = "topic";
-constexpr char kTopicCommandDescription[] = "Inspect and publish topics";
-constexpr char kTopicProviderName[] = "topic";
+constexpr char TOPIC_COMMAND_NAME[] = "topic";
+constexpr char TOPIC_COMMAND_DESCRIPTION[] = "Inspect and publish topics";
+constexpr char TOPIC_PROVIDER_NAME[] = "topic";
 
-const ibmw_cli_command_v1_t kCliCommands[] = {{
-    .name = {kTopicCommandName, sizeof(kTopicCommandName) - 1},
-    .description = {kTopicCommandDescription, sizeof(kTopicCommandDescription) - 1},
+const ibmw_cli_command_v1_t CLI_COMMANDS[] = {{
+    .name = {TOPIC_COMMAND_NAME, sizeof(TOPIC_COMMAND_NAME) - 1},
+    .description = {TOPIC_COMMAND_DESCRIPTION, sizeof(TOPIC_COMMAND_DESCRIPTION) - 1},
     .invoke = &RunTopicCommand,
 }};
 
@@ -36,8 +36,8 @@ extern "C" IBMW_CORE_EXTENSION_EXPORT ibmw_cli_entry_v1_t IbmwCliEntryV1()
     return ibmw_cli_entry_v1_t{
         .abi_version = kIbmwCliAbiVersionV1,
         .struct_size = sizeof(ibmw_cli_entry_v1_t),
-        .provider_name = {kTopicProviderName, sizeof(kTopicProviderName) - 1},
+        .provider_name = {TOPIC_PROVIDER_NAME, sizeof(TOPIC_PROVIDER_NAME) - 1},
         .command_count = 1,
-        .commands = kCliCommands,
+        .commands = CLI_COMMANDS,
     };
 }

@@ -242,10 +242,10 @@ TEST(IoxAsyncStop, DestructorWithoutRequestStopsAndJoinsWorker)
 TEST(IoxAsyncStop, ActionCanDestroyOwnerOnWorkerAndFinishSafely)
 {
     struct StateDestructionProbe {
-        explicit StateDestructionProbe(std::promise<void>* destroyedPromise) : destroyed_promise(destroyedPromise) {}
-        ~StateDestructionProbe() { destroyed_promise->set_value(); }
+        explicit StateDestructionProbe(std::promise<void>* destroyedPromise) : destroyedPromise(destroyedPromise) {}
+        ~StateDestructionProbe() { destroyedPromise->set_value(); }
 
-        std::promise<void>* destroyed_promise;
+        std::promise<void>* destroyedPromise;
     };
 
     std::promise<void> actionStartedPromise;

@@ -93,8 +93,8 @@ struct convert<ibmw::extensions::iceoryx_extension::IceoryxTransportDriver::Opti
 
 namespace ibmw::extensions::iceoryx_extension {
 namespace {
-constexpr std::string_view kCoreMetricsLosslessProfile = "core_metrics_e2e_lossless_v1";
-constexpr uint64_t kCoreMetricsLosslessQueueCapacity = 256;
+constexpr std::string_view CORE_METRICS_LOSSLESS_PROFILE = "core_metrics_e2e_lossless_v1";
+constexpr uint64_t CORE_METRICS_LOSSLESS_QUEUE_CAPACITY = 256;
 // Byte size of the uint32 package size written at the start of every sample.
 constexpr size_t PKG_SIZE_FIELD_SIZE = 4;
 // Largest value a uint8 count field in the sample header can hold.
@@ -115,13 +115,13 @@ std::optional<IoxDeliveryOptions> IceoryxTransportDriver::ResolveDeliveryOptions
     if (!anyExplicit) {
         return IoxDeliveryOptions{};
     }
-    if (options.benchmark_profile != kCoreMetricsLosslessProfile ||
+    if (options.benchmark_profile != CORE_METRICS_LOSSLESS_PROFILE ||
         options.publisher_too_slow_policy != "WAIT_FOR_CONSUMER" ||
         options.subscriber_queue_full_policy != "BLOCK_PRODUCER" ||
-        options.subscriber_queue_capacity != kCoreMetricsLosslessQueueCapacity) {
+        options.subscriber_queue_capacity != CORE_METRICS_LOSSLESS_QUEUE_CAPACITY) {
         return std::nullopt;
     }
-    return IoxDeliveryOptions{.lossless = true, .queue_capacity = kCoreMetricsLosslessQueueCapacity};
+    return IoxDeliveryOptions{.lossless = true, .queue_capacity = CORE_METRICS_LOSSLESS_QUEUE_CAPACITY};
 }
 
 IceoryxTransportDriver::~IceoryxTransportDriver()
@@ -645,17 +645,17 @@ inline std::string MakeStdTransportUrl(std::string_view topic, std::string_view 
 // ops-backed reported token. POD handles store IoxPublisher* directly.
 struct PlainCtxMetaLoanToken {
     ibmw::extensions::iceoryx_extension::IoxPublisher* pub;
-    void* chunk_ptr;
+    void* chunkPtr;
 };
 static_assert(sizeof(PlainCtxMetaLoanToken) == sizeof(IoxPublisher*) + sizeof(void*));
 
 struct CtxMetaLoanToken {
     ibmw::extensions::iceoryx_extension::IoxPublisher* pub;
-    void* chunk_ptr; // start of iceoryx user payload (i.e. base of header)
+    void* chunkPtr; // start of iceoryx user payload (i.e. base of header)
 #ifdef IBMW_ENABLE_REPORTER_V1
     const DirectPublisherOps* ops;
 #else
-    size_t total_size; // header_size + payload_size, for pkg_size field
+    size_t totalSize; // header_size + payload_size, for pkg_size field
 #endif
 };
 static_assert(sizeof(CtxMetaLoanToken) == sizeof(IoxPublisher*) + sizeof(void*) +
@@ -1058,16 +1058,16 @@ bool IceoryxTransportDriver::LoanPodSample(const runtime::core::transport::Trans
 // Mirrors the auto-grow loop in Send() but expressed against the public
 // LoanRaw/ReleaseRaw API (LoanRaw doesn't have UpdateLoanShm-style in-place
 // growth; we must release the old chunk and loan a bigger one). Each retry
-// re-encodes the header because the chunk_ptr changes; this is cheap (the
+// re-encodes the header because the chunkPtr changes; this is cheap (the
 // header is 9 bytes for "cdr"+0 ctx-meta, ~50 B with a couple of KVs) and
 // keeps the post-condition simple: chunk is fully populated on success.
-// `kInitialPayloadHint` is the starting payload region size when no better
+// `INITIAL_PAYLOAD_HINT` is the starting payload region size when no better
 // hint is available. The small margin covers ordinary CDR encapsulation,
 // alignment, and sequence-length overhead around a 4 KiB value. Larger
 // payloads still grow geometrically.
 namespace {
-constexpr size_t kInitialPayloadHint = 4 * 1024 + 64;
-constexpr size_t kMaxLoanRetries = 16; // 4 KB * 2^16 ~= 256 MB cap
+constexpr size_t INITIAL_PAYLOAD_HINT = 4 * 1024 + 64;
+constexpr size_t MAX_LOAN_RETRIES = 16; // 4 KB * 2^16 ~= 256 MB cap
 
 struct PlainSerializedLoanPolicy {
     void Retry() noexcept {}
@@ -1114,10 +1114,10 @@ struct UnreportedDirectSerializedLoanPolicy {
 #endif
 
 // Result of serializing a message into one loaned chunk.
-enum class ChunkFill : uint8_t { kDone, kTooSmall, kFailed };
+enum class ChunkFill : uint8_t { DONE, TOO_SMALL, FAILED };
 
 // Serializes the message after the header room of chunk and then writes the
-// header. The chunk is released unless the result is kDone.
+// header. The chunk is released unless the result is DONE.
 ChunkFill FillSerializedChunk(IoxPublisher* pub, void* chunk, size_t chunkSize, size_t headerSize,
                               const runtime::core::transport::TransportInfo& info, std::string_view serializationType,
                               const std::unordered_map<std::string_view, std::string_view>& kvMap, const void* msgPtr,
@@ -1141,7 +1141,7 @@ ChunkFill FillSerializedChunk(IoxPublisher* pub, void* chunk, size_t chunkSize, 
         if (!internal::CheckedAddSize(headerSize, actualPayloadSize, totalSize) ||
             totalSize > std::numeric_limits<uint32_t>::max()) {
             pub->ReleaseRaw(chunk);
-            return ChunkFill::kFailed;
+            return ChunkFill::FAILED;
         }
         size_t written = IceoryxTransportDriver::EncodeCtxMetaHeader(chunk, chunkSize, static_cast<uint32_t>(totalSize),
                                                                      serializationType, kvMap);
@@ -1149,9 +1149,9 @@ ChunkFill FillSerializedChunk(IoxPublisher* pub, void* chunk, size_t chunkSize, 
             // Should never happen (we sized chunk_size >= header_size), but
             // be defensive.
             pub->ReleaseRaw(chunk);
-            return ChunkFill::kFailed;
+            return ChunkFill::FAILED;
         }
-        return ChunkFill::kDone;
+        return ChunkFill::DONE;
     }
 
     // Serialize failed. If it was OOM, double and retry; otherwise the
@@ -1162,9 +1162,9 @@ ChunkFill FillSerializedChunk(IoxPublisher* pub, void* chunk, size_t chunkSize, 
             "LoanSerializedSample: serialize failed for non-OOM "
             "reason (topic={} msg_type={})",
             info.topic_name, info.msg_type);
-        return ChunkFill::kFailed;
+        return ChunkFill::FAILED;
     }
-    return ChunkFill::kTooSmall;
+    return ChunkFill::TOO_SMALL;
 }
 
 std::string_view CtxSerializationType(const ibmw::transport::Context& ctx,
@@ -1179,7 +1179,7 @@ std::string_view CtxSerializationType(const ibmw::transport::Context& ctx,
 
 bool InitialChunkSize(size_t headerSize, size_t& chunkSize) noexcept
 {
-    return internal::CheckedAddSize(headerSize, kInitialPayloadHint, chunkSize) &&
+    return internal::CheckedAddSize(headerSize, INITIAL_PAYLOAD_HINT, chunkSize) &&
            chunkSize <= std::numeric_limits<uint32_t>::max();
 }
 
@@ -1221,7 +1221,7 @@ IBMW_NOINLINE bool LoanSerializedSampleImpl(IceoryxTransportDriver* driver, IoxP
     }
     size_t actualPayloadSize = 0;
 
-    for (size_t attempt = 0; attempt < kMaxLoanRetries; ++attempt) {
+    for (size_t attempt = 0; attempt < MAX_LOAN_RETRIES; ++attempt) {
         void* chunk = pub->LoanRaw(chunkSize);
         if (chunk == nullptr) {
             // iceoryx pool exhausted -- bail; nothing else to try.
@@ -1234,16 +1234,16 @@ IBMW_NOINLINE bool LoanSerializedSampleImpl(IceoryxTransportDriver* driver, IoxP
 
         const auto fill = FillSerializedChunk(pub, chunk, chunkSize, headerSize, info, serializationType, kvMap, msgPtr,
                                               actualPayloadSize);
-        if (fill == ChunkFill::kDone) {
+        if (fill == ChunkFill::DONE) {
             CompleteSerializedLoan(driver, pub, chunk, headerSize, actualPayloadSize, outHandle, policy);
             return true;
         }
-        if (fill == ChunkFill::kFailed) {
+        if (fill == ChunkFill::FAILED) {
             return false;
         }
         // A retry means another LoanRaw/Serialize attempt will actually occur;
         // terminal OOM on the final allowed attempt is not a retry.
-        if (attempt + 1 >= kMaxLoanRetries || chunkSize > std::numeric_limits<uint32_t>::max() / CHUNK_GROWTH_FACTOR) {
+        if (attempt + 1 >= MAX_LOAN_RETRIES || chunkSize > std::numeric_limits<uint32_t>::max() / CHUNK_GROWTH_FACTOR) {
             break;
         }
         chunkSize *= CHUNK_GROWTH_FACTOR;
@@ -1253,7 +1253,7 @@ IBMW_NOINLINE bool LoanSerializedSampleImpl(IceoryxTransportDriver* driver, IoxP
     MW_ERROR(
         "LoanSerializedSample: gave up after {} growth retries "
         "(final chunk_size={})",
-        kMaxLoanRetries, chunkSize);
+        MAX_LOAN_RETRIES, chunkSize);
     return false;
 }
 
@@ -1442,14 +1442,14 @@ void IceoryxTransportDriver::PublishLoaned(runtime::core::transport::LoanedSampl
     switch (handle.mode) {
         case runtime::core::transport::LoanMode::kCtxMetaThenPayloadUnreported: {
             auto* token = static_cast<PlainCtxMetaLoanToken*>(handle.driver_token);
-            token->pub->PublishRaw(token->chunk_ptr);
+            token->pub->PublishRaw(token->chunkPtr);
             delete token;
             break;
         }
 #ifdef IBMW_ENABLE_REPORTER_V1
         case runtime::core::transport::LoanMode::kCtxMetaThenPayload: {
             auto* token = static_cast<CtxMetaLoanToken*>(handle.driver_token);
-            token->ops->publish(token->ops, token->pub, token->chunk_ptr);
+            token->ops->publish(token->ops, token->pub, token->chunkPtr);
             delete token;
             break;
         }
@@ -1474,14 +1474,14 @@ void IceoryxTransportDriver::ReleaseLoaned(runtime::core::transport::LoanedSampl
     switch (handle.mode) {
         case runtime::core::transport::LoanMode::kCtxMetaThenPayloadUnreported: {
             auto* token = static_cast<PlainCtxMetaLoanToken*>(handle.driver_token);
-            token->pub->ReleaseRaw(token->chunk_ptr);
+            token->pub->ReleaseRaw(token->chunkPtr);
             delete token;
             break;
         }
 #ifdef IBMW_ENABLE_REPORTER_V1
         case runtime::core::transport::LoanMode::kCtxMetaThenPayload: {
             auto* token = static_cast<CtxMetaLoanToken*>(handle.driver_token);
-            token->ops->release(token->ops, token->pub, token->chunk_ptr);
+            token->ops->release(token->ops, token->pub, token->chunkPtr);
             delete token;
             break;
         }

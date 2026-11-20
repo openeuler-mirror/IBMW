@@ -130,7 +130,7 @@ struct convert<ibmw::extensions::mqtt_extension::MqttRpcDriver::Options> {
 namespace ibmw::extensions::mqtt_extension {
 
 namespace {
-constexpr std::string_view kRspTopicPrefix = "ibmw_rpc_rsp/";
+constexpr std::string_view RSP_TOPIC_PREFIX = "ibmw_rpc_rsp/";
 
 // Sends the service directory to the reply topic named in a directory request.
 void AnswerDirectoryRequest(const ibmw::discovery::service_protocol::Catalog& catalog, MQTTAsync client,
@@ -191,9 +191,9 @@ size_t ContextMetaSize(const ibmw_string_view_array_t& metaKeyVals)
 }
 
 struct RequestHeader {
-    std::string_view serialization_type;
-    const std::string& rsp_topic;
-    uint32_t req_id;
+    std::string_view serializationType;
+    const std::string& rspTopic;
+    uint32_t reqId;
 };
 
 // Writes a request packet: header, context meta and the serialized request.
@@ -203,9 +203,9 @@ void WriteRequestPacket(ibmw::common::util::BufferOperator& bufOper, const Reque
 {
     namespace util = ibmw::common::util;
 
-    bufOper.SetString(header.serialization_type, util::BufferLenType::kUInt8);
-    bufOper.SetString(header.rsp_topic, util::BufferLenType::kUInt8);
-    bufOper.SetUint32(header.req_id);
+    bufOper.SetString(header.serializationType, util::BufferLenType::kUInt8);
+    bufOper.SetString(header.rspTopic, util::BufferLenType::kUInt8);
+    bufOper.SetUint32(header.reqId);
 
     bufOper.SetUint8(static_cast<uint8_t>(metaKeyVals.len / META_STRINGS_PER_ENTRY));
     for (size_t ii = 0; ii < metaKeyVals.len; ++ii) {
@@ -379,9 +379,9 @@ void MqttRpcDriver::HandleServiceRequest(const runtime::core::service::ServiceFu
     std::string mqttPubTopic(bufOper.GetString(util::BufferLenType::kUInt8));
     // Answers only go to client answer topics, never to a topic of the
     // peer's choice (e.g. a data or request topic).
-    if (!mqttPubTopic.starts_with(kRspTopicPrefix)) [[unlikely]] {
+    if (!mqttPubTopic.starts_with(RSP_TOPIC_PREFIX)) [[unlikely]] {
         MW_WARN_INTERVAL(5000, "Drop rpc request for '{}': answer topic must start with '{}'.", info.func_name,
-                         kRspTopicPrefix);
+                         RSP_TOPIC_PREFIX);
         return;
     }
 

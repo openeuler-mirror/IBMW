@@ -75,10 +75,10 @@ void AddListCommand(Command& module)
 {
     auto& list = module.AddSubcommand("list", "List registered modules in local runtimes");
     list.SetHandler(RunModuleListCommandImpl);
-    list.AddOption("--runtime", {}, "id", "Only list modules in this runtime", OptionValueMode::kRequired);
+    list.AddOption("--runtime", {}, "id", "Only list modules in this runtime", OptionValueMode::REQUIRED);
     list.AddOption("--registry-path", {}, "path",
                    "Local registry root (default: " + extension::DefaultRuntimeRegistryPath().string() + ")",
-                   OptionValueMode::kRequired);
+                   OptionValueMode::REQUIRED);
     list.AddOption("--count-modules", "-c", {}, "Only display the number of module instances");
 }
 

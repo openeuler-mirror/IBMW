@@ -275,7 +275,7 @@ void AddDoctorOptions(Command& command)
     command.AddOption(
         "--timeout", {}, "seconds",
         "Topic discovery window (default: 2), 0.01..60 seconds; explicit value also sets log RPC deadline",
-        OptionValueMode::kRequired);
+        OptionValueMode::REQUIRED);
     command.AddOption("--report", {}, {}, "Print all topic, QoS, module and log results, including coverage gaps");
     command.AddOption("--report-failed", {}, {}, "Print details for warnings and incomplete checks");
     command.AddOption("--include-warnings", {}, {},

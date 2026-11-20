@@ -44,10 +44,10 @@ using PlaybackWireHeader = RuntimeStreamHeader;
 using PlaybackTerminalHeader = RuntimeTerminalHeader;
 
 enum class ReceiveStatus {
-    kOk,
-    kClosed,
-    kTruncated,
-    kError,
+    RECEIVE_OK,
+    CLOSED,
+    TRUNCATED,
+    RECEIVE_ERROR,
 };
 
 uint64_t HostToNetwork64(uint64_t value)
@@ -102,23 +102,23 @@ ReceiveStatus ReceiveAll(int fd, void* data, size_t size)
             continue;
         }
         if (received < 0) {
-            return ReceiveStatus::kError;
+            return ReceiveStatus::RECEIVE_ERROR;
         }
         if (received == 0) {
-            return offset == 0 ? ReceiveStatus::kClosed : ReceiveStatus::kTruncated;
+            return offset == 0 ? ReceiveStatus::CLOSED : ReceiveStatus::TRUNCATED;
         }
         offset += static_cast<size_t>(received);
     }
-    return ReceiveStatus::kOk;
+    return ReceiveStatus::RECEIVE_OK;
 }
 
 void RequireReceive(ReceiveStatus status, std::string_view description)
 {
-    MW_ASSERT(status == ReceiveStatus::kOk, "Runtime playback {} receive failed: {}.", description,
-              status == ReceiveStatus::kError
+    MW_ASSERT(status == ReceiveStatus::RECEIVE_OK, "Runtime playback {} receive failed: {}.", description,
+              status == ReceiveStatus::RECEIVE_ERROR
                   ? std::strerror(errno)
-                  : (status == ReceiveStatus::kTruncated ? "stream ended with a partial frame"
-                                                         : "stream closed unexpectedly"));
+                  : (status == ReceiveStatus::TRUNCATED ? "stream ended with a partial frame"
+                                                        : "stream closed unexpectedly"));
 }
 
 bool SendMessage(int fd, const ibmw::transport::SerializedMessage& message)
@@ -147,7 +147,7 @@ std::optional<ibmw::transport::SerializedMessage> ReceiveMessage(int fd, const T
     cleanEnd = false;
     PlaybackWireHeader wire{};
     const auto headerStatus = ReceiveAll(fd, &wire, sizeof(wire));
-    if (headerStatus == ReceiveStatus::kClosed) {
+    if (headerStatus == ReceiveStatus::CLOSED) {
         cleanEnd = true;
         return std::nullopt;
     }
@@ -212,37 +212,37 @@ void ReceiveTerminal(int fd)
 } // namespace
 
 struct RuntimePlaybackServer::Session {
-    std::filesystem::path socket_path;
+    std::filesystem::path socketPath;
     TopicAdvertisement advertisement;
-    MessageHandler message_handler;
+    MessageHandler messageHandler;
     std::atomic<bool> stopping{false};
     // Set when the stream thread is done; the server then joins it.
     std::atomic<bool> finished{false};
-    std::atomic<int> server_fd{-1};
-    // Guards client_fd so Stop never shuts down a closed and reused number.
-    std::mutex client_mutex;
-    int client_fd = -1;
-    std::thread stream_thread;
+    std::atomic<int> serverFd{-1};
+    // Guards clientFd so Stop never shuts down a closed and reused number.
+    std::mutex clientMutex;
+    int clientFd = -1;
+    std::thread streamThread;
 
     void Start()
     {
-        std::filesystem::remove(socket_path);
+        std::filesystem::remove(socketPath);
         const int fd = ::socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
         MW_ASSERT(fd >= 0, "Failed to create Runtime playback socket.");
-        server_fd = fd;
+        serverFd = fd;
         // Linux creates the socket file with this mode, so it is never more open
         // than 0600; the permissions below cover other systems.
         static_cast<void>(::fchmod(fd, S_IRUSR | S_IWUSR));
-        const auto address = MakeSocketAddress(socket_path.string());
+        const auto address = MakeSocketAddress(socketPath.string());
         MW_ASSERT(::bind(fd, reinterpret_cast<const sockaddr*>(&address), sizeof(address)) == 0,
-                  "Failed to bind Runtime playback socket '{}': {}.", socket_path.string(), std::strerror(errno));
-        std::filesystem::permissions(socket_path,
+                  "Failed to bind Runtime playback socket '{}': {}.", socketPath.string(), std::strerror(errno));
+        std::filesystem::permissions(socketPath,
                                      std::filesystem::perms::owner_read | std::filesystem::perms::owner_write,
                                      std::filesystem::perm_options::replace);
         MW_ASSERT(::listen(fd, 1) == 0, "Failed to listen on Runtime playback socket.");
         // The listening fd is only closed after the thread is joined, so the
         // thread never accepts on a reused number.
-        stream_thread = std::thread([this, fd] {
+        streamThread = std::thread([this, fd] {
             Stream(fd);
             finished = true;
         });
@@ -255,12 +255,12 @@ struct RuntimePlaybackServer::Session {
             return;
         }
         {
-            std::lock_guard lock(client_mutex);
+            std::lock_guard lock(clientMutex);
             if (stopping.load()) {
                 ::close(accepted);
                 return;
             }
-            client_fd = accepted;
+            clientFd = accepted;
         }
         try {
             RequireSameUid(accepted);
@@ -280,7 +280,7 @@ struct RuntimePlaybackServer::Session {
                     MW_ASSERT(cleanEnd || stopping.load(), "Runtime playback stream ended without a complete frame.");
                     break;
                 }
-                message_handler(advertisement, std::move(*message));
+                messageHandler(advertisement, std::move(*message));
                 ++messageCount;
             }
         } catch (const std::exception& error) {
@@ -297,8 +297,8 @@ struct RuntimePlaybackServer::Session {
 
     void CloseClient(int fd)
     {
-        std::lock_guard lock(client_mutex);
-        client_fd = -1;
+        std::lock_guard lock(clientMutex);
+        clientFd = -1;
         ::close(fd);
     }
 
@@ -307,23 +307,23 @@ struct RuntimePlaybackServer::Session {
         if (stopping.exchange(true)) {
             return;
         }
-        const int listenFd = server_fd.exchange(-1);
+        const int listenFd = serverFd.exchange(-1);
         if (listenFd >= 0) {
             ::shutdown(listenFd, SHUT_RDWR); // wakes a pending accept
         }
         {
-            std::lock_guard lock(client_mutex);
-            if (client_fd >= 0) {
-                ::shutdown(client_fd, SHUT_RDWR);
+            std::lock_guard lock(clientMutex);
+            if (clientFd >= 0) {
+                ::shutdown(clientFd, SHUT_RDWR);
             }
         }
-        if (stream_thread.joinable()) {
-            stream_thread.join();
+        if (streamThread.joinable()) {
+            streamThread.join();
         }
         if (listenFd >= 0) {
             ::close(listenFd);
         }
-        std::filesystem::remove(socket_path);
+        std::filesystem::remove(socketPath);
     }
 
     ~Session() { Stop(); }
@@ -366,21 +366,21 @@ TapSessionDescriptor RuntimePlaybackServer::StartSession(const TopicAdvertisemen
         static_cast<void>(sessionId);
         if (!session->finished.load()) {
             ++activeSessions;
-        } else if (session->stream_thread.joinable()) {
-            session->stream_thread.join();
+        } else if (session->streamThread.joinable()) {
+            session->streamThread.join();
         }
     }
     MW_ASSERT(activeSessions < kMaxActiveSessions, "Runtime playback already has {} active sessions.", activeSessions);
     const uint64_t numericId = next_session_id_++;
     const std::string id = runtime_id_ + "-play-" + std::to_string(numericId);
     auto session = std::make_shared<Session>();
-    session->socket_path =
+    session->socketPath =
         socket_directory_ / ("play-" + std::to_string(::getpid()) + "-" + std::to_string(numericId) + ".sock");
     session->advertisement = advertisement;
-    session->message_handler = message_handler_;
+    session->messageHandler = message_handler_;
     session->Start();
     sessions_.emplace(id, session);
-    return {.session_id = id, .stream_socket = session->socket_path.string()};
+    return {.session_id = id, .stream_socket = session->socketPath.string()};
 }
 
 bool RuntimePlaybackServer::StopSession(std::string_view sessionId)

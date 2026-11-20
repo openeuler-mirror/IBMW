@@ -40,19 +40,19 @@ using ibmw::runtime::core::runtime_graph::TopicAdvertisement;
 class RecordPlaybackExtension : public ibmw::EngineExtensionBase {
 public:
     struct Options {
-        std::string service_name;
-        std::string timer_executor;
-        ibmw::extension::RuntimeGraphOptions graph_options;
+        std::string serviceName;
+        std::string timerExecutor;
+        ibmw::extension::RuntimeGraphOptions graphOptions;
         struct RecordActionOptions {
             std::string name;
             YAML::Node options;
         };
-        std::vector<RecordActionOptions> record_actions;
+        std::vector<RecordActionOptions> recordActions;
         struct PlaybackActionOptions {
             std::string name;
             YAML::Node options;
         };
-        std::vector<PlaybackActionOptions> playback_actions;
+        std::vector<PlaybackActionOptions> playbackActions;
     };
 
     RecordPlaybackExtension();
@@ -85,15 +85,15 @@ private:
     ibmw::extension::RuntimeGraphV1* graph_ = nullptr;
     ibmw::extension::RuntimeV2* runtime_ = nullptr;
     bool initialized_ = false;
-    std::unique_ptr<RecordPlaybackServiceImpl> service_ptr_;
-    ibmw::executor::ExecutorHandle timer_executor_ref_;
+    std::unique_ptr<RecordPlaybackServiceImpl> servicePtr_;
+    ibmw::executor::ExecutorHandle timerExecutorRef_;
 
     ibmw::util::TypeSupportRef FindTypeSupport(std::string_view msgType, std::string_view packagePath = {}) const;
     std::string TypeSupportPackage(std::string_view msgType, std::string_view packagePath = {}) const;
-    std::unique_ptr<RuntimePlaybackServer> runtime_playback_server_;
-    std::unordered_map<std::string, ibmw::extension::PublisherHandle> runtime_playback_publishers_;
-    std::unordered_map<std::string_view, std::unique_ptr<RecordAction>> record_action_map_;
-    std::unordered_map<std::string_view, std::unique_ptr<PlaybackAction>> playback_action_map_;
+    std::unique_ptr<RuntimePlaybackServer> runtimePlaybackServer_;
+    std::unordered_map<std::string, ibmw::extension::PublisherHandle> runtimePlaybackPublishers_;
+    std::unordered_map<std::string_view, std::unique_ptr<RecordAction>> recordActionMap_;
+    std::unordered_map<std::string_view, std::unique_ptr<PlaybackAction>> playbackActionMap_;
 };
 
 } // namespace ibmw::extensions::record_playback_extension
@@ -108,10 +108,10 @@ struct convert<ibmw::extensions::record_playback_extension::RecordPlaybackExtens
     {
         Node node;
 
-        node["service_name"] = rhs.service_name;
-        node["timer_executor"] = rhs.timer_executor;
+        node["service_name"] = rhs.serviceName;
+        node["timer_executor"] = rhs.timerExecutor;
 
-        const auto& graph = rhs.graph_options;
+        const auto& graph = rhs.graphOptions;
         if (graph.enabled) {
             node["enable_runtime_agent"] = *graph.enabled;
         }
@@ -128,7 +128,7 @@ struct convert<ibmw::extensions::record_playback_extension::RecordPlaybackExtens
         }
 
         node["record_actions"] = YAML::Node();
-        for (const auto& recordAction : rhs.record_actions) {
+        for (const auto& recordAction : rhs.recordActions) {
             Node recordActionNode;
             recordActionNode["name"] = recordAction.name;
             recordActionNode["options"] = recordAction.options;
@@ -136,7 +136,7 @@ struct convert<ibmw::extensions::record_playback_extension::RecordPlaybackExtens
         }
 
         node["playback_actions"] = YAML::Node();
-        for (const auto& playbackAction : rhs.playback_actions) {
+        for (const auto& playbackAction : rhs.playbackActions) {
             Node playbackActionNode;
             playbackActionNode["name"] = playbackAction.name;
             playbackActionNode["options"] = playbackAction.options;
@@ -153,14 +153,14 @@ struct convert<ibmw::extensions::record_playback_extension::RecordPlaybackExtens
         }
 
         if (node["service_name"]) {
-            rhs.service_name = node["service_name"].as<std::string>();
+            rhs.serviceName = node["service_name"].as<std::string>();
         }
 
         if (node["timer_executor"]) {
-            rhs.timer_executor = node["timer_executor"].as<std::string>();
+            rhs.timerExecutor = node["timer_executor"].as<std::string>();
         }
 
-        auto& graph = rhs.graph_options;
+        auto& graph = rhs.graphOptions;
         if (node["enable_runtime_agent"]) {
             graph.enabled = node["enable_runtime_agent"].as<bool>();
         }
@@ -181,7 +181,7 @@ struct convert<ibmw::extensions::record_playback_extension::RecordPlaybackExtens
                 auto recordAction = Options::RecordActionOptions{.name = recordActionNode["name"].as<std::string>(),
                                                                  .options = recordActionNode["options"]};
 
-                rhs.record_actions.emplace_back(std::move(recordAction));
+                rhs.recordActions.emplace_back(std::move(recordAction));
             }
         }
 
@@ -190,7 +190,7 @@ struct convert<ibmw::extensions::record_playback_extension::RecordPlaybackExtens
                 auto playbackAction = Options::PlaybackActionOptions{
                     .name = playbackActionNode["name"].as<std::string>(), .options = playbackActionNode["options"]};
 
-                rhs.playback_actions.emplace_back(std::move(playbackAction));
+                rhs.playbackActions.emplace_back(std::move(playbackAction));
             }
         }
         return true;
@@ -202,7 +202,7 @@ namespace ibmw::extensions::record_playback_extension {
 
 namespace {
 
-constexpr std::string_view kRuntimePlaybackModule = "ibmw-bag-agent";
+constexpr std::string_view RUNTIME_PLAYBACK_MODULE = "ibmw-bag-agent";
 
 std::string PlaybackPublisherKey(std::string_view topic, std::string_view msgType)
 {
@@ -305,7 +305,7 @@ ibmw::extension::RuntimeV2::MessageCallback MakeRecordCallback(std::vector<Recor
 
 struct PlaybackPublisher {
     ibmw::extension::PublisherHandle publisher;
-    std::string serialization_type;
+    std::string serializationType;
 };
 
 using PlaybackPublisherMap = std::unordered_map<uint64_t, PlaybackPublisher>;
@@ -319,7 +319,7 @@ void SendPlaybackRecord(ibmw::extension::RuntimeV2& runtime, const PlaybackPubli
         return;
     }
 
-    const auto& serializationType = finditr->second.serialization_type;
+    const auto& serializationType = finditr->second.serializationType;
 
     ibmw::transport::Context ctx;
     runtime.Send(finditr->second.publisher, ctx, serializationType, record.buffer_view_ptr);
@@ -342,7 +342,7 @@ bool RecordPlaybackExtension::InitializeRuntime(ibmw::extension::RuntimeV2* runt
         if (extensionOptionsNode && !extensionOptionsNode.IsNull()) {
             options_ = extensionOptionsNode.as<Options>();
         }
-        graph_->ApplyFallbackOptions(options_.graph_options);
+        graph_->ApplyFallbackOptions(options_.graphOptions);
         auto& runtimeGraph = *graph_;
         if (runtimeGraph.Enabled()) {
             EnsureRuntimePlaybackPublisherRules(*runtime_);
@@ -373,16 +373,16 @@ bool RecordPlaybackExtension::InitializeRuntime(ibmw::extension::RuntimeV2* runt
 
 void RecordPlaybackExtension::CreateRecordActions()
 {
-    for (auto& recordActionOptions : options_.record_actions) {
+    for (auto& recordActionOptions : options_.recordActions) {
         // Check duplicate record
-        auto finditr = std::find_if(options_.record_actions.begin(), options_.record_actions.end(),
+        auto finditr = std::find_if(options_.recordActions.begin(), options_.recordActions.end(),
                                     [&recordActionOptions](const auto& op) {
                                         if (&recordActionOptions == &op) {
                                             return false;
                                         }
                                         return op.name == recordActionOptions.name;
                                     });
-        MW_REQUIRE(finditr == options_.record_actions.end(), "Duplicate record action {}", recordActionOptions.name);
+        MW_REQUIRE(finditr == options_.recordActions.end(), "Duplicate record action {}", recordActionOptions.name);
 
         auto actionPtr = std::make_unique<RecordAction>();
 
@@ -396,22 +396,22 @@ void RecordPlaybackExtension::CreateRecordActions()
         });
         actionPtr->Initialize(recordActionOptions.options);
 
-        record_action_map_.emplace(recordActionOptions.name, std::move(actionPtr));
+        recordActionMap_.emplace(recordActionOptions.name, std::move(actionPtr));
     }
 }
 
 void RecordPlaybackExtension::CreatePlaybackActions()
 {
-    for (auto& playbackActionOptions : options_.playback_actions) {
+    for (auto& playbackActionOptions : options_.playbackActions) {
         // Check for duplicate playback
-        auto finditr = std::find_if(options_.playback_actions.begin(), options_.playback_actions.end(),
+        auto finditr = std::find_if(options_.playbackActions.begin(), options_.playbackActions.end(),
                                     [&playbackActionOptions](const auto& op) {
                                         if (&playbackActionOptions == &op) {
                                             return false;
                                         }
                                         return op.name == playbackActionOptions.name;
                                     });
-        MW_REQUIRE(finditr == options_.playback_actions.end(), "Duplicate playback action {}",
+        MW_REQUIRE(finditr == options_.playbackActions.end(), "Duplicate playback action {}",
                    playbackActionOptions.name);
 
         auto actionPtr = std::make_unique<PlaybackAction>();
@@ -423,19 +423,19 @@ void RecordPlaybackExtension::CreatePlaybackActions()
             [this](std::string_view msgType) -> ibmw::util::TypeSupportRef { return FindTypeSupport(msgType); });
         actionPtr->Initialize(playbackActionOptions.options);
 
-        playback_action_map_.emplace(playbackActionOptions.name, std::move(actionPtr));
+        playbackActionMap_.emplace(playbackActionOptions.name, std::move(actionPtr));
     }
 }
 
 void RecordPlaybackExtension::RegisterPlaybackHandlers()
 {
-    graph_->HideModulePublishers(std::string(kRuntimePlaybackModule));
+    graph_->HideModulePublishers(std::string(RUNTIME_PLAYBACK_MODULE));
     graph_->SetStartPlaybackHandler([this](const TopicAdvertisement& advertisement) {
-        MW_REQUIRE(runtime_playback_server_, "Runtime playback server is unavailable.");
-        return runtime_playback_server_->StartSession(advertisement);
+        MW_REQUIRE(runtimePlaybackServer_, "Runtime playback server is unavailable.");
+        return runtimePlaybackServer_->StartSession(advertisement);
     });
     graph_->SetStopPlaybackHandler([this](std::string_view sessionId) {
-        return runtime_playback_server_ && runtime_playback_server_->StopSession(sessionId);
+        return runtimePlaybackServer_ && runtimePlaybackServer_->StopSession(sessionId);
     });
 }
 
@@ -478,37 +478,37 @@ void RecordPlaybackExtension::RegisterLifecycleHooks()
 
 void RecordPlaybackExtension::InitActionExecutors()
 {
-    if (record_action_map_.size() != 0) {
-        timer_executor_ref_ = runtime_->GetExecutor(options_.timer_executor);
-        MW_REQUIRE(timer_executor_ref_, "Can not get executor {}!", options_.timer_executor);
-        MW_REQUIRE(timer_executor_ref_.SupportsTimedDispatch(), "Executor {} didn't support TimerSchedule!",
-                   options_.timer_executor);
+    if (recordActionMap_.size() != 0) {
+        timerExecutorRef_ = runtime_->GetExecutor(options_.timerExecutor);
+        MW_REQUIRE(timerExecutorRef_, "Can not get executor {}!", options_.timerExecutor);
+        MW_REQUIRE(timerExecutorRef_.SupportsTimedDispatch(), "Executor {} didn't support TimerSchedule!",
+                   options_.timerExecutor);
     }
-    for (auto& itr : record_action_map_) {
-        itr.second->InitExecutor(timer_executor_ref_);
+    for (auto& itr : recordActionMap_) {
+        itr.second->InitExecutor(timerExecutorRef_);
     }
-    for (auto& itr : playback_action_map_) {
+    for (auto& itr : playbackActionMap_) {
         itr.second->InitExecutor();
     }
 }
 
 void RecordPlaybackExtension::StartActions()
 {
-    for (auto& itr : record_action_map_) {
+    for (auto& itr : recordActionMap_) {
         itr.second->Start();
     }
-    for (auto& itr : playback_action_map_) {
+    for (auto& itr : playbackActionMap_) {
         itr.second->Start();
     }
 }
 
 void RecordPlaybackExtension::ShutdownActions()
 {
-    for (auto& itr : playback_action_map_) {
+    for (auto& itr : playbackActionMap_) {
         itr.second->Shutdown();
     }
 
-    for (auto& itr : record_action_map_) {
+    for (auto& itr : recordActionMap_) {
         itr.second->Shutdown();
     }
 }
@@ -521,11 +521,11 @@ void RecordPlaybackExtension::Shutdown() noexcept
     try {
         StopRuntimePlayback();
 
-        for (auto& itr : playback_action_map_) {
+        for (auto& itr : playbackActionMap_) {
             itr.second->Shutdown();
         }
 
-        for (auto& itr : record_action_map_) {
+        for (auto& itr : recordActionMap_) {
             itr.second->Shutdown();
         }
     } catch (const std::exception& error) {
@@ -536,23 +536,23 @@ void RecordPlaybackExtension::Shutdown() noexcept
 void RecordPlaybackExtension::StartRuntimePlayback()
 {
     auto& runtimeGraph = *graph_;
-    if (!runtimeGraph.Enabled() || runtime_playback_server_) {
+    if (!runtimeGraph.Enabled() || runtimePlaybackServer_) {
         return;
     }
     const auto& registration = runtimeGraph.Registration();
     const auto& runtimeId = registration.runtime_id;
-    runtime_playback_server_ = std::make_unique<RuntimePlaybackServer>(
+    runtimePlaybackServer_ = std::make_unique<RuntimePlaybackServer>(
         runtimeId, runtimeGraph.RegistryPath(), [this](const TopicAdvertisement& advertisement, auto&& message) {
             PublishRuntimePlaybackMessage(advertisement, std::move(message));
         });
-    runtime_playback_server_->Start();
+    runtimePlaybackServer_->Start();
 }
 
 void RecordPlaybackExtension::StopRuntimePlayback()
 {
-    if (runtime_playback_server_) {
-        runtime_playback_server_->Shutdown();
-        runtime_playback_server_.reset();
+    if (runtimePlaybackServer_) {
+        runtimePlaybackServer_->Shutdown();
+        runtimePlaybackServer_.reset();
     }
 }
 
@@ -569,31 +569,31 @@ std::string RecordPlaybackExtension::TypeSupportPackage(std::string_view msgType
 
 void RecordPlaybackExtension::RegisterRpcService()
 {
-    service_ptr_ = std::make_unique<RecordPlaybackServiceImpl>();
+    servicePtr_ = std::make_unique<RecordPlaybackServiceImpl>();
 
-    if (!options_.service_name.empty()) {
-        service_ptr_->SetServiceName(options_.service_name);
+    if (!options_.serviceName.empty()) {
+        servicePtr_->SetServiceName(options_.serviceName);
     }
 
-    service_ptr_->SetRecordActionMap(&record_action_map_);
-    service_ptr_->SetPlaybackActionMap(&playback_action_map_);
+    servicePtr_->SetRecordActionMap(&recordActionMap_);
+    servicePtr_->SetPlaybackActionMap(&playbackActionMap_);
 
     auto serviceRef = ibmw::rpc::ServiceRef(runtime_->GetRpcHandle());
 
-    bool ret = serviceRef.RegisterService(service_ptr_.get());
+    bool ret = serviceRef.RegisterService(servicePtr_.get());
     MW_CHECK_ERROR(ret, "Register service failed.");
 }
 
 void RecordPlaybackExtension::RegisterRecordTransport()
 {
     struct Wrapper {
-        std::unordered_set<std::string> require_cache_serialization_types;
-        std::vector<RecordFunc> record_func_vec;
+        std::unordered_set<std::string> requireCacheSerializationTypes;
+        std::vector<RecordFunc> recordFuncVec;
     };
 
     std::unordered_map<ibmw::transport::TopicMetaKey, Wrapper, ibmw::transport::TopicMetaKey::Hash> recordFuncMap;
 
-    for (auto& recordActionItr : record_action_map_) {
+    for (auto& recordActionItr : recordActionMap_) {
         auto& recordAction = *(recordActionItr.second);
 
         const auto& topicMetaMap = recordAction.GetTopicMetaMap();
@@ -605,8 +605,8 @@ void RecordPlaybackExtension::RegisterRecordTransport()
             RecordFunc recordFunc = MakeRecordFunc(recordAction, topicMeta);
 
             auto& item = recordFuncMap[topicMetaItr.first];
-            item.require_cache_serialization_types.emplace(topicMeta.serialization_type);
-            item.record_func_vec.emplace_back(std::move(recordFunc));
+            item.requireCacheSerializationTypes.emplace(topicMeta.serialization_type);
+            item.recordFuncVec.emplace_back(std::move(recordFunc));
         }
     }
 
@@ -620,14 +620,14 @@ void RecordPlaybackExtension::RegisterRecordTransport()
         const auto packagePath = TypeSupportPackage(key.msg_type);
 
         // Small optimization
-        auto& recordFuncVec = wrapper.record_func_vec;
+        auto& recordFuncVec = wrapper.recordFuncVec;
         ibmw::extension::SubscriptionOptions subscription{
             .topic = key.topic_name,
             .msg_type = key.msg_type,
             .package_path = packagePath,
             .module_name = "core",
             .type_support = typeSupportRef,
-            .required_serialization_types = wrapper.require_cache_serialization_types};
+            .required_serialization_types = wrapper.requireCacheSerializationTypes};
         ibmw::extension::RuntimeV2::MessageCallback callback = MakeRecordCallback(recordFuncVec);
 
         bool ret = runtime_->Subscribe(std::move(subscription), std::move(callback));
@@ -654,7 +654,7 @@ void RecordPlaybackExtension::RegisterPlaybackTransport()
 {
     // RegisterPublisher returns the existing publisher for a topic that an
     // earlier action already registered, so one pass registers and collects.
-    for (auto& playbackActionItr : playback_action_map_) {
+    for (auto& playbackActionItr : playbackActionMap_) {
         PlaybackPublisherMap topicIdWrapperMap;
 
         auto& playbackAction = *(playbackActionItr.second);
@@ -664,7 +664,7 @@ void RecordPlaybackExtension::RegisterPlaybackTransport()
             const auto& topicMeta = topicMetaItr.second;
             topicIdWrapperMap.emplace(topicMeta.id,
                                       PlaybackPublisher{.publisher = RegisterPlaybackPublisher(topicMeta),
-                                                        .serialization_type = topicMeta.serialization_type});
+                                                        .serializationType = topicMeta.serialization_type});
         }
 
         playbackAction.RegisterPubRecordFunc(
@@ -683,17 +683,17 @@ void RecordPlaybackExtension::RegisterRuntimePlaybackTransport()
         {
             const auto& topicName = subscriber.topic;
             const std::string key = PlaybackPublisherKey(topicName, subscriber.msg_type);
-            if (runtime_playback_publishers_.contains(key)) {
+            if (runtimePlaybackPublishers_.contains(key)) {
                 continue;
             }
 
             const auto publisher = runtime_->RegisterPublisher({.topic = subscriber.topic,
                                                                 .msg_type = subscriber.msg_type,
                                                                 .package_path = subscriber.package_path,
-                                                                .module_name = std::string(kRuntimePlaybackModule),
+                                                                .module_name = std::string(RUNTIME_PLAYBACK_MODULE),
                                                                 .type_support = subscriber.type_support});
             MW_REQUIRE(publisher, "Register Runtime playback publisher failed for topic '{}'.", topicName);
-            runtime_playback_publishers_.emplace(key, publisher);
+            runtimePlaybackPublishers_.emplace(key, publisher);
         }
     }
 }
@@ -701,9 +701,9 @@ void RecordPlaybackExtension::RegisterRuntimePlaybackTransport()
 void RecordPlaybackExtension::PublishRuntimePlaybackMessage(const TopicAdvertisement& advertisement,
                                                             ibmw::transport::SerializedMessage&& message)
 {
-    const auto publisher = runtime_playback_publishers_.find(
-        PlaybackPublisherKey(advertisement.topic.topic, advertisement.topic.msg_type));
-    MW_REQUIRE(publisher != runtime_playback_publishers_.end(),
+    const auto publisher =
+        runtimePlaybackPublishers_.find(PlaybackPublisherKey(advertisement.topic.topic, advertisement.topic.msg_type));
+    MW_REQUIRE(publisher != runtimePlaybackPublishers_.end(),
                "No Runtime playback publisher is registered for topic '{}'.", advertisement.topic.topic);
     MW_REQUIRE(message.payload != nullptr && message.topic.serialization_type == advertisement.topic.serialization_type,
                "Playback serialization does not match topic '{}'.", advertisement.topic.topic);

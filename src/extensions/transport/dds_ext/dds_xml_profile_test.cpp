@@ -27,33 +27,33 @@ namespace ibmw::extensions::dds_extension {
 namespace {
 
 // Pieces of the written profile; the profile and participant names go between them.
-constexpr const char* kProfileHeadXml = R"xml(<?xml version="1.0"?>
+constexpr const char* PROFILE_HEAD_XML = R"xml(<?xml version="1.0"?>
 <dds xmlns="http://www.eprosima.com">
   <profiles>
     <transport_descriptors>
       <transport_descriptor>
         <transport_id>)xml";
-constexpr const char* kShmDescriptorTailXml = R"xml(_shm</transport_id>
+constexpr const char* SHM_DESCRIPTOR_TAIL_XML = R"xml(_shm</transport_id>
         <type>SHM</type>
       </transport_descriptor>
       <transport_descriptor>
         <transport_id>)xml";
-constexpr const char* kUdpDescriptorTailXml = R"xml(_udp</transport_id>
+constexpr const char* UDP_DESCRIPTOR_TAIL_XML = R"xml(_udp</transport_id>
         <type>UDPv4</type>
       </transport_descriptor>
     </transport_descriptors>
     <participant profile_name=")xml";
-constexpr const char* kParticipantTailXml = R"xml(" is_default_profile="false">
+constexpr const char* PARTICIPANT_TAIL_XML = R"xml(" is_default_profile="false">
       <rtps>
         <name>)xml";
-constexpr const char* kNameTailXml = R"xml(</name>
+constexpr const char* NAME_TAIL_XML = R"xml(</name>
 )xml";
-constexpr const char* kUserTransportsHeadXml = R"xml(        <useBuiltinTransports>false</useBuiltinTransports>
+constexpr const char* USER_TRANSPORTS_HEAD_XML = R"xml(        <useBuiltinTransports>false</useBuiltinTransports>
         <userTransports>
           <transport_id>)xml";
-constexpr const char* kShmTransportTailXml = R"xml(_shm</transport_id>
+constexpr const char* SHM_TRANSPORT_TAIL_XML = R"xml(_shm</transport_id>
           <transport_id>)xml";
-constexpr const char* kProfileTailXml = R"xml(_udp</transport_id>
+constexpr const char* PROFILE_TAIL_XML = R"xml(_udp</transport_id>
         </userTransports>
       </rtps>
     </participant>
@@ -62,7 +62,7 @@ constexpr const char* kProfileTailXml = R"xml(_udp</transport_id>
 )xml";
 
 // Fixed locator lists written when a profile asks for them.
-constexpr const char* kLocatorListsXml = R"xml(        <defaultUnicastLocatorList>
+constexpr const char* LOCATOR_LISTS_XML = R"xml(        <defaultUnicastLocatorList>
           <locator>
             <udpv4>
               <address>192.168.1.2</address>
@@ -125,17 +125,17 @@ public:
     {
         std::ofstream output(path_);
         ASSERT_TRUE(output.is_open());
-        output << kProfileHeadXml << profileName << kShmDescriptorTailXml << profileName << kUdpDescriptorTailXml;
-        output << profileName << kParticipantTailXml << participantName << kNameTailXml;
+        output << PROFILE_HEAD_XML << profileName << SHM_DESCRIPTOR_TAIL_XML << profileName << UDP_DESCRIPTOR_TAIL_XML;
+        output << profileName << PARTICIPANT_TAIL_XML << participantName << NAME_TAIL_XML;
         if (withLocators) {
-            output << kLocatorListsXml;
+            output << LOCATOR_LISTS_XML;
         }
-        output << kUserTransportsHeadXml << profileName << kShmTransportTailXml << profileName << kProfileTailXml;
+        output << USER_TRANSPORTS_HEAD_XML << profileName << SHM_TRANSPORT_TAIL_XML << profileName << PROFILE_TAIL_XML;
         output.close();
         ASSERT_TRUE(output.good());
     }
 
-    std::string path() const { return path_.string(); }
+    std::string Path() const { return path_.string(); }
 
 private:
     std::filesystem::path path_;
@@ -155,7 +155,7 @@ std::string UniqueName(const char* suffix)
 
 DdsBusXmlProfileConfig XmlConfig(const TemporaryXmlProfile& xml, const std::string& profileName)
 {
-    return {xml.path(), profileName};
+    return {xml.Path(), profileName};
 }
 
 TEST(DdsXmlProfileTest, InitializeRejectsFileWithoutProfileName)

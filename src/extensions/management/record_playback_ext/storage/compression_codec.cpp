@@ -37,7 +37,7 @@ namespace ibmw::extensions::record_playback_extension {
 
 namespace {
 
-constexpr size_t kStreamBufferSize = 64 * 1024;
+constexpr size_t STREAM_BUFFER_SIZE = 64 * 1024;
 
 std::string ReadFile(const std::filesystem::path& path)
 {
@@ -140,7 +140,7 @@ std::string DecompressZstd(std::string_view input, size_t maxOutputSize)
     MW_ASSERT(!ZSTD_isError(initialized), "Cannot initialize Zstd decompression: {}.", ZSTD_getErrorName(initialized));
 
     ZSTD_inBuffer source{input.data(), input.size(), 0};
-    std::array<char, kStreamBufferSize> buffer{};
+    std::array<char, STREAM_BUFFER_SIZE> buffer{};
     std::string output;
     // The declared size is only a reservation hint; the cap below still holds.
     const unsigned long long declared = ZSTD_getFrameContentSize(input.data(), input.size());
@@ -188,7 +188,7 @@ std::string DecompressLz4(std::string_view input, size_t maxOutputSize)
 
     size_t sourceOffset = 0;
     size_t remaining = 1;
-    std::array<char, kStreamBufferSize> buffer{};
+    std::array<char, STREAM_BUFFER_SIZE> buffer{};
     std::string output;
     {
         // The declared size is only a reservation hint; the cap below still holds.

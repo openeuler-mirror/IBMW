@@ -24,8 +24,8 @@
 
 namespace ibmw::discovery::zenoh_protocol {
 
-inline constexpr size_t kMaxSnapshotBytes = 4 * 1024 * 1024;
-inline constexpr size_t kMaxEndpoints = 10000;
+inline constexpr size_t MAX_SNAPSHOT_BYTES = 4 * 1024 * 1024;
+inline constexpr size_t MAX_ENDPOINTS = 10000;
 
 struct Snapshot {
     std::string instance;

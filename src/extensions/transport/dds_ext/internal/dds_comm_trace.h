@@ -263,8 +263,8 @@ using ProducerGateHookForTest = void (*)() noexcept;
 // could not be validated or initialized. Runtime-off is a successful no-op.
 __attribute__((visibility("default"))) bool Initialize() noexcept;
 __attribute__((visibility("default"))) void Shutdown() noexcept;
-RuntimeMode mode() noexcept;
-bool active() noexcept;
+RuntimeMode Mode() noexcept;
+bool Active() noexcept;
 uint64_t NowNs() noexcept;
 void Submit(Event event) noexcept;
 void InvalidIdentity() noexcept;

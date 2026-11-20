@@ -26,7 +26,7 @@ void ZenohDiscoveryResponder::Record(EndpointRole role, std::string topic, std::
     if (endpoints_.contains(identity)) {
         return;
     }
-    if (endpoints_.size() >= zenoh_protocol::kMaxEndpoints) {
+    if (endpoints_.size() >= zenoh_protocol::MAX_ENDPOINTS) {
         throw std::runtime_error("Too many Zenoh discovery endpoints.");
     }
     endpoints_.emplace(identity, DiscoveredEndpoint{.endpoint_id = std::to_string(++revision_),

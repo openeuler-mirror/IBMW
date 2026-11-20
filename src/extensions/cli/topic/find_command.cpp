@@ -35,7 +35,7 @@ using ibmw::discovery::EndpointRole;
 
 int RunTopicFindCommandImpl(const Invocation& invocation)
 {
-    const std::string requestedType = invocation.positional_args.front();
+    const std::string requestedType = invocation.positionalArgs.front();
     const bool includeHiddenTopics = invocation.HasOption("--include-hidden-topics");
     const auto graph = DiscoverTopics(invocation);
     std::vector<std::string> matchingTopics;

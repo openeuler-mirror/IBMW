@@ -57,7 +57,7 @@ constexpr struct {
     const char* type;
     const char* format;
     char marker;
-} kWireDecoders[] = {{"ros2:fixture_msgs/msg/Text", "ros2", '\x01'},
+} WIRE_DECODERS[] = {{"ros2:fixture_msgs/msg/Text", "ros2", '\x01'},
                      {"ros2:fixture_msgs/srv/Query_Request", "ros2", '\x01'},
                      {"ros2:fixture_msgs/action/Move_FeedbackMessage", "ros2", '\x01'},
                      {"dds:fixture_msgs::msg::dds_::Text_", "cdr", '\x02'},
@@ -70,18 +70,18 @@ const ibmw_type_support_base_t* WireDecoder()
 {
     static const auto support = [] {
         auto result = *TypeSupport();
-        result.type_name = [](void*) { return ibmw::util::ToIbmwStringView(kWireDecoders[Index].type); };
+        result.type_name = [](void*) { return ibmw::util::ToIbmwStringView(WIRE_DECODERS[Index].type); };
         result.serialization_types_supported_list = [](void*) {
-            static const ibmw_string_view_t formats[] = {ibmw::util::ToIbmwStringView(kWireDecoders[Index].format),
+            static const ibmw_string_view_t formats[] = {ibmw::util::ToIbmwStringView(WIRE_DECODERS[Index].format),
                                                          ibmw::util::ToIbmwStringView("json")};
             return formats;
         };
         result.deserialize = [](void*, ibmw_string_view_t format, ibmw_buffer_array_view_t buffers, void* object) {
-            if (ibmw::util::ToStdStringView(format) != kWireDecoders[Index].format) {
+            if (ibmw::util::ToStdStringView(format) != WIRE_DECODERS[Index].format) {
                 return false;
             }
             const auto bytes = ibmw::util::BufferArrayView(buffers).JoinToString();
-            if (bytes.empty() || bytes.front() != kWireDecoders[Index].marker) {
+            if (bytes.empty() || bytes.front() != WIRE_DECODERS[Index].marker) {
                 return false;
             }
             static_cast<Message*>(object)->value = bytes.substr(1);

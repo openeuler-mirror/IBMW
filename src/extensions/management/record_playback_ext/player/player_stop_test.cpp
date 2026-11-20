@@ -45,8 +45,8 @@ std::shared_ptr<ibmw::util::BufferArrayView> PlayerTestPayload()
 class ControlledBagReader final : public BagReader {
 public:
     enum class Mode {
-        kEmptyUntilStopped,
-        kProduceMessages,
+        EMPTY_UNTIL_STOPPED,
+        PRODUCE_MESSAGES,
     };
 
     ControlledBagReader(Mode mode, const PlayerControl& control) : mode_(mode), control_(control)
@@ -71,7 +71,7 @@ public:
             entered_ = true;
         }
         cv_.notify_all();
-        if (mode_ == Mode::kEmptyUntilStopped) {
+        if (mode_ == Mode::EMPTY_UNTIL_STOPPED) {
             while (!control_.IsStopped()) {
                 std::this_thread::sleep_for(std::chrono::milliseconds(1));
             }
@@ -81,7 +81,7 @@ public:
         for (uint32_t sequence = 0; sequence < CONTROLLED_MESSAGE_COUNT; ++sequence) {
             {
                 std::lock_guard lock(mutex_);
-                ++callback_attempts_;
+                ++callbackAttempts_;
             }
             cv_.notify_all();
             BagMessage message{.channel = info_.channels.front(),
@@ -106,7 +106,7 @@ public:
     bool WaitForCallbackAttempts(size_t count, std::chrono::milliseconds timeout) const
     {
         std::unique_lock lock(mutex_);
-        return cv_.wait_for(lock, timeout, [this, count] { return callback_attempts_ >= count; });
+        return cv_.wait_for(lock, timeout, [this, count] { return callbackAttempts_ >= count; });
     }
 
 private:
@@ -116,7 +116,7 @@ private:
     mutable std::mutex mutex_;
     mutable std::condition_variable cv_;
     mutable bool entered_ = false;
-    mutable size_t callback_attempts_ = 0;
+    mutable size_t callbackAttempts_ = 0;
 };
 
 BagPlayer MakePlayer(const BagReader& reader, PlayerControl& control, PlayerOptions options)
@@ -129,7 +129,7 @@ BagPlayer MakePlayer(const BagReader& reader, PlayerControl& control, PlayerOpti
 TEST(BagPlayerStopTest, StopCompletesWhileReadAheadQueueIsEmpty)
 {
     PlayerControl control(false);
-    ControlledBagReader reader(ControlledBagReader::Mode::kEmptyUntilStopped, control);
+    ControlledBagReader reader(ControlledBagReader::Mode::EMPTY_UNTIL_STOPPED, control);
     auto player = MakePlayer(reader, control, PlayerOptions{});
     auto play = std::async(std::launch::async, [&player] { return player.Play(); });
     ASSERT_TRUE(reader.WaitUntilEntered(std::chrono::seconds(1)));
@@ -143,7 +143,7 @@ TEST(BagPlayerStopTest, StopCompletesWhileReadAheadQueueIsEmpty)
 TEST(BagPlayerStopTest, StopCompletesWhileReadAheadQueueIsFull)
 {
     PlayerControl control(true);
-    ControlledBagReader reader(ControlledBagReader::Mode::kProduceMessages, control);
+    ControlledBagReader reader(ControlledBagReader::Mode::PRODUCE_MESSAGES, control);
     auto player = MakePlayer(reader, control, PlayerOptions{.read_ahead_queue_size = 1, .start_paused = true});
     auto play = std::async(std::launch::async, [&player] { return player.Play(); });
     ASSERT_TRUE(reader.WaitForCallbackAttempts(3, std::chrono::seconds(1)));

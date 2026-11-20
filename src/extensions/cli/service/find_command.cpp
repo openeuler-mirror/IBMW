@@ -27,7 +27,7 @@ int RunFind(const Invocation& invocation)
 {
     const auto snapshot = DiscoverServices(invocation);
     const auto services = VisibleServices(snapshot, invocation.HasOption("--include-hidden-services"));
-    const auto& type = invocation.positional_args.front();
+    const auto& type = invocation.positionalArgs.front();
     size_t count = 0;
     for (const auto& [name, types] : services) {
         if (!types.contains(type)) {

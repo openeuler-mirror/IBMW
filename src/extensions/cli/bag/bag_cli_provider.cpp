@@ -19,13 +19,13 @@
 
 namespace {
 
-constexpr char kBagCommandName[] = "bag";
-constexpr char kBagCommandDescription[] = "Record, play, convert, or inspect bag data";
-constexpr char kBagProviderName[] = "bag";
+constexpr char BAG_COMMAND_NAME[] = "bag";
+constexpr char BAG_COMMAND_DESCRIPTION[] = "Record, play, convert, or inspect bag data";
+constexpr char BAG_PROVIDER_NAME[] = "bag";
 
-const ibmw_cli_command_v1_t kCliCommands[] = {{
-    .name = {kBagCommandName, sizeof(kBagCommandName) - 1},
-    .description = {kBagCommandDescription, sizeof(kBagCommandDescription) - 1},
+const ibmw_cli_command_v1_t CLI_COMMANDS[] = {{
+    .name = {BAG_COMMAND_NAME, sizeof(BAG_COMMAND_NAME) - 1},
+    .description = {BAG_COMMAND_DESCRIPTION, sizeof(BAG_COMMAND_DESCRIPTION) - 1},
     .invoke = &IbmwRunBagCommand,
 }};
 
@@ -36,8 +36,8 @@ extern "C" IBMW_CORE_EXTENSION_EXPORT ibmw_cli_entry_v1_t IbmwCliEntryV1()
     return ibmw_cli_entry_v1_t{
         .abi_version = kIbmwCliAbiVersionV1,
         .struct_size = sizeof(ibmw_cli_entry_v1_t),
-        .provider_name = {kBagProviderName, sizeof(kBagProviderName) - 1},
+        .provider_name = {BAG_PROVIDER_NAME, sizeof(BAG_PROVIDER_NAME) - 1},
         .command_count = 1,
-        .commands = kCliCommands,
+        .commands = CLI_COMMANDS,
     };
 }

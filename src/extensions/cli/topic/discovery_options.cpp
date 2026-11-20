@@ -69,18 +69,17 @@ void AddDiscoveryOptions(ibmw::cli::Command& command, bool allowAll)
     if (allowAll) {
         command.AddOption("--all", "-a", {}, "Query all four sources, not all domains");
     }
-    command.AddOption("--domain", {}, "id", "Domain for selected DDS and ROS 2 sources", OptionValueMode::kRequired);
+    command.AddOption("--domain", {}, "id", "Domain for selected DDS and ROS 2 sources", OptionValueMode::REQUIRED);
     command.AddOption("--dds-domain", {}, "id", "DDS domain (overrides --domain; default: 0)",
-                      OptionValueMode::kRequired);
+                      OptionValueMode::REQUIRED);
     command.AddOption("--ros-domain", {}, "id", "ROS 2 domain (overrides --domain; otherwise ROS_DOMAIN_ID or 0)",
-                      OptionValueMode::kRequired);
-    command.AddOption("--zenoh-domain", {}, "name", "Zenoh limit_domain (default: empty)", OptionValueMode::kRequired);
-    command.AddOption("--zenoh-config", {}, "path", "Zenoh native connection configuration",
-                      OptionValueMode::kRequired);
+                      OptionValueMode::REQUIRED);
+    command.AddOption("--zenoh-domain", {}, "name", "Zenoh limit_domain (default: empty)", OptionValueMode::REQUIRED);
+    command.AddOption("--zenoh-config", {}, "path", "Zenoh native connection configuration", OptionValueMode::REQUIRED);
     command.AddOption(
         "--registry-path", {}, "path",
         "Local registration directory (default: " + ibmw::discovery::DiscoveryOptions{}.registry_path.string() + ")",
-        OptionValueMode::kRequired);
+        OptionValueMode::REQUIRED);
 }
 
 namespace {

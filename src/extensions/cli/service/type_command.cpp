@@ -28,7 +28,7 @@ int RunType(const Invocation& invocation)
 {
     const auto snapshot = DiscoverServices(invocation);
     const auto services = VisibleServices(snapshot, invocation.HasOption("--include-hidden-services"));
-    const auto& name = invocation.positional_args.front();
+    const auto& name = invocation.positionalArgs.front();
     const auto found = services.find(name);
     if (found == services.end()) {
         if (snapshot.Succeeded()) {

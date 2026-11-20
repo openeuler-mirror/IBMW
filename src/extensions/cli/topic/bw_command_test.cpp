@@ -41,17 +41,17 @@ TEST(BandwidthStatisticsTest, ComputesBytesOverElapsedTimeAndEvictsOldSamples)
     statistics.Observe(300, start + 2s);
     auto result = statistics.Snapshot(start + 3s);
     ASSERT_TRUE(result.ready);
-    EXPECT_DOUBLE_EQ(result.bytes_per_second, 200);
+    EXPECT_DOUBLE_EQ(result.bytesPerSecond, 200);
     EXPECT_DOUBLE_EQ(result.mean, 200);
     EXPECT_EQ(result.minimum, 100u);
     EXPECT_EQ(result.maximum, 300u);
     // Silence remains part of the bandwidth measurement.
-    EXPECT_DOUBLE_EQ(statistics.Snapshot(start + 6s).bytes_per_second, 100);
+    EXPECT_DOUBLE_EQ(statistics.Snapshot(start + 6s).bytesPerSecond, 100);
     statistics.Observe(400, start + 4s);
     result = statistics.Snapshot(start + 5s);
     EXPECT_EQ(result.received, 4u);
     EXPECT_EQ(result.window, 3u);
-    EXPECT_DOUBLE_EQ(result.bytes_per_second, 225);
+    EXPECT_DOUBLE_EQ(result.bytesPerSecond, 225);
     EXPECT_DOUBLE_EQ(result.mean, 300);
     EXPECT_EQ(result.minimum, 200u);
     EXPECT_EQ(result.maximum, 400u);
@@ -70,13 +70,13 @@ TEST(BandwidthStatisticsTest, HandlesEmptyZeroSizeAndNonIncreasingTimes)
     EXPECT_FALSE(statistics.Snapshot(start + 1s).ready);
     auto result = statistics.Snapshot(start + 2s);
     EXPECT_TRUE(result.ready);
-    EXPECT_DOUBLE_EQ(result.bytes_per_second, 0);
+    EXPECT_DOUBLE_EQ(result.bytesPerSecond, 0);
     EXPECT_EQ(result.maximum, 0u);
     statistics.Observe(100, start);
     EXPECT_EQ(statistics.Snapshot(start + 1s).window, 1u);
     statistics.Observe(200, start + 1s);
     EXPECT_FALSE(statistics.Snapshot(start + 500ms).ready);
-    EXPECT_DOUBLE_EQ(statistics.Snapshot(start + 2s).bytes_per_second, 150);
+    EXPECT_DOUBLE_EQ(statistics.Snapshot(start + 2s).bytesPerSecond, 150);
 }
 
 TEST(BandwidthStatisticsTest, LargePayloadSizesDoNotOverflowTheWindowTotal)
@@ -87,7 +87,7 @@ TEST(BandwidthStatisticsTest, LargePayloadSizesDoNotOverflowTheWindowTotal)
     statistics.Observe(bytes, start);
     statistics.Observe(bytes, start + 1s);
     const auto result = statistics.Snapshot(start + 2s);
-    EXPECT_DOUBLE_EQ(result.bytes_per_second, static_cast<double>(bytes));
+    EXPECT_DOUBLE_EQ(result.bytesPerSecond, static_cast<double>(bytes));
     EXPECT_DOUBLE_EQ(result.mean, static_cast<double>(bytes));
 }
 

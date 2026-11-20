@@ -57,7 +57,7 @@ Rsp Call(const Invocation& invocation, std::string_view method, const Req& reque
     const auto function =
         ibmw::rpc::GetFullFuncName("json", invocation.OptionValue("--service", protocol::kServiceName), method);
     const auto jsonRequest = nlohmann::json(request).dump();
-    rpc.positional_args = {function, std::string(Req::kTypeName) + " -> " + Rsp::kTypeName, jsonRequest};
+    rpc.positionalArgs = {function, std::string(Req::kTypeName) + " -> " + Rsp::kTypeName, jsonRequest};
     auto options = service::ParseCallOptions(rpc);
     service::CallTypes types;
     types.function = function;
