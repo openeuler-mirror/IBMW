@@ -47,22 +47,14 @@ class ContextRef;
 class Context {
 public:
     explicit Context(ibmw_rpc_context_type_t type = ibmw_rpc_context_type_t::IBMW_RPC_CLIENT_CONTEXT)
-        : meta_data_map_(MakeMetaDataMap(
-#if IBMW_HAS_STD_MEMORY_RESOURCE
-              &default_pool_
-#endif
-              )),
+        : meta_data_map_(MakeMetaDataMap()),
           type_(type),
           base_(ibmw_service_context_base_t{.ops = GenOpsBase(), .ctx = this})
     {}
     ~Context() = default;
 
     Context(const Context& other)
-        : meta_data_map_(MakeMetaDataMap(
-#if IBMW_HAS_STD_MEMORY_RESOURCE
-              &default_pool_
-#endif
-              )),
+        : meta_data_map_(MakeMetaDataMap()),
           timeout_ns_(other.timeout_ns_),
           type_(other.type_),
           base_(ibmw_service_context_base_t{.ops = GenOpsBase(), .ctx = this})
@@ -75,11 +67,7 @@ public:
     }
 
     Context(Context&& other) noexcept
-        : meta_data_map_(MakeMetaDataMap(
-#if IBMW_HAS_STD_MEMORY_RESOURCE
-              &default_pool_
-#endif
-              )),
+        : meta_data_map_(MakeMetaDataMap()),
           timeout_ns_(other.timeout_ns_),
           type_(other.type_),
           base_(ibmw_service_context_base_t{.ops = GenOpsBase(), .ctx = this})
@@ -209,18 +197,16 @@ private:
     using MetaDataMap = std::unordered_map<std::string, std::string, ibmw::common::util::StringHash, std::equal_to<>>;
 #endif
 
-    static MetaDataMap MakeMetaDataMap(
+    // Builds the map on this object's own pool; default_pool_ is declared
+    // before meta_data_map_, so it is already constructed here.
+    MetaDataMap MakeMetaDataMap()
+    {
 #if IBMW_HAS_STD_MEMORY_RESOURCE
-        std::pmr::memory_resource* resource)
-    {
-        return MetaDataMap(resource);
-    }
+        return MetaDataMap(&default_pool_);
 #else
-    )
-    {
         return MetaDataMap();
-    }
 #endif
+    }
 
     static const ibmw_rpc_context_base_ops_t* GenOpsBase()
     {
@@ -432,11 +418,7 @@ private:
 };
 
 inline Context::Context(ContextRef ref)
-    : meta_data_map_(MakeMetaDataMap(
-#if IBMW_HAS_STD_MEMORY_RESOURCE
-          &default_pool_
-#endif
-          )),
+    : meta_data_map_(MakeMetaDataMap()),
       type_(ref.GetType()),
       base_(ibmw_service_context_base_t{.ops = GenOpsBase(), .ctx = this})
 {

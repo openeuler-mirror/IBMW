@@ -201,11 +201,14 @@ void InvokeFinalMessageCallback(const internal::CallbackInvocationEnvelopeV1* en
     envelope->exit(envelope->context, 0);
 }
 
-class LoanedCallbackState
 #ifdef IBMW_ENABLE_CORE_METRICS
-    : public observability::LoanedReceiveGate
+using LoanedCallbackStateBase = observability::LoanedReceiveGate;
+#else
+// Empty stand-in so the base list below needs no preprocessor branch.
+struct LoanedCallbackStateBase {};
 #endif
-{
+
+class LoanedCallbackState : public LoanedCallbackStateBase {
     struct InvocationToken {
         LoanedCallbackState* state;
         InvocationToken* previous;
@@ -1798,10 +1801,12 @@ LoanedMessageHandlerWrapper TransportDriverDispatcher::PrepareLoanedHandler(
 {
     LoanedMessageHandlerCallback callback;
     LoanedMessageHandlerCallback outerCallback;
+    bool metered = false;
 #ifdef IBMW_ENABLE_CORE_METRICS
     auto metricSlot =
         RegisterLoanedReceiveMetrics(this, callbackState, handlerInfo.topic_name, handlerInfo.msg_type, driver->Name());
     if (metricSlot) {
+        metered = true;
         callback = MakeMeteredLoanedUserCallback(subFuncSharedPtr, metricSlot, unknownErrorMessage);
         outerCallback = [callbackState, metricSlot](const ibmw_transport_context_base_t* ctxPtr, const void* payloadPtr,
                                                     size_t payloadSize, std::function<void()>&& release) {
@@ -1809,9 +1814,9 @@ LoanedMessageHandlerWrapper TransportDriverDispatcher::PrepareLoanedHandler(
             // residual is not entered, but an actual release is still auditable.
             InvokeWithReleaseMetrics(callbackState, metricSlot, ctxPtr, payloadPtr, payloadSize, std::move(release));
         };
-    } else
+    }
 #endif
-    {
+    if (!metered) {
         callback = MakeLoanedUserCallback(subFuncSharedPtr, unknownErrorMessage);
         outerCallback = [callbackState](const ibmw_transport_context_base_t* ctxPtr, const void* payloadPtr,
                                         size_t payloadSize, std::function<void()>&& release) {

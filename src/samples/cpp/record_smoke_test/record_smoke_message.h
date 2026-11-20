@@ -27,9 +27,9 @@ struct JsonSmokeMessage {
     static constexpr const char* kJsonSchema = R"({
     "$schema":"https://json-schema.org/draft/2020-12/schema",
     "type":"object",
-    "required":["sequence","payload"],
+    "required":["sequence", "payload"],
     "properties":{
-      "sequence":{"type":"integer","minimum":0},
+      "sequence":{"type":"integer", "minimum":0},
       "payload":{"type":"string"}
     }
   })";

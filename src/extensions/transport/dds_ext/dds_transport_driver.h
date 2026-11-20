@@ -94,6 +94,13 @@ struct ZeroCopyStats {
     }
 };
 
+#ifdef IBMW_ENABLE_COMM_TRACE
+using DdsCommTraceBase = runtime::core::transport::internal::CommTraceSendOverlayV1;
+#else
+// Empty stand-in so the base list below needs no preprocessor branch.
+struct DdsCommTraceBase {};
+#endif
+
 /**
  * @brief DDS transport driver
  *
@@ -102,12 +109,8 @@ struct ZeroCopyStats {
  */
 class __attribute__((visibility("default"))) DdsTransportDriver
     : public runtime::core::transport::TransportDriver,
-      public runtime::core::transport::SerializedTransportDriverV2
-#ifdef IBMW_ENABLE_COMM_TRACE
-    ,
-      public runtime::core::transport::internal::CommTraceSendOverlayV1
-#endif
-{
+      public runtime::core::transport::SerializedTransportDriverV2,
+      public DdsCommTraceBase {
 public:
     // QoS configuration
     struct QosOptions {
