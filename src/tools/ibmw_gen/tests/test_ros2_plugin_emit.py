@@ -416,7 +416,7 @@ class TestRos2PluginEmit(unittest.TestCase):
         response_end = f"// {response_marker}_END"
         status_begin = f"// {status_marker}_BEGIN"
         status_end = f"// {status_marker}_END"
-        call_anchor = "auto status = self->access_->RosTestRpc(ctxPtr, req, rsp);"
+        call_anchor = "auto status = self->access_->RosTestRpc(ctx_ptr, req, rsp);"
 
         for begin, end in (
             (request_begin, request_end),
@@ -468,7 +468,7 @@ class TestRos2PluginEmit(unittest.TestCase):
             "ibmw::ros2_interfaces::robot_interfaces::BatchEchoRpcBridgeRuntime::Response rsp;",
             inc_cc,
         )
-        self.assertIn("auto status = self->access_->BatchEcho(ctxPtr, req, rsp);", inc_cc)
+        self.assertIn("auto status = self->access_->BatchEcho(ctx_ptr, req, rsp);", inc_cc)
         self.assertIn("robot_interfaces::srv::to_yaml(req)", inc_cc)
 
     def test_ros2_rpc_client_imported_setup_body(self):

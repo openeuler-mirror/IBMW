@@ -621,7 +621,7 @@ def _gen_ros2_rpc_client_markerized_typesupport(
         ['"Client get rpc ret, status: {}, rsp: {}"', "status.ToString()", f"{pkg}::srv::to_yaml(rsp)"], ");",
         call=True))
     status_call = "\n".join(_cxx_assign(
-        "        ", "auto status", f"self->access_->{svc}(", ["ctxPtr", "req", "rsp"], ");"))
+        "        ", "auto status", f"self->access_->{svc}(", ["ctx_ptr", "req", "rsp"], ");"))
     helper_block = f"""template <typename SelfT>
 inline void _ibmw_ros2_rpc_client_loop_body_impl(SelfT* self)
 {{
@@ -644,8 +644,9 @@ inline void _ibmw_ros2_rpc_client_loop_body_impl(SelfT* self)
         // Fill in the req fields here.
         {request_end}
 
-        auto ctxPtr = self->access_->NewContextSharedPtr();
-        ctxPtr->SetTimeout(callTimeout);
+        // The user code regions below use the documented name ctx_ptr.
+        auto ctx_ptr = self->access_->NewContextSharedPtr(); // NOLINT(readability-identifier-naming)
+        ctx_ptr->SetTimeout(callTimeout);
 
 {req_log}
 

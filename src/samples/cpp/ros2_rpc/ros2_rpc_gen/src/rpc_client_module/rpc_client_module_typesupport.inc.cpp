@@ -42,12 +42,13 @@ inline void _ibmw_ros2_rpc_client_loop_body_impl(SelfT* self)
         req.data.assign(count % 8 + 1, static_cast<uint8_t>(count));
         // IBMW_RPC_CLIENT_REQUEST_PARAMETER_BUILD_ROS_TEST_RPC_END
 
-        auto ctxPtr = self->access_->NewContextSharedPtr();
-        ctxPtr->SetTimeout(callTimeout);
+        // The user code regions below use the documented name ctx_ptr.
+        auto ctx_ptr = self->access_->NewContextSharedPtr(); // NOLINT(readability-identifier-naming)
+        ctx_ptr->SetTimeout(callTimeout);
 
         MW_INFO("start new service call. req:\n{}", example_ros2::srv::to_yaml(req));
 
-        auto status = self->access_->RosTestRpc(ctxPtr, req, rsp);
+        auto status = self->access_->RosTestRpc(ctx_ptr, req, rsp);
 
         if (status.OK()) {
             // IBMW_RPC_CLIENT_RESPONSE_PARAMETER_CONSUME_ROS_TEST_RPC_BEGIN
