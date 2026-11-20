@@ -9,7 +9,9 @@
   <script>
     document.documentElement.classList.remove('no-js');
     document.documentElement.classList.add('js');
-    if ('IntersectionObserver' in window) document.documentElement.classList.add('has-io');
+    if ('IntersectionObserver' in window) {
+      document.documentElement.classList.add('has-io');
+    }
   </script>
   <style>
     :root {
@@ -1017,17 +1019,27 @@
             }
           });
         }, { threshold: 0.06 });
-        reveals.forEach((item) => revealObserver.observe(item));
+        reveals.forEach((item) => {
+          revealObserver.observe(item);
+        });
 
         const navObserver = new IntersectionObserver((entries) => {
           entries.forEach((entry) => {
-            if (!entry.isIntersecting) return;
-            links.forEach((link) => link.removeAttribute('aria-current'));
+            if (!entry.isIntersecting) {
+              return;
+            }
+            links.forEach((link) => {
+              link.removeAttribute('aria-current');
+            });
             const active = links.find((link) => link.getAttribute('href') === `#${entry.target.id}`);
-            if (active) active.setAttribute('aria-current', 'location');
+            if (active) {
+              active.setAttribute('aria-current', 'location');
+            }
           });
         }, { rootMargin: '-20% 0px -68% 0px' });
-        sections.forEach((section) => navObserver.observe(section));
+        sections.forEach((section) => {
+          navObserver.observe(section);
+        });
       }
 
       updateProgress();
