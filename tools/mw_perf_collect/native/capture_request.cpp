@@ -235,24 +235,23 @@ struct StringOption {
     std::string_view name;
     std::string Request::*field;
 };
-constexpr std::array<StringOption, 17> STRING_OPTIONS{
-    {{"--run-root", &Request::root},
-     {"--run-id", &Request::run},
-     {"--capability-id", &Request::cap},
-     {"--path-id", &Request::path},
-     {"--request-challenge", &Request::challenge},
-     {"--topology-generation", &Request::gen},
-     {"--topology-sha256", &Request::topo},
-     {"--trace-mode", &Request::mode},
-     {"--protocol", &Request::protocol},
-     {"--role", &Request::role},
-     {"--campaign-id", &Request::campaign},
-     {"--fault", &Request::fault},
-     {"--contract-id", &Request::contract},
-     {"--contract-sha256", &Request::contract_sha},
-     {"--trust-registration-id", &Request::trust_registration},
-     {"--trust-registration-sha256", &Request::trust_registration_sha},
-     {"--workload-id", &Request::workload}}};
+constexpr std::array<StringOption, 17> STRING_OPTIONS{{{"--run-root", &Request::root},
+                                                       {"--run-id", &Request::run},
+                                                       {"--capability-id", &Request::cap},
+                                                       {"--path-id", &Request::path},
+                                                       {"--request-challenge", &Request::challenge},
+                                                       {"--topology-generation", &Request::gen},
+                                                       {"--topology-sha256", &Request::topo},
+                                                       {"--trace-mode", &Request::mode},
+                                                       {"--protocol", &Request::protocol},
+                                                       {"--role", &Request::role},
+                                                       {"--campaign-id", &Request::campaign},
+                                                       {"--fault", &Request::fault},
+                                                       {"--contract-id", &Request::contract},
+                                                       {"--contract-sha256", &Request::contractSha},
+                                                       {"--trust-registration-id", &Request::trustRegistration},
+                                                       {"--trust-registration-sha256", &Request::trustRegistrationSha},
+                                                       {"--workload-id", &Request::workload}}};
 
 struct TimeoutOption {
     std::string_view name;
@@ -262,8 +261,8 @@ struct TimeoutOption {
 };
 constexpr std::array<TimeoutOption, 3> TIMEOUT_OPTIONS{
     {{"--timeout-ms", &Request::timeout, MAX_TIMEOUT_MS, "invalid_timeout"},
-     {"--ready-timeout-ms", &Request::ready_timeout, MAX_PHASE_TIMEOUT_MS, "invalid_ready_timeout"},
-     {"--completion-timeout-ms", &Request::completion_timeout, MAX_PHASE_TIMEOUT_MS, "invalid_completion_timeout"}}};
+     {"--ready-timeout-ms", &Request::readyTimeout, MAX_PHASE_TIMEOUT_MS, "invalid_ready_timeout"},
+     {"--completion-timeout-ms", &Request::completionTimeout, MAX_PHASE_TIMEOUT_MS, "invalid_completion_timeout"}}};
 
 constexpr std::array<std::string_view, 11> V2_ONLY_OPTIONS{"--role",
                                                            "--campaign-id",
@@ -494,8 +493,8 @@ bool ValidateRequest(const Request& r, std::string* why)
 bool V2BindingMismatch(const Request& r)
 {
     return r.role != kV2Role || !SafeId(r.campaign) || r.fault != "none" || r.cap != kV2Capability ||
-           r.contract != kV2Contract || r.contract_sha != kV2ContractSha || r.workload != kV2Workload ||
-           !SafeId(r.trust_registration) || !Hex64(r.trust_registration_sha) ||
+           r.contract != kV2Contract || r.contractSha != kV2ContractSha || r.workload != kV2Workload ||
+           !SafeId(r.trustRegistration) || !Hex64(r.trustRegistrationSha) ||
            r.images.size() != V2_RUNTIME_IMAGE_COUNT || !r.exact || r.mode != "full";
 }
 
@@ -523,8 +522,8 @@ bool ValidateV2(const Request& r, std::string* why)
         *why = "runtime_image_order_mismatch";
         return false;
     }
-    g_trust_registration_id = r.trust_registration;
-    g_trust_registration_sha = r.trust_registration_sha;
+    g_trust_registration_id = r.trustRegistration;
+    g_trust_registration_sha = r.trustRegistrationSha;
     if (r.images[0].path != r.argv[0]) {
         *why = "runtime_executable_path_mismatch";
         return false;
@@ -596,7 +595,7 @@ std::string CanonicalRequest(const Request& r)
     }
     o << ",\"capability_id\":" << J(r.cap);
     if (g_protocol_v2) {
-        o << ",\"capture_role\":" << J(r.role) << ",\"completion_timeout_ms\":" << r.completion_timeout;
+        o << ",\"capture_role\":" << J(r.role) << ",\"completion_timeout_ms\":" << r.completionTimeout;
     }
     o << ",\"env\":";
     WriteStringArray(o, r.env);
@@ -607,8 +606,8 @@ std::string CanonicalRequest(const Request& r)
     o << ",\"path_id\":" << J(r.path);
     if (g_protocol_v2) {
         o << ",\"protocol\":\"mw_perf.ohos_remote_capture.request.v2\"";
-        o << ",\"ready_timeout_ms\":" << r.ready_timeout << ",\"registration_contract\":{\"id\":" << J(r.contract);
-        o << ",\"sha256\":" << J(r.contract_sha) << '}';
+        o << ",\"ready_timeout_ms\":" << r.readyTimeout << ",\"registration_contract\":{\"id\":" << J(r.contract);
+        o << ",\"sha256\":" << J(r.contractSha) << '}';
     }
     o << ",\"request_challenge\":" << J(r.challenge) << ",\"run_id\":" << J(r.run) << ",\"run_root\":" << J(r.root);
     if (g_protocol_v2) {
@@ -617,8 +616,8 @@ std::string CanonicalRequest(const Request& r)
     o << ",\"timeout_ms\":" << r.timeout << ",\"topology_generation\":" << J(r.gen);
     o << ",\"topology_sha256\":" << J(r.topo) << ",\"trace_mode\":" << J(r.mode);
     if (g_protocol_v2) {
-        o << ",\"trust_registration\":{\"id\":" << J(r.trust_registration);
-        o << ",\"sha256\":" << J(r.trust_registration_sha) << "},\"workload_id\":" << J(r.workload);
+        o << ",\"trust_registration\":{\"id\":" << J(r.trustRegistration);
+        o << ",\"sha256\":" << J(r.trustRegistrationSha) << "},\"workload_id\":" << J(r.workload);
     }
     o << '}';
     return o.str();

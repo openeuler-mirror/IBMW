@@ -56,10 +56,10 @@
 
 namespace mw_perf_capture {
 namespace {
-constexpr size_t kMaxResult = 32768;
-constexpr uint64_t kMaxMember = 32ULL * 1024 * 1024;
-constexpr uint64_t kMaxArchive = 64ULL * 1024 * 1024;
-constexpr size_t kMaxEntries = 4096;
+constexpr size_t MAX_RESULT = 32768;
+constexpr uint64_t MAX_MEMBER = 32ULL * 1024 * 1024;
+constexpr uint64_t MAX_ARCHIVE = 64ULL * 1024 * 1024;
+constexpr size_t MAX_ENTRIES = 4096;
 constexpr int HEX_CHARS_PER_BYTE = 2;
 constexpr int NONCE_BYTES = 16;
 constexpr size_t MAX_TOKEN_CHARS = 32;
@@ -700,7 +700,7 @@ const char* EntryRejection(int dfd, const std::string& n, uint64_t total, struct
     if (a.st_mode & GROUP_WORLD_WRITE_BITS) {
         return "writable_by_group_or_world";
     }
-    if (a.st_size < 0 || uint64_t(a.st_size) > kMaxMember || total > kMaxArchive - uint64_t(a.st_size)) {
+    if (a.st_size < 0 || uint64_t(a.st_size) > MAX_MEMBER || total > MAX_ARCHIVE - uint64_t(a.st_size)) {
         return "source_size_limit";
     }
     return nullptr;
@@ -751,7 +751,7 @@ std::vector<File> Scan(int dfd, std::vector<std::string>* reasons, Deadline dead
         if (n == "." || n == "..") {
             continue;
         }
-        if (++entries > kMaxEntries) {
+        if (++entries > MAX_ENTRIES) {
             Reason(reasons, "too_many_entries");
             break;
         }
@@ -952,7 +952,7 @@ bool PublishTar(int rootfd, int dirfd, const std::string& tmp, const std::string
          !Expired(deadline);
     struct stat retained {
     }, published{};
-    ok = ok && fstat(fd, &retained) == 0 && uint64_t(retained.st_size) <= kMaxArchive;
+    ok = ok && fstat(fd, &retained) == 0 && uint64_t(retained.st_size) <= MAX_ARCHIVE;
     if (!ok || !RenameNoReplace(rootfd, tmp, final)) {
         return DiscardArchive(rootfd, tmp, fd);
     }
@@ -1000,7 +1000,7 @@ void Result(bool valid, const std::string& challenge, const std::string& archive
     }
     o << '}';
     std::string s = o.str();
-    if (s.size() > kMaxResult) {
+    if (s.size() > MAX_RESULT) {
         s = std::string("{\"protocol\":\"") +
             (g_protocol_v2 ? "mw_perf.ohos_remote_capture.result.v2" : "mw_perf.ohos_remote_capture.result.v1") +
             "\",\"snapshot_valid\":false,\"semantic_validation\":false,\"reasons\":[\"result_too_large\"]}";
@@ -1026,32 +1026,32 @@ struct Capture {
 };
 // Progress of the protocol v2 ready/release/completion handshake.
 struct Handshake {
-    std::string ready_attestation = "[]";
-    std::string completion_attestation = "[]";
-    bool ready_observed = false;
-    bool completion_observed = false;
-    bool completion_attested = false;
-    bool evidence_released = false;
-    bool completion_eof = false;
-    bool gate_released = false;
+    std::string readyAttestation = "[]";
+    std::string completionAttestation = "[]";
+    bool readyObserved = false;
+    bool completionObserved = false;
+    bool completionAttested = false;
+    bool evidenceReleased = false;
+    bool completionEof = false;
+    bool gateReleased = false;
 };
 // State of reaping the leader and its descendants.
 struct Reaping {
     int status = 0;
     bool reaped = false;
     bool desc = false;
-    bool adopted_reaped = false;
+    bool adoptedReaped = false;
     std::map<pid_t, uint64_t> known;
 };
 // Snapshot evidence that goes into the manifest.
 struct Evidence {
     std::string boot;
-    bool completion_ok = false;
-    std::string completion_document;
-    std::string attestation_document;
+    bool completionOk = false;
+    std::string completionDocument;
+    std::string attestationDocument;
     std::vector<File> files;
     std::string tree;
-    std::string agent_sha;
+    std::string agentSha;
     bool valid = false;
 };
 
@@ -1173,7 +1173,7 @@ std::vector<std::string> ChildEnvironment(const Capture& c)
         add("MW_PERF_CAPTURE_CAMPAIGN_ID", r.campaign);
         add("MW_PERF_CAPTURE_FAULT", r.fault);
         add("MW_PERF_CAPTURE_CONTRACT_ID", r.contract);
-        add("MW_PERF_CAPTURE_CONTRACT_SHA256", r.contract_sha);
+        add("MW_PERF_CAPTURE_CONTRACT_SHA256", r.contractSha);
         add("MW_PERF_CAPTURE_WORKLOAD_ID", r.workload);
     }
     if (r.exact) {
@@ -1361,7 +1361,7 @@ void AwaitReady(Capture& c, Handshake& h)
 {
     pollfd descriptor{c.controlfd[0], POLLIN | POLLHUP, 0};
     const auto readyDeadline =
-        std::min(c.deadline, std::chrono::steady_clock::now() + std::chrono::milliseconds(c.request.ready_timeout));
+        std::min(c.deadline, std::chrono::steady_clock::now() + std::chrono::milliseconds(c.request.readyTimeout));
     const int polled = PollUntil(&descriptor, readyDeadline);
     std::string markerFailure;
     if (polled != 1 || !ReceiveAuthenticatedMarker(c.controlfd[0], 'R', c.pid, c.ticks, &markerFailure)) {
@@ -1374,13 +1374,13 @@ void AwaitReady(Capture& c, Handshake& h)
             Reason(&c.reasons, "handshake_" + markerFailure);
         }
     } else {
-        h.ready_observed = true;
+        h.readyObserved = true;
     }
-    if (h.ready_observed &&
-        ValidateRuntimeImages(c.pid, c.request, nullptr, c.deadline, &h.ready_attestation, &c.reasons)) {
+    if (h.readyObserved &&
+        ValidateRuntimeImages(c.pid, c.request, nullptr, c.deadline, &h.readyAttestation, &c.reasons)) {
         const char grant = 'G';
-        h.gate_released = send(c.controlfd[0], &grant, 1, MSG_NOSIGNAL) == 1;
-        if (!h.gate_released) {
+        h.gateReleased = send(c.controlfd[0], &grant, 1, MSG_NOSIGNAL) == 1;
+        if (!h.gateReleased) {
             Reason(&c.reasons, "release_write_failed");
         }
     }
@@ -1388,10 +1388,10 @@ void AwaitReady(Capture& c, Handshake& h)
 void AwaitCompletionMarker(Capture& c, Handshake& h)
 {
     pollfd completionDescriptor{c.controlfd[0], POLLIN | POLLHUP, 0};
-    const auto completionDeadline = std::min(
-        c.deadline, std::chrono::steady_clock::now() + std::chrono::milliseconds(c.request.completion_timeout));
+    const auto completionDeadline =
+        std::min(c.deadline, std::chrono::steady_clock::now() + std::chrono::milliseconds(c.request.completionTimeout));
     std::string markerFailure;
-    while (std::chrono::steady_clock::now() < completionDeadline && !h.completion_observed) {
+    while (std::chrono::steady_clock::now() < completionDeadline && !h.completionObserved) {
         int completionPolled = PollUntil(&completionDescriptor, completionDeadline);
         if (completionPolled < 0) {
             Reason(&c.reasons, "completion_poll_failed");
@@ -1402,7 +1402,7 @@ void AwaitCompletionMarker(Capture& c, Handshake& h)
         }
         markerFailure.clear();
         if (ReceiveAuthenticatedMarker(c.controlfd[0], 'C', c.pid, c.ticks, &markerFailure)) {
-            h.completion_observed = true;
+            h.completionObserved = true;
             continue;
         }
         Reason(&c.reasons, "completion_missing_or_malformed");
@@ -1411,7 +1411,7 @@ void AwaitCompletionMarker(Capture& c, Handshake& h)
         }
         break;
     }
-    if (!h.completion_observed) {
+    if (!h.completionObserved) {
         Reason(&c.reasons, "completion_missing_or_malformed");
         if (Expired(completionDeadline)) {
             c.timedout = true;
@@ -1423,16 +1423,16 @@ void AwaitCompletionMarker(Capture& c, Handshake& h)
 void AttestCompletion(Capture& c, Handshake& h)
 {
     AwaitCompletionMarker(c, h);
-    if (h.completion_observed && IdentityAlive(c.pid, c.ticks)) {
-        h.completion_attested = ValidateRuntimeImages(c.pid, c.request, &h.ready_attestation, c.deadline,
-                                                      &h.completion_attestation, &c.reasons);
-    } else if (h.completion_observed) {
+    if (h.completionObserved && IdentityAlive(c.pid, c.ticks)) {
+        h.completionAttested = ValidateRuntimeImages(c.pid, c.request, &h.readyAttestation, c.deadline,
+                                                     &h.completionAttestation, &c.reasons);
+    } else if (h.completionObserved) {
         Reason(&c.reasons, "completion_not_live");
     }
-    if (h.completion_attested) {
+    if (h.completionAttested) {
         const char evidence = 'E';
-        h.evidence_released = send(c.controlfd[0], &evidence, 1, MSG_NOSIGNAL) == 1;
-        if (!h.evidence_released) {
+        h.evidenceReleased = send(c.controlfd[0], &evidence, 1, MSG_NOSIGNAL) == 1;
+        if (!h.evidenceReleased) {
             Reason(&c.reasons, "evidence_release_write_failed");
         }
     }
@@ -1441,9 +1441,9 @@ void AttestCompletion(Capture& c, Handshake& h)
 void AwaitCompletionEof(Capture& c, Handshake& h)
 {
     pollfd eofDescriptor{c.controlfd[0], static_cast<short>(POLLIN | PeerShutdownEvents()), 0};
-    const auto eofDeadline = std::min(
-        c.deadline, std::chrono::steady_clock::now() + std::chrono::milliseconds(c.request.completion_timeout));
-    while (std::chrono::steady_clock::now() < eofDeadline && !h.completion_eof) {
+    const auto eofDeadline =
+        std::min(c.deadline, std::chrono::steady_clock::now() + std::chrono::milliseconds(c.request.completionTimeout));
+    while (std::chrono::steady_clock::now() < eofDeadline && !h.completionEof) {
         int eofPolled = PollUntil(&eofDescriptor, eofDeadline);
         if (eofPolled < 0) {
             Reason(&c.reasons, "completion_poll_failed");
@@ -1456,9 +1456,9 @@ void AwaitCompletionEof(Capture& c, Handshake& h)
             Reason(&c.reasons, "completion_missing_or_malformed");
             break;
         }
-        h.completion_eof = true;
+        h.completionEof = true;
     }
-    if (!h.completion_eof) {
+    if (!h.completionEof) {
         Reason(&c.reasons, "completion_missing_or_malformed");
         if (Expired(eofDeadline)) {
             c.timedout = true;
@@ -1469,10 +1469,10 @@ void AwaitCompletionEof(Capture& c, Handshake& h)
 void RunHandshake(Capture& c, Handshake& h)
 {
     AwaitReady(c, h);
-    if (h.gate_released) {
+    if (h.gateReleased) {
         AttestCompletion(c, h);
     }
-    if (h.evidence_released) {
+    if (h.evidenceReleased) {
         AwaitCompletionEof(c, h);
     }
     if (close(c.controlfd[0]) != 0) {
@@ -1481,8 +1481,8 @@ void RunHandshake(Capture& c, Handshake& h)
 }
 void ReapOnce(Capture& c, Reaping& p)
 {
-    ReapNonblocking(c.pid, &p.status, &p.reaped, &p.adopted_reaped, &c.reasons);
-    p.desc = p.desc || p.adopted_reaped || p.known.size() > 1;
+    ReapNonblocking(c.pid, &p.status, &p.reaped, &p.adoptedReaped, &c.reasons);
+    p.desc = p.desc || p.adoptedReaped || p.known.size() > 1;
 }
 // After the SIGTERM grace period: SIGKILL the leader group and every known identity.
 void KillAfterGrace(Capture& c, Reaping& p)
@@ -1494,7 +1494,7 @@ void KillAfterGrace(Capture& c, Reaping& p)
     while (std::chrono::steady_clock::now() < killDeadline && !p.reaped) {
         DiscoverDescendants(c.pid, &p.known);
         SignalIdentities(p.known, SIGKILL, c.pid, &c.reasons);
-        ReapNonblocking(c.pid, &p.status, &p.reaped, &p.adopted_reaped, &c.reasons);
+        ReapNonblocking(c.pid, &p.status, &p.reaped, &p.adoptedReaped, &c.reasons);
         if (!p.reaped) {
             std::this_thread::sleep_for(REAP_POLL_INTERVAL);
         }
@@ -1582,14 +1582,14 @@ void ReapAdopted(Capture& c, Reaping& p)
     while (std::chrono::steady_clock::now() < adoptedKill) {
         DiscoverDescendants(c.pid, &p.known);
         SignalIdentities(p.known, SIGKILL, c.pid, &c.reasons);
-        ReapNonblocking(c.pid, &p.status, &p.reaped, &p.adopted_reaped, &c.reasons);
+        ReapNonblocking(c.pid, &p.status, &p.reaped, &p.adoptedReaped, &c.reasons);
         if (NoneAlive(p.known)) {
             break;
         }
         std::this_thread::sleep_for(REAP_POLL_INTERVAL);
     }
     DiscoverDescendants(c.pid, &p.known);
-    ReapNonblocking(c.pid, &p.status, &p.reaped, &p.adopted_reaped, &c.reasons);
+    ReapNonblocking(c.pid, &p.status, &p.reaped, &p.adoptedReaped, &c.reasons);
 }
 bool IdentitySurvived(Capture& c, const Reaping& p)
 {
@@ -1609,12 +1609,12 @@ std::string CompletionDocument(const Capture& c, const Handshake& h, const std::
     completionJson << "{\"boot_id\":" << J(boot) << ",\"campaign_id\":" << J(r.campaign);
     completionJson << ",\"capture_role\":" << J(r.role) << ",\"child_pid\":" << c.pid;
     completionJson << ",\"child_start_time_ticks\":" << c.ticks << ",\"complete\":true,\"completion_attested\":true";
-    completionJson << ",\"completion_images_sha256\":" << J(Hash(h.completion_attestation));
-    completionJson << ",\"completion_images\":" << h.completion_attestation;
+    completionJson << ",\"completion_images_sha256\":" << J(Hash(h.completionAttestation));
+    completionJson << ",\"completion_images\":" << h.completionAttestation;
     completionJson << ",\"completion_eof_observed\":true,\"evidence_released\":true"
                       ",\"protocol\":\"mw_perf.ohos_device_completion.v2\"";
     completionJson << ",\"ready\":true,\"ready_attested\":true,\"ready_images_sha256\":";
-    completionJson << J(Hash(h.ready_attestation));
+    completionJson << J(Hash(h.readyAttestation));
     completionJson << ",\"released\":true,\"request_challenge\":" << J(r.challenge) << ",\"run_id\":" << J(r.run);
     completionJson << '}';
     return completionJson.str();
@@ -1626,23 +1626,23 @@ std::string AttestationDocument(const Capture& c, const Handshake& h, const std:
     attestationJson << "{\"boot_id\":" << J(boot) << ",\"campaign_id\":" << J(r.campaign);
     attestationJson << ",\"capture_role\":" << J(r.role) << ",\"child_pid\":" << c.pid;
     attestationJson << ",\"child_start_time_ticks\":" << c.ticks << ",\"completion_attested\":true";
-    attestationJson << ",\"completion_images\":" << h.completion_attestation;
-    attestationJson << ",\"completion_images_sha256\":" << J(Hash(h.completion_attestation));
+    attestationJson << ",\"completion_images\":" << h.completionAttestation;
+    attestationJson << ",\"completion_images_sha256\":" << J(Hash(h.completionAttestation));
     attestationJson << ",\"completion_eof_observed\":true,\"evidence_released\":true,\"live_images\":";
-    attestationJson << h.ready_attestation << ",\"prelaunch_images\":" << RuntimeImagesJson(r.images);
+    attestationJson << h.readyAttestation << ",\"prelaunch_images\":" << RuntimeImagesJson(r.images);
     attestationJson << ",\"protocol\":\"mw_perf.ohos_runtime_attestation.v2\",\"ready_attested\":true";
-    attestationJson << ",\"ready_images_sha256\":" << J(Hash(h.ready_attestation));
+    attestationJson << ",\"ready_images_sha256\":" << J(Hash(h.readyAttestation));
     attestationJson << ",\"request_challenge\":" << J(r.challenge) << ",\"run_id\":" << J(r.run) << '}';
     return attestationJson.str();
 }
 // Writes the device completion and runtime attestation files and releases the image descriptors.
 void WriteDeviceDocuments(Capture& c, const Handshake& h, Evidence& e)
 {
-    e.completion_document = CompletionDocument(c, h, e.boot);
-    e.attestation_document = AttestationDocument(c, h, e.boot);
-    if (!e.completion_ok || !h.gate_released ||
-        !WriteCaptureFile(c.dirfd, "device_completion.json", e.completion_document, c.deadline) ||
-        !WriteCaptureFile(c.dirfd, "device_runtime_attestation.json", e.attestation_document, c.deadline)) {
+    e.completionDocument = CompletionDocument(c, h, e.boot);
+    e.attestationDocument = AttestationDocument(c, h, e.boot);
+    if (!e.completionOk || !h.gateReleased ||
+        !WriteCaptureFile(c.dirfd, "device_completion.json", e.completionDocument, c.deadline) ||
+        !WriteCaptureFile(c.dirfd, "device_runtime_attestation.json", e.attestationDocument, c.deadline)) {
         if (Expired(c.deadline)) {
             Reason(&c.reasons, "timeout");
         }
@@ -1671,7 +1671,7 @@ void CollectFiles(Capture& c, Evidence& e)
     int self = open("/proc/self/exe", O_RDONLY | O_CLOEXEC);
     bool hashok = false;
     if (self >= 0) {
-        e.agent_sha = HashFd(self, &hashok, nullptr, c.deadline);
+        e.agentSha = HashFd(self, &hashok, nullptr, c.deadline);
     }
     if (self < 0 || !hashok || close(self) != 0) {
         Reason(&c.reasons, "agent_hash_failed");
@@ -1686,7 +1686,7 @@ void WriteManifestHead(std::ostringstream& m, const Capture& c, const Reaping& p
     m << ",\"capability_id\":" << J(r.cap) << ",\"path_id\":" << J(r.path) << ",\"topology_generation\":" << J(r.gen);
     m << ",\"topology_sha256\":" << J(r.topo) << ",\"trace_mode\":" << J(r.mode);
     m << ",\"exact_required\":" << (r.exact ? "true" : "false") << ",\"boot_id\":" << J(e.boot);
-    m << ",\"agent_executable_sha256\":" << J(e.agent_sha) << ",\"request_sha256\":" << J(requestSha);
+    m << ",\"agent_executable_sha256\":" << J(e.agentSha) << ",\"request_sha256\":" << J(requestSha);
     m << ",\"child_pid\":" << c.pid << ",\"child_start_time_ticks\":" << c.ticks << ",\"wait_status\":" << p.status;
     m << ",\"graceful\":" << ((p.reaped && WIFEXITED(p.status) && !c.timedout) ? "true" : "false");
     m << ",\"no_escalation\":";
@@ -1699,20 +1699,20 @@ void WriteManifestV2(std::ostringstream& m, const Capture& c, const Handshake& h
     const Request& r = c.request;
     m << ",\"campaign_id\":" << J(r.campaign) << ",\"capture_role\":" << J(r.role) << ",\"fault\":" << J(r.fault);
     m << ",\"workload_id\":" << J(r.workload) << ",\"registration_contract\":{\"id\":" << J(r.contract);
-    m << ",\"sha256\":" << J(r.contract_sha) << "},\"trust_registration\":{\"id\":" << J(r.trust_registration);
-    m << ",\"sha256\":" << J(r.trust_registration_sha) << "},\"runtime_images\":" << RuntimeImagesJson(r.images);
-    m << ",\"completion_attested\":" << (h.completion_attested ? "true" : "false");
-    m << ",\"completion_eof_observed\":" << (h.completion_eof ? "true" : "false");
-    m << ",\"completion_images\":" << h.completion_attestation;
-    m << ",\"completion_images_sha256\":" << J(Hash(h.completion_attestation));
-    m << ",\"evidence_released\":" << (h.evidence_released ? "true" : "false");
-    m << ",\"ready_images_sha256\":" << J(Hash(h.ready_attestation));
-    m << ",\"ready_attested\":" << (h.ready_observed && h.gate_released ? "true" : "false");
-    m << ",\"ready_observed\":" << (h.ready_observed ? "true" : "false");
-    m << ",\"release_granted\":" << (h.gate_released ? "true" : "false");
-    m << ",\"completion_observed\":" << (e.completion_ok ? "true" : "false");
-    m << ",\"device_completion_sha256\":" << J(Hash(e.completion_document));
-    m << ",\"device_runtime_attestation_sha256\":" << J(Hash(e.attestation_document));
+    m << ",\"sha256\":" << J(r.contractSha) << "},\"trust_registration\":{\"id\":" << J(r.trustRegistration);
+    m << ",\"sha256\":" << J(r.trustRegistrationSha) << "},\"runtime_images\":" << RuntimeImagesJson(r.images);
+    m << ",\"completion_attested\":" << (h.completionAttested ? "true" : "false");
+    m << ",\"completion_eof_observed\":" << (h.completionEof ? "true" : "false");
+    m << ",\"completion_images\":" << h.completionAttestation;
+    m << ",\"completion_images_sha256\":" << J(Hash(h.completionAttestation));
+    m << ",\"evidence_released\":" << (h.evidenceReleased ? "true" : "false");
+    m << ",\"ready_images_sha256\":" << J(Hash(h.readyAttestation));
+    m << ",\"ready_attested\":" << (h.readyObserved && h.gateReleased ? "true" : "false");
+    m << ",\"ready_observed\":" << (h.readyObserved ? "true" : "false");
+    m << ",\"release_granted\":" << (h.gateReleased ? "true" : "false");
+    m << ",\"completion_observed\":" << (e.completionOk ? "true" : "false");
+    m << ",\"device_completion_sha256\":" << J(Hash(e.completionDocument));
+    m << ",\"device_runtime_attestation_sha256\":" << J(Hash(e.attestationDocument));
 }
 std::string Manifest(const Capture& c, const Handshake& h, const Reaping& p, const Evidence& e)
 {
@@ -1744,8 +1744,8 @@ int Publish(Capture& c, const Handshake& h, const Reaping& p)
         Reason(&c.reasons, "child_not_zero_exit");
     }
     Evidence e;
-    e.completion_ok =
-        !g_protocol_v2 || (h.completion_observed && h.completion_attested && h.evidence_released && h.completion_eof);
+    e.completionOk =
+        !g_protocol_v2 || (h.completionObserved && h.completionAttested && h.evidenceReleased && h.completionEof);
     e.boot = BootId();
     if (e.boot.empty()) {
         Reason(&c.reasons, "boot_id_unavailable");
@@ -1790,7 +1790,7 @@ int RunAgent(int argc, char** argv)
     AwaitStart(c);
     AwaitExec(c);
     Handshake h;
-    h.gate_released = !g_protocol_v2;
+    h.gateReleased = !g_protocol_v2;
     if (g_protocol_v2 && !c.timedout) {
         RunHandshake(c, h);
     }
