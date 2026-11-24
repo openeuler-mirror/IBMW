@@ -147,7 +147,7 @@ int RunObservation(ObservationOptions options, ibmw::transport::SerializedMessag
     ObservationProgress progress{.nextRefresh = discoveryStart};
     auto& measurementStart = progress.measurementStart;
     auto nextPrint = discoveryStart + std::chrono::seconds(1);
-    while (!stop_requested) {
+    while (!g_stopRequested) {
         auto now = Clock::now();
         if (now >= progress.nextRefresh) {
             RefreshSubscription(subscription, options, topic, progress);

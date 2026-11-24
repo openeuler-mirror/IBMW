@@ -85,29 +85,29 @@ constexpr size_t EXACT_MISSING_REGISTRATION_OFFSET = 104;
 constexpr size_t EXACT_UNSUPPORTED_ASYNC_OFFSET = 112;
 constexpr size_t EXACT_UNSUPPORTED_MULTI_HANDLER_OFFSET = 120;
 
-std::atomic<uint64_t> clock_calls{0};
-std::atomic<bool> gate_hook_entered{false};
-std::atomic<bool> gate_hook_release{false};
-std::atomic<bool> admitted_gate_hook_entered{false};
-std::atomic<bool> admitted_gate_hook_release{false};
+std::atomic<uint64_t> g_clockCalls{0};
+std::atomic<bool> g_gateHookEntered{false};
+std::atomic<bool> g_gateHookRelease{false};
+std::atomic<bool> g_admittedGateHookEntered{false};
+std::atomic<bool> g_admittedGateHookRelease{false};
 
 uint64_t CountingClock() noexcept
 {
-    return clock_calls.fetch_add(1, std::memory_order_relaxed) + COUNTING_CLOCK_BASE_NS;
+    return g_clockCalls.fetch_add(1, std::memory_order_relaxed) + COUNTING_CLOCK_BASE_NS;
 }
 
 void BlockingGateHook() noexcept
 {
-    gate_hook_entered.store(true, std::memory_order_release);
-    while (!gate_hook_release.load(std::memory_order_acquire)) {
+    g_gateHookEntered.store(true, std::memory_order_release);
+    while (!g_gateHookRelease.load(std::memory_order_acquire)) {
         std::this_thread::yield();
     }
 }
 
 void BlockingAdmittedGateHook() noexcept
 {
-    admitted_gate_hook_entered.store(true, std::memory_order_release);
-    while (!admitted_gate_hook_release.load(std::memory_order_acquire)) {
+    g_admittedGateHookEntered.store(true, std::memory_order_release);
+    while (!g_admittedGateHookRelease.load(std::memory_order_acquire)) {
         std::this_thread::yield();
     }
 }
@@ -482,7 +482,7 @@ TEST_F(DdsCommTraceTest, SamplingUsesTheCompleteSampleKeyDeterministically)
 
 TEST_F(DdsCommTraceTest, RuntimeOffGuardDoesNotReadClockOrTouchRing)
 {
-    clock_calls.store(0, std::memory_order_relaxed);
+    g_clockCalls.store(0, std::memory_order_relaxed);
     SetClockForTest(&CountingClock);
     SetModeForTest(RuntimeMode::off);
     if (Active()) {
@@ -490,7 +490,7 @@ TEST_F(DdsCommTraceTest, RuntimeOffGuardDoesNotReadClockOrTouchRing)
     }
     InvalidIdentity();
     UnsupportedAsync();
-    EXPECT_EQ(clock_calls.load(std::memory_order_relaxed), 0U);
+    EXPECT_EQ(g_clockCalls.load(std::memory_order_relaxed), 0U);
     const SnapshotV1 snapshot = ibmw_dds_comm_trace_query_v1()->snapshot();
     EXPECT_EQ(snapshot.pending, 0U);
     EXPECT_EQ(snapshot.invalid_identity, 0U);
@@ -575,15 +575,15 @@ TEST_F(DdsCommTraceTest, ShutdownClosesGateBeforePreEntrySubmitCanPersistAccount
     setenv("IBMW_COMM_TRACE_SINK", "none", 1);
     ASSERT_TRUE(Initialize());
     const SnapshotV2 before = ibmw_dds_comm_trace_query_v2()->snapshot();
-    gate_hook_entered.store(false);
-    gate_hook_release.store(false);
+    g_gateHookEntered.store(false);
+    g_gateHookRelease.store(false);
     SetProducerGateHookForTest(&BlockingGateHook);
     std::thread producer([] { Submit(MakeEvent(1, 2, Key(1), 0, EventKind::publish_write)); });
-    while (!gate_hook_entered.load(std::memory_order_acquire)) {
+    while (!g_gateHookEntered.load(std::memory_order_acquire)) {
         std::this_thread::yield();
     }
     Shutdown();
-    gate_hook_release.store(true, std::memory_order_release);
+    g_gateHookRelease.store(true, std::memory_order_release);
     producer.join();
     SetProducerGateHookForTest(nullptr);
     const SnapshotV2 after = ibmw_dds_comm_trace_query_v2()->snapshot();
@@ -600,11 +600,11 @@ TEST_F(DdsCommTraceTest, SnapshotSealOrderingIncludesPausedAdmittedProducer)
     setenv("IBMW_COMM_TRACE", "full", 1);
     setenv("IBMW_COMM_TRACE_SINK", "none", 1);
     ASSERT_TRUE(Initialize());
-    admitted_gate_hook_entered.store(false);
-    admitted_gate_hook_release.store(false);
+    g_admittedGateHookEntered.store(false);
+    g_admittedGateHookRelease.store(false);
     SetProducerAdmittedHookForTest(&BlockingAdmittedGateHook);
     std::thread producer([] { Submit(MakeEvent(1, 2, Key(1), 0, EventKind::publish_write)); });
-    while (!admitted_gate_hook_entered.load(std::memory_order_acquire)) {
+    while (!g_admittedGateHookEntered.load(std::memory_order_acquire)) {
         std::this_thread::yield();
     }
 
@@ -618,7 +618,7 @@ TEST_F(DdsCommTraceTest, SnapshotSealOrderingIncludesPausedAdmittedProducer)
     EXPECT_TRUE(snapshot2.sealed);
     EXPECT_EQ(snapshot2.active_producers, 1U);
 
-    admitted_gate_hook_release.store(true, std::memory_order_release);
+    g_admittedGateHookRelease.store(true, std::memory_order_release);
     producer.join();
     SetProducerAdmittedHookForTest(nullptr);
     EXPECT_EQ(api1->snapshot().active_producers, 0U);
@@ -630,15 +630,15 @@ TEST_F(DdsCommTraceTest, ShutdownClosesGateBeforePreEntryInvalidIdentityCanIncre
     setenv("IBMW_COMM_TRACE_SINK", "none", 1);
     ASSERT_TRUE(Initialize());
     const SnapshotV2 before = ibmw_dds_comm_trace_query_v2()->snapshot();
-    gate_hook_entered.store(false);
-    gate_hook_release.store(false);
+    g_gateHookEntered.store(false);
+    g_gateHookRelease.store(false);
     SetProducerGateHookForTest(&BlockingGateHook);
     std::thread producer([] { InvalidIdentity(); });
-    while (!gate_hook_entered.load(std::memory_order_acquire)) {
+    while (!g_gateHookEntered.load(std::memory_order_acquire)) {
         std::this_thread::yield();
     }
     Shutdown();
-    gate_hook_release.store(true, std::memory_order_release);
+    g_gateHookRelease.store(true, std::memory_order_release);
     producer.join();
     SetProducerGateHookForTest(nullptr);
     const SnapshotV2 after = ibmw_dds_comm_trace_query_v2()->snapshot();
@@ -652,15 +652,15 @@ TEST_F(DdsCommTraceTest, ShutdownClosesGateBeforePreEntryUnsupportedAsyncCanIncr
     setenv("IBMW_COMM_TRACE_SINK", "none", 1);
     ASSERT_TRUE(Initialize());
     const SnapshotV2 before = ibmw_dds_comm_trace_query_v2()->snapshot();
-    gate_hook_entered.store(false);
-    gate_hook_release.store(false);
+    g_gateHookEntered.store(false);
+    g_gateHookRelease.store(false);
     SetProducerGateHookForTest(&BlockingGateHook);
     std::thread producer([] { UnsupportedAsync(); });
-    while (!gate_hook_entered.load(std::memory_order_acquire)) {
+    while (!g_gateHookEntered.load(std::memory_order_acquire)) {
         std::this_thread::yield();
     }
     Shutdown();
-    gate_hook_release.store(true, std::memory_order_release);
+    g_gateHookRelease.store(true, std::memory_order_release);
     producer.join();
     SetProducerGateHookForTest(nullptr);
     const SnapshotV2 after = ibmw_dds_comm_trace_query_v2()->snapshot();
@@ -677,15 +677,15 @@ TEST_F(DdsCommTraceTest, ShutdownClosesGateBeforePreEntryExactSubmitCanPersist)
     setenv("MW_PERF_EXACT_REQUIRED", "1", 1);
     ASSERT_TRUE(Initialize());
     const ExactSnapshot before = ExactQueryInternal()->snapshot();
-    gate_hook_entered.store(false);
-    gate_hook_release.store(false);
+    g_gateHookEntered.store(false);
+    g_gateHookRelease.store(false);
     SetProducerGateHookForTest(&BlockingGateHook);
     std::thread producer([] { ExactSubmitCallback(1, 2, Delivery(1), 73); });
-    while (!gate_hook_entered.load(std::memory_order_acquire)) {
+    while (!g_gateHookEntered.load(std::memory_order_acquire)) {
         std::this_thread::yield();
     }
     Shutdown();
-    gate_hook_release.store(true, std::memory_order_release);
+    g_gateHookRelease.store(true, std::memory_order_release);
     producer.join();
     SetProducerGateHookForTest(nullptr);
     const ExactSnapshot after = ExactQueryInternal()->snapshot();
@@ -703,11 +703,11 @@ TEST_F(DdsCommTraceTest, ShutdownWaitsForAdmittedExactSubmitBeforeExport)
     setenv("MW_PERF_EXACT_REQUIRED", "1", 1);
     ASSERT_TRUE(Initialize());
     ExactSubmitCallback(EXACT_START_NS, EXACT_END_NS, Delivery(EXACT_DELIVERY_SEQUENCE), EXACT_REGISTRATION_ID);
-    admitted_gate_hook_entered.store(false);
-    admitted_gate_hook_release.store(false);
+    g_admittedGateHookEntered.store(false);
+    g_admittedGateHookRelease.store(false);
     SetProducerAdmittedHookForTest(&BlockingAdmittedGateHook);
     std::thread producer([] { ExactSubmitCallback(30, 40, Delivery(78), 74); });
-    while (!admitted_gate_hook_entered.load(std::memory_order_acquire)) {
+    while (!g_admittedGateHookEntered.load(std::memory_order_acquire)) {
         std::this_thread::yield();
     }
     std::thread finalizer([] { Shutdown(); });
@@ -715,7 +715,7 @@ TEST_F(DdsCommTraceTest, ShutdownWaitsForAdmittedExactSubmitBeforeExport)
         std::this_thread::yield();
     }
     EXPECT_EQ(ExactQueryInternal()->snapshot().pending, 1U);
-    admitted_gate_hook_release.store(true, std::memory_order_release);
+    g_admittedGateHookRelease.store(true, std::memory_order_release);
     producer.join();
     finalizer.join();
     SetProducerAdmittedHookForTest(nullptr);

@@ -39,7 +39,7 @@ constexpr std::chrono::milliseconds STOP_CHECK_INTERVAL(20);
 
 void WaitUntil(Clock::time_point deadline)
 {
-    while (!stop_requested && Clock::now() < deadline) {
+    while (!g_stopRequested && Clock::now() < deadline) {
         std::this_thread::sleep_until(std::min(deadline, Clock::now() + STOP_CHECK_INTERVAL));
     }
 }
@@ -141,7 +141,7 @@ uint64_t PublishMessages(core::Engine& engine, const core::transport::SendTypeWr
     const auto period = ToClockDuration(1 / publication.rate);
     auto next = Clock::now();
     uint64_t sent = 0;
-    while (!stop_requested && sent < publication.count) {
+    while (!g_stopRequested && sent < publication.count) {
         ibmw::transport::Context context;
         context.SetSerializationType(serialization);
         core::transport::MessageFrame frame{
@@ -199,7 +199,7 @@ int RunTopicPubCommandImpl(const Invocation& invocation)
     std::cerr << "Publishing " << topic << " [" << typeName << "] via " << driver << '\n';
     WaitUntil(Clock::now() + ToClockDuration(publication.wait));
     const uint64_t sent = PublishMessages(engine, *registered, object, serialization, publication);
-    if (!stop_requested) {
+    if (!g_stopRequested) {
         WaitUntil(Clock::now() + ToClockDuration(publication.keepAlive));
     }
     std::cerr << "Published " << sent << " message(s).\n";

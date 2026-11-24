@@ -131,58 +131,58 @@ struct Binding final {
     }
 };
 
-std::array<Slot, kRingCapacity> slots;
-std::atomic<uint64_t> enqueue_position{0};
-std::atomic<uint64_t> dequeue_position{0};
-std::atomic<uint64_t> dropped_count{0};
-std::atomic<uint64_t> invalid_identity_count{0};
-std::atomic<uint64_t> unsupported_async_count{0};
-std::atomic<uint64_t> eligible_count{0};
-std::atomic<uint64_t> sampled_out_count{0};
-std::atomic<uint64_t> accepted_count{0};
-std::atomic<uint64_t> exported_count{0};
-std::atomic<uint64_t> export_discarded_count{0};
+std::array<Slot, kRingCapacity> g_slots;
+std::atomic<uint64_t> g_enqueuePosition{0};
+std::atomic<uint64_t> g_dequeuePosition{0};
+std::atomic<uint64_t> g_droppedCount{0};
+std::atomic<uint64_t> g_invalidIdentityCount{0};
+std::atomic<uint64_t> g_unsupportedAsyncCount{0};
+std::atomic<uint64_t> g_eligibleCount{0};
+std::atomic<uint64_t> g_sampledOutCount{0};
+std::atomic<uint64_t> g_acceptedCount{0};
+std::atomic<uint64_t> g_exportedCount{0};
+std::atomic<uint64_t> g_exportDiscardedCount{0};
 constexpr uint64_t PRODUCER_GATE_CLOSED = uint64_t{1} << 63;
 constexpr uint64_t PRODUCER_GATE_COUNT_MASK = ~PRODUCER_GATE_CLOSED;
-std::atomic<uint64_t> producer_gate{0};
-std::atomic<uint32_t> owner_count{0};
-std::atomic<RuntimeMode> runtime_mode{RuntimeMode::off};
-std::atomic<bool> sealed{true};
-std::atomic<bool> managed{false};
-std::atomic<bool> io_error{false};
-std::array<ExactEvent, kRingCapacity> exact_events{};
-std::atomic<uint64_t> exact_read{0};
-std::atomic<uint64_t> exact_write{0};
-std::atomic<uint64_t> exact_dropped{0};
-std::atomic<uint64_t> exact_invalid_identity{0};
-std::atomic<uint64_t> exact_missing_registration{0};
-std::atomic<uint64_t> exact_unsupported_async{0};
-std::atomic<uint64_t> exact_unsupported_multi_handler{0};
-std::atomic<uint64_t> exact_exported{0};
-std::atomic<bool> exact_enabled{false};
-std::mutex exact_mutex;
-std::atomic<bool> stop_worker{false};
-std::atomic<bool> writer_failure_for_test{false};
-std::atomic<bool> directory_sync_failure_for_test{false};
-std::atomic_flag drain_guard = ATOMIC_FLAG_INIT;
+std::atomic<uint64_t> g_producerGate{0};
+std::atomic<uint32_t> g_ownerCount{0};
+std::atomic<RuntimeMode> g_runtimeMode{RuntimeMode::off};
+std::atomic<bool> g_sealed{true};
+std::atomic<bool> g_managed{false};
+std::atomic<bool> g_ioError{false};
+std::array<ExactEvent, kRingCapacity> g_exactEvents{};
+std::atomic<uint64_t> g_exactRead{0};
+std::atomic<uint64_t> g_exactWrite{0};
+std::atomic<uint64_t> g_exactDropped{0};
+std::atomic<uint64_t> g_exactInvalidIdentity{0};
+std::atomic<uint64_t> g_exactMissingRegistration{0};
+std::atomic<uint64_t> g_exactUnsupportedAsync{0};
+std::atomic<uint64_t> g_exactUnsupportedMultiHandler{0};
+std::atomic<uint64_t> g_exactExported{0};
+std::atomic<bool> g_exactEnabled{false};
+std::mutex g_exactMutex;
+std::atomic<bool> g_stopWorker{false};
+std::atomic<bool> g_writerFailureForTest{false};
+std::atomic<bool> g_directorySyncFailureForTest{false};
+std::atomic_flag g_drainGuard = ATOMIC_FLAG_INIT;
 
-std::mutex lifecycle_mutex;
-std::mutex worker_mutex;
-std::condition_variable worker_wakeup;
-std::thread worker;
-Binding binding;
-int directory_fd = -1;
-pid_t process_id = 0;
-uint64_t process_start_ticks = 0;
-std::array<uint8_t, STREAM_ID_SIZE> stream_id{};
-std::array<uint8_t, SHA256_SIZE> meta_sha256{};
-std::array<uint8_t, SHA256_SIZE> exact_meta_sha256{};
-std::string stream_hex;
-std::string prefix;
-std::string exact_prefix;
-uint32_t next_segment = 0;
-uint64_t next_ordinal = 0;
-uint64_t last_segment_dropped = 0;
+std::mutex g_lifecycleMutex;
+std::mutex g_workerMutex;
+std::condition_variable g_workerWakeup;
+std::thread g_worker;
+Binding g_binding;
+int g_directoryFd = -1;
+pid_t g_processId = 0;
+uint64_t g_processStartTicks = 0;
+std::array<uint8_t, STREAM_ID_SIZE> g_streamId{};
+std::array<uint8_t, SHA256_SIZE> g_metaSha256{};
+std::array<uint8_t, SHA256_SIZE> g_exactMetaSha256{};
+std::string g_streamHex;
+std::string g_prefix;
+std::string g_exactPrefix;
+uint32_t g_nextSegment = 0;
+uint64_t g_nextOrdinal = 0;
+uint64_t g_lastSegmentDropped = 0;
 
 uint64_t SteadyClockNs() noexcept
 {
@@ -190,30 +190,30 @@ uint64_t SteadyClockNs() noexcept
         std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch())
             .count());
 }
-std::atomic<ClockForTest> clock_source{&SteadyClockNs};
-std::atomic<ProducerGateHookForTest> producer_gate_hook_for_test{nullptr};
-std::atomic<ProducerGateHookForTest> producer_admitted_hook_for_test{nullptr};
-thread_local uint32_t exact_callback_depth = 0;
+std::atomic<ClockForTest> g_clockSource{&SteadyClockNs};
+std::atomic<ProducerGateHookForTest> g_producerGateHookForTest{nullptr};
+std::atomic<ProducerGateHookForTest> g_producerAdmittedHookForTest{nullptr};
+thread_local uint32_t g_exactCallbackDepth = 0;
 
 class ProducerAdmission final {
 public:
     ProducerAdmission() noexcept
     {
-        if (runtime_mode.load(std::memory_order_relaxed) == RuntimeMode::off) {
+        if (g_runtimeMode.load(std::memory_order_relaxed) == RuntimeMode::off) {
             return;
         }
-        if (const auto hook = producer_gate_hook_for_test.load(std::memory_order_relaxed)) {
+        if (const auto hook = g_producerGateHookForTest.load(std::memory_order_relaxed)) {
             hook();
         }
-        uint64_t gate = producer_gate.load(std::memory_order_acquire);
+        uint64_t gate = g_producerGate.load(std::memory_order_acquire);
         for (;;) {
             if ((gate & PRODUCER_GATE_CLOSED) != 0 || (gate & PRODUCER_GATE_COUNT_MASK) == PRODUCER_GATE_COUNT_MASK) {
                 return;
             }
-            if (producer_gate.compare_exchange_weak(gate, gate + 1, std::memory_order_acq_rel,
-                                                    std::memory_order_acquire)) {
+            if (g_producerGate.compare_exchange_weak(gate, gate + 1, std::memory_order_acq_rel,
+                                                     std::memory_order_acquire)) {
                 admitted_ = true;
-                if (const auto hook = producer_admitted_hook_for_test.load(std::memory_order_relaxed)) {
+                if (const auto hook = g_producerAdmittedHookForTest.load(std::memory_order_relaxed)) {
                     hook();
                 }
                 return;
@@ -224,7 +224,7 @@ public:
     ~ProducerAdmission()
     {
         if (admitted_) {
-            producer_gate.fetch_sub(1, std::memory_order_release);
+            g_producerGate.fetch_sub(1, std::memory_order_release);
         }
     }
 
@@ -237,17 +237,17 @@ private:
     bool admitted_ = false;
 };
 
-thread_local std::unique_ptr<ProducerAdmission> exact_callback_admission;
+thread_local std::unique_ptr<ProducerAdmission> g_exactCallbackAdmission;
 
 void CloseProducerGateAndSeal() noexcept
 {
-    producer_gate.fetch_or(PRODUCER_GATE_CLOSED, std::memory_order_acq_rel);
-    sealed.store(true, std::memory_order_release);
+    g_producerGate.fetch_or(PRODUCER_GATE_CLOSED, std::memory_order_acq_rel);
+    g_sealed.store(true, std::memory_order_release);
 }
 
 void WaitForProducers() noexcept
 {
-    while ((producer_gate.load(std::memory_order_acquire) & PRODUCER_GATE_COUNT_MASK) != 0) {
+    while ((g_producerGate.load(std::memory_order_acquire) & PRODUCER_GATE_COUNT_MASK) != 0) {
         std::this_thread::yield();
     }
 }
@@ -304,7 +304,7 @@ std::array<uint8_t, SHA256_SIZE> Sha256(const uint8_t* data, size_t size) noexce
         EVP_DigestUpdate(context, data, size) != 1 || EVP_DigestFinal_ex(context, result.data(), &resultSize) != 1 ||
         resultSize != result.size()) {
         result.fill(0);
-        io_error.store(true, std::memory_order_relaxed);
+        g_ioError.store(true, std::memory_order_relaxed);
     }
     EVP_MD_CTX_free(context);
     return result;
@@ -480,25 +480,25 @@ std::string MetaJson()
 {
     std::ostringstream out;
     out << "{\"schema\":\"mw_perf.dds_comm_trace.meta.v1\",";
-    out << "\"run_id\":\"" << binding.runId << "\",";
-    out << "\"capability_id\":\"" << binding.capabilityId << "\",";
-    out << "\"path_id\":\"" << binding.pathId << "\",";
-    out << "\"deployment_mode\":\"" << binding.deploymentMode << "\",";
+    out << "\"run_id\":\"" << g_binding.runId << "\",";
+    out << "\"capability_id\":\"" << g_binding.capabilityId << "\",";
+    out << "\"path_id\":\"" << g_binding.pathId << "\",";
+    out << "\"deployment_mode\":\"" << g_binding.deploymentMode << "\",";
     out << "\"finalized\":true,";
-    out << "\"stream_id\":\"" << stream_hex << "\",";
-    out << "\"producer_pid\":" << process_id << ',' << "\"producer_start_time_ticks\":" << process_start_ticks << ',';
-    out << "\"topology_generation\":\"" << binding.topologyGeneration << "\",";
-    out << "\"topology_sha256\":\"" << binding.topologySha256 << "\",";
-    out << "\"trace_mode\":\"" << ModeName(binding.mode) << "\",";
-    out << "\"sampling_algorithm\":" << static_cast<unsigned>(SamplingAlgorithm(binding.mode)) << ',';
-    out << "\"sampling_permyriad\":" << SamplingPermyriad(binding.mode) << "}\n";
+    out << "\"stream_id\":\"" << g_streamHex << "\",";
+    out << "\"producer_pid\":" << g_processId << ',' << "\"producer_start_time_ticks\":" << g_processStartTicks << ',';
+    out << "\"topology_generation\":\"" << g_binding.topologyGeneration << "\",";
+    out << "\"topology_sha256\":\"" << g_binding.topologySha256 << "\",";
+    out << "\"trace_mode\":\"" << ModeName(g_binding.mode) << "\",";
+    out << "\"sampling_algorithm\":" << static_cast<unsigned>(SamplingAlgorithm(g_binding.mode)) << ',';
+    out << "\"sampling_permyriad\":" << SamplingPermyriad(g_binding.mode) << "}\n";
     return out.str();
 }
 
 bool WriteAll(int fd, const uint8_t* data, size_t size) noexcept
 {
     while (size != 0) {
-        if (writer_failure_for_test.load(std::memory_order_relaxed)) {
+        if (g_writerFailureForTest.load(std::memory_order_relaxed)) {
             errno = EIO;
             return false;
         }
@@ -518,7 +518,7 @@ bool WriteAll(int fd, const uint8_t* data, size_t size) noexcept
 bool PublishFile(const std::string& finalName, const uint8_t* data, size_t size) noexcept
 {
     const std::string partName = finalName + ".part";
-    const int fd = openat(directory_fd, partName.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0600);
+    const int fd = openat(g_directoryFd, partName.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0600);
     if (fd < 0) {
         return false;
     }
@@ -528,25 +528,25 @@ bool PublishFile(const std::string& finalName, const uint8_t* data, size_t size)
     if (!synced || !closed) {
         return false;
     }
-    if (renameat(directory_fd, partName.c_str(), directory_fd, finalName.c_str()) != 0) {
+    if (renameat(g_directoryFd, partName.c_str(), g_directoryFd, finalName.c_str()) != 0) {
         return false;
     }
-    const bool injectSyncFailure = directory_sync_failure_for_test.exchange(false);
-    if (!injectSyncFailure && fsync(directory_fd) == 0) {
+    const bool injectSyncFailure = g_directorySyncFailureForTest.exchange(false);
+    if (!injectSyncFailure && fsync(g_directoryFd) == 0) {
         return true;
     }
 
-    const bool unlinked = unlinkat(directory_fd, finalName.c_str(), 0) == 0;
-    const bool rollbackSynced = fsync(directory_fd) == 0;
+    const bool unlinked = unlinkat(g_directoryFd, finalName.c_str(), 0) == 0;
+    const bool rollbackSynced = fsync(g_directoryFd) == 0;
     if (!unlinked || !rollbackSynced) {
         const int poison =
-            openat(directory_fd, partName.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0600);
+            openat(g_directoryFd, partName.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0600);
         if (poison >= 0) {
             static constexpr uint8_t marker[] = "publication rollback unconfirmed\n";
             (void)WriteAll(poison, marker, sizeof(marker) - 1);
             (void)fdatasync(poison);
             (void)close(poison);
-            (void)fsync(directory_fd);
+            (void)fsync(g_directoryFd);
         }
     }
     return false;
@@ -569,13 +569,13 @@ void SerializeEvent(const Event& event, uint8_t* output) noexcept
 
 size_t DrainInternal(Event* output, size_t capacity) noexcept
 {
-    if (output == nullptr || capacity == 0 || drain_guard.test_and_set(std::memory_order_acquire)) {
+    if (output == nullptr || capacity == 0 || g_drainGuard.test_and_set(std::memory_order_acquire)) {
         return 0;
     }
     size_t count = 0;
-    uint64_t position = dequeue_position.load(std::memory_order_relaxed);
+    uint64_t position = g_dequeuePosition.load(std::memory_order_relaxed);
     while (count < capacity) {
-        Slot& slot = slots[position % kRingCapacity];
+        Slot& slot = g_slots[position % kRingCapacity];
         if (slot.sequence.load(std::memory_order_acquire) != position + 1) {
             break;
         }
@@ -583,8 +583,8 @@ size_t DrainInternal(Event* output, size_t capacity) noexcept
         slot.sequence.store(position + kRingCapacity, std::memory_order_release);
         ++position;
     }
-    dequeue_position.store(position, std::memory_order_release);
-    drain_guard.clear(std::memory_order_release);
+    g_dequeuePosition.store(position, std::memory_order_release);
+    g_drainGuard.clear(std::memory_order_release);
     return count;
 }
 
@@ -606,33 +606,33 @@ void ExportSegment(const Event* events, size_t count) noexcept
     PutLe<uint16_t>(header + STAGE_EVENT_SCHEMA_OFFSET, STAGE_EVENT_SCHEMA);
     PutLe<uint16_t>(header + STAGE_RECORD_SIZE_OFFSET, sizeof(Event));
     header[STAGE_ENDIAN_OFFSET] = FILE_ENDIAN_LITTLE;
-    std::copy_n(stream_id.data(), stream_id.size(), header + STAGE_STREAM_ID_OFFSET);
-    std::copy_n(meta_sha256.data(), meta_sha256.size(), header + STAGE_META_SHA_OFFSET);
-    PutLe<uint32_t>(header + STAGE_PID_OFFSET, static_cast<uint32_t>(process_id));
-    PutLe<uint32_t>(header + STAGE_SEGMENT_INDEX_OFFSET, next_segment);
-    PutLe<uint64_t>(header + STAGE_START_TICKS_OFFSET, process_start_ticks);
-    PutLe<uint64_t>(header + STAGE_FIRST_ORDINAL_OFFSET, next_ordinal);
+    std::copy_n(g_streamId.data(), g_streamId.size(), header + STAGE_STREAM_ID_OFFSET);
+    std::copy_n(g_metaSha256.data(), g_metaSha256.size(), header + STAGE_META_SHA_OFFSET);
+    PutLe<uint32_t>(header + STAGE_PID_OFFSET, static_cast<uint32_t>(g_processId));
+    PutLe<uint32_t>(header + STAGE_SEGMENT_INDEX_OFFSET, g_nextSegment);
+    PutLe<uint64_t>(header + STAGE_START_TICKS_OFFSET, g_processStartTicks);
+    PutLe<uint64_t>(header + STAGE_FIRST_ORDINAL_OFFSET, g_nextOrdinal);
     PutLe<uint64_t>(header + STAGE_RECORD_COUNT_OFFSET, count);
-    const uint64_t dropped = dropped_count.load(std::memory_order_relaxed);
-    PutLe<uint64_t>(header + STAGE_DROPPED_BEFORE_OFFSET, last_segment_dropped);
+    const uint64_t dropped = g_droppedCount.load(std::memory_order_relaxed);
+    PutLe<uint64_t>(header + STAGE_DROPPED_BEFORE_OFFSET, g_lastSegmentDropped);
     PutLe<uint64_t>(header + STAGE_DROPPED_OFFSET, dropped);
-    PutLe<uint64_t>(header + STAGE_INVALID_IDENTITY_OFFSET, invalid_identity_count.load(std::memory_order_relaxed));
-    PutLe<uint64_t>(header + STAGE_UNSUPPORTED_ASYNC_OFFSET, unsupported_async_count.load(std::memory_order_relaxed));
+    PutLe<uint64_t>(header + STAGE_INVALID_IDENTITY_OFFSET, g_invalidIdentityCount.load(std::memory_order_relaxed));
+    PutLe<uint64_t>(header + STAGE_UNSUPPORTED_ASYNC_OFFSET, g_unsupportedAsyncCount.load(std::memory_order_relaxed));
     std::copy_n(payloadSha.data(), payloadSha.size(), header + STAGE_PAYLOAD_SHA_OFFSET);
-    header[STAGE_MODE_OFFSET] = static_cast<uint8_t>(binding.mode);
-    header[STAGE_SAMPLING_ALGORITHM_OFFSET] = SamplingAlgorithm(binding.mode);
-    PutLe<uint16_t>(header + STAGE_SAMPLING_PERMYRIAD_OFFSET, SamplingPermyriad(binding.mode));
+    header[STAGE_MODE_OFFSET] = static_cast<uint8_t>(g_binding.mode);
+    header[STAGE_SAMPLING_ALGORITHM_OFFSET] = SamplingAlgorithm(g_binding.mode);
+    PutLe<uint16_t>(header + STAGE_SAMPLING_PERMYRIAD_OFFSET, SamplingPermyriad(g_binding.mode));
 
     std::ostringstream name;
-    name << prefix << '.' << std::setw(SEGMENT_INDEX_WIDTH) << std::setfill('0') << next_segment << ".ibct";
-    if (io_error.load(std::memory_order_relaxed) || !PublishFile(name.str(), file.data(), file.size())) {
-        io_error.store(true, std::memory_order_relaxed);
-        export_discarded_count.fetch_add(count, std::memory_order_relaxed);
+    name << g_prefix << '.' << std::setw(SEGMENT_INDEX_WIDTH) << std::setfill('0') << g_nextSegment << ".ibct";
+    if (g_ioError.load(std::memory_order_relaxed) || !PublishFile(name.str(), file.data(), file.size())) {
+        g_ioError.store(true, std::memory_order_relaxed);
+        g_exportDiscardedCount.fetch_add(count, std::memory_order_relaxed);
     } else {
-        exported_count.fetch_add(count, std::memory_order_relaxed);
-        ++next_segment;
-        next_ordinal += count;
-        last_segment_dropped = dropped;
+        g_exportedCount.fetch_add(count, std::memory_order_relaxed);
+        ++g_nextSegment;
+        g_nextOrdinal += count;
+        g_lastSegmentDropped = dropped;
     }
 }
 
@@ -650,9 +650,9 @@ void DrainAndExport() noexcept
 
 void WorkerMain() noexcept
 {
-    std::unique_lock<std::mutex> lock(worker_mutex);
-    while (!stop_worker.load(std::memory_order_acquire)) {
-        worker_wakeup.wait_for(lock, WORKER_WAKEUP_PERIOD);
+    std::unique_lock<std::mutex> lock(g_workerMutex);
+    while (!g_stopWorker.load(std::memory_order_acquire)) {
+        g_workerWakeup.wait_for(lock, WORKER_WAKEUP_PERIOD);
         lock.unlock();
         DrainAndExport();
         lock.lock();
@@ -663,21 +663,21 @@ void WorkerMain() noexcept
 
 uint64_t Pending() noexcept
 {
-    const uint64_t writePosition = enqueue_position.load(std::memory_order_acquire);
-    const uint64_t readPosition = dequeue_position.load(std::memory_order_acquire);
+    const uint64_t writePosition = g_enqueuePosition.load(std::memory_order_acquire);
+    const uint64_t readPosition = g_dequeuePosition.load(std::memory_order_acquire);
     return writePosition >= readPosition ? writePosition - readPosition : 0;
 }
 
 SnapshotV1 Snapshot() noexcept
 {
-    const bool capturedSealed = sealed.load(std::memory_order_acquire);
+    const bool capturedSealed = g_sealed.load(std::memory_order_acquire);
     const uint32_t active =
-        static_cast<uint32_t>(producer_gate.load(std::memory_order_acquire) & PRODUCER_GATE_COUNT_MASK);
+        static_cast<uint32_t>(g_producerGate.load(std::memory_order_acquire) & PRODUCER_GATE_COUNT_MASK);
     return SnapshotV1{kAbiVersion,
                       sizeof(SnapshotV1),
-                      dropped_count.load(),
-                      invalid_identity_count.load(),
-                      unsupported_async_count.load(),
+                      g_droppedCount.load(),
+                      g_invalidIdentityCount.load(),
+                      g_unsupportedAsyncCount.load(),
                       Pending(),
                       active,
                       static_cast<uint8_t>(capturedSealed),
@@ -686,41 +686,41 @@ SnapshotV1 Snapshot() noexcept
 
 SnapshotV2 Snapshot2() noexcept
 {
-    const bool capturedSealed = sealed.load(std::memory_order_acquire);
+    const bool capturedSealed = g_sealed.load(std::memory_order_acquire);
     const uint32_t active =
-        static_cast<uint32_t>(producer_gate.load(std::memory_order_acquire) & PRODUCER_GATE_COUNT_MASK);
+        static_cast<uint32_t>(g_producerGate.load(std::memory_order_acquire) & PRODUCER_GATE_COUNT_MASK);
     return SnapshotV2{kAbiVersionV2,
                       sizeof(SnapshotV2),
-                      dropped_count.load(),
-                      invalid_identity_count.load(),
-                      unsupported_async_count.load(),
+                      g_droppedCount.load(),
+                      g_invalidIdentityCount.load(),
+                      g_unsupportedAsyncCount.load(),
                       Pending(),
-                      eligible_count.load(),
-                      sampled_out_count.load(),
-                      accepted_count.load(),
-                      exported_count.load(),
-                      export_discarded_count.load(),
+                      g_eligibleCount.load(),
+                      g_sampledOutCount.load(),
+                      g_acceptedCount.load(),
+                      g_exportedCount.load(),
+                      g_exportDiscardedCount.load(),
                       active,
-                      owner_count.load(),
+                      g_ownerCount.load(),
                       static_cast<uint8_t>(capturedSealed),
-                      static_cast<uint8_t>(managed.load()),
-                      static_cast<uint8_t>(io_error.load()),
+                      static_cast<uint8_t>(g_managed.load()),
+                      static_cast<uint8_t>(g_ioError.load()),
                       0};
 }
 
 ExactSnapshot ExactSnapshotNow() noexcept
 {
-    std::lock_guard<std::mutex> lock(exact_mutex);
-    const uint64_t write = exact_write.load(std::memory_order_acquire);
-    const uint64_t read = exact_read.load(std::memory_order_acquire);
+    std::lock_guard<std::mutex> lock(g_exactMutex);
+    const uint64_t write = g_exactWrite.load(std::memory_order_acquire);
+    const uint64_t read = g_exactRead.load(std::memory_order_acquire);
     return ExactSnapshot{kSchemaVersion,
                          sizeof(ExactEvent),
                          write >= read ? write - read : 0,
-                         exact_dropped.load(),
-                         exact_invalid_identity.load(),
-                         exact_missing_registration.load(),
-                         exact_unsupported_async.load(),
-                         exact_unsupported_multi_handler.load()};
+                         g_exactDropped.load(),
+                         g_exactInvalidIdentity.load(),
+                         g_exactMissingRegistration.load(),
+                         g_exactUnsupportedAsync.load(),
+                         g_exactUnsupportedMultiHandler.load()};
 }
 
 size_t ExactDrain(ExactEvent* output, size_t capacity) noexcept
@@ -728,15 +728,15 @@ size_t ExactDrain(ExactEvent* output, size_t capacity) noexcept
     if (output == nullptr || capacity == 0) {
         return 0;
     }
-    std::lock_guard<std::mutex> lock(exact_mutex);
+    std::lock_guard<std::mutex> lock(g_exactMutex);
     size_t count = 0;
-    uint64_t read = exact_read.load(std::memory_order_relaxed);
-    const uint64_t write = exact_write.load(std::memory_order_acquire);
+    uint64_t read = g_exactRead.load(std::memory_order_relaxed);
+    const uint64_t write = g_exactWrite.load(std::memory_order_acquire);
     while (count < capacity && read < write) {
-        output[count++] = exact_events[read % kRingCapacity];
+        output[count++] = g_exactEvents[read % kRingCapacity];
         ++read;
     }
-    exact_read.store(read, std::memory_order_release);
+    g_exactRead.store(read, std::memory_order_release);
     return count;
 }
 
@@ -754,7 +754,7 @@ void QueryInitialize() noexcept
 
 size_t QueryDrain(Event* output, size_t capacity) noexcept
 {
-    if (managed.load(std::memory_order_acquire)) {
+    if (g_managed.load(std::memory_order_acquire)) {
         return 0;
     }
     return DrainInternal(output, capacity);
@@ -769,27 +769,27 @@ const QueryV1 QUERY{kAbiVersion, sizeof(QueryV1), 0, &QueryInitialize, &QueryDra
 
 void ResetCountersAndRing() noexcept
 {
-    enqueue_position.store(0);
-    dequeue_position.store(0);
-    dropped_count.store(0);
-    invalid_identity_count.store(0);
-    unsupported_async_count.store(0);
-    eligible_count.store(0);
-    sampled_out_count.store(0);
-    accepted_count.store(0);
-    exported_count.store(0);
-    export_discarded_count.store(0);
-    exact_read.store(0);
-    exact_write.store(0);
-    exact_dropped.store(0);
-    exact_invalid_identity.store(0);
-    exact_missing_registration.store(0);
-    exact_unsupported_async.store(0);
-    exact_unsupported_multi_handler.store(0);
-    exact_exported.store(0);
-    producer_gate.store(0, std::memory_order_release);
+    g_enqueuePosition.store(0);
+    g_dequeuePosition.store(0);
+    g_droppedCount.store(0);
+    g_invalidIdentityCount.store(0);
+    g_unsupportedAsyncCount.store(0);
+    g_eligibleCount.store(0);
+    g_sampledOutCount.store(0);
+    g_acceptedCount.store(0);
+    g_exportedCount.store(0);
+    g_exportDiscardedCount.store(0);
+    g_exactRead.store(0);
+    g_exactWrite.store(0);
+    g_exactDropped.store(0);
+    g_exactInvalidIdentity.store(0);
+    g_exactMissingRegistration.store(0);
+    g_exactUnsupportedAsync.store(0);
+    g_exactUnsupportedMultiHandler.store(0);
+    g_exactExported.store(0);
+    g_producerGate.store(0, std::memory_order_release);
     for (size_t i = 0; i < kRingCapacity; ++i) {
-        slots[i].sequence.store(i, std::memory_order_relaxed);
+        g_slots[i].sequence.store(i, std::memory_order_relaxed);
     }
 }
 
@@ -814,23 +814,24 @@ std::string SealJson(bool finalized)
 {
     std::ostringstream out;
     out << "{\"schema\":\"mw_perf.dds_comm_trace.seal.v1\",";
-    out << "\"run_id\":\"" << binding.runId << "\",";
-    out << "\"capability_id\":\"" << binding.capabilityId << "\",";
-    out << "\"path_id\":\"" << binding.pathId << "\",";
-    out << "\"deployment_mode\":\"" << binding.deploymentMode << "\",";
-    out << "\"finalized\":" << (finalized ? "true" : "false") << ',' << "\"stream_id\":\"" << stream_hex << "\",";
-    out << "\"producer_pid\":" << process_id << ',' << "\"producer_start_time_ticks\":" << process_start_ticks << ',';
-    out << "\"trace_mode\":\"" << ModeName(binding.mode) << "\",";
-    out << "\"sampling_algorithm\":" << static_cast<unsigned>(SamplingAlgorithm(binding.mode)) << ',';
-    out << "\"sampling_permyriad\":" << SamplingPermyriad(binding.mode) << ',' << "\"segment_count\":" << next_segment;
-    out << ',' << "\"record_count\":" << exported_count.load() << ',';
-    out << "\"exported\":" << exported_count.load() << ',';
-    out << "\"dropped\":" << dropped_count.load() << ",\"invalid_identity\":" << invalid_identity_count.load() << ',';
-    out << "\"unsupported_async\":" << unsupported_async_count.load() << ',';
-    out << "\"export_discarded\":" << export_discarded_count.load() << ',';
-    out << "\"io_error\":" << (io_error.load() ? "true" : "false") << ',';
-    out << "\"sealed\":" << (sealed.load() ? "true" : "false") << ',' << "\"pending\":" << Pending();
-    out << ",\"active_producers\":" << (producer_gate.load(std::memory_order_acquire) & PRODUCER_GATE_COUNT_MASK);
+    out << "\"run_id\":\"" << g_binding.runId << "\",";
+    out << "\"capability_id\":\"" << g_binding.capabilityId << "\",";
+    out << "\"path_id\":\"" << g_binding.pathId << "\",";
+    out << "\"deployment_mode\":\"" << g_binding.deploymentMode << "\",";
+    out << "\"finalized\":" << (finalized ? "true" : "false") << ',' << "\"stream_id\":\"" << g_streamHex << "\",";
+    out << "\"producer_pid\":" << g_processId << ',' << "\"producer_start_time_ticks\":" << g_processStartTicks << ',';
+    out << "\"trace_mode\":\"" << ModeName(g_binding.mode) << "\",";
+    out << "\"sampling_algorithm\":" << static_cast<unsigned>(SamplingAlgorithm(g_binding.mode)) << ',';
+    out << "\"sampling_permyriad\":" << SamplingPermyriad(g_binding.mode) << ',';
+    out << "\"segment_count\":" << g_nextSegment;
+    out << ',' << "\"record_count\":" << g_exportedCount.load() << ',';
+    out << "\"exported\":" << g_exportedCount.load() << ',';
+    out << "\"dropped\":" << g_droppedCount.load() << ",\"invalid_identity\":" << g_invalidIdentityCount.load() << ',';
+    out << "\"unsupported_async\":" << g_unsupportedAsyncCount.load() << ',';
+    out << "\"export_discarded\":" << g_exportDiscardedCount.load() << ',';
+    out << "\"io_error\":" << (g_ioError.load() ? "true" : "false") << ',';
+    out << "\"sealed\":" << (g_sealed.load() ? "true" : "false") << ',' << "\"pending\":" << Pending();
+    out << ",\"active_producers\":" << (g_producerGate.load(std::memory_order_acquire) & PRODUCER_GATE_COUNT_MASK);
     out << "}\n";
     return out.str();
 }
@@ -852,7 +853,7 @@ void SerializeExactEvent(const ExactEvent& event, uint8_t* output) noexcept
 
 void ExportExact() noexcept
 {
-    if (!exact_enabled.load(std::memory_order_acquire)) {
+    if (!g_exactEnabled.load(std::memory_order_acquire)) {
         return;
     }
     std::array<ExactEvent, kRingCapacity> events{};
@@ -872,21 +873,21 @@ void ExportExact() noexcept
     PutLe<uint16_t>(file.data() + FILE_HEADER_SIZE_OFFSET, kHeaderSize);
     PutLe<uint16_t>(file.data() + EXACT_RECORD_SIZE_OFFSET, sizeof(ExactEvent));
     file[EXACT_ENDIAN_OFFSET] = FILE_ENDIAN_LITTLE;
-    std::copy_n(stream_id.data(), stream_id.size(), file.data() + EXACT_STREAM_ID_OFFSET);
-    std::copy_n(exact_meta_sha256.data(), exact_meta_sha256.size(), file.data() + EXACT_META_SHA_OFFSET);
-    PutLe<uint32_t>(file.data() + EXACT_PID_OFFSET, static_cast<uint32_t>(process_id));
-    PutLe<uint64_t>(file.data() + EXACT_START_TICKS_OFFSET, process_start_ticks);
+    std::copy_n(g_streamId.data(), g_streamId.size(), file.data() + EXACT_STREAM_ID_OFFSET);
+    std::copy_n(g_exactMetaSha256.data(), g_exactMetaSha256.size(), file.data() + EXACT_META_SHA_OFFSET);
+    PutLe<uint32_t>(file.data() + EXACT_PID_OFFSET, static_cast<uint32_t>(g_processId));
+    PutLe<uint64_t>(file.data() + EXACT_START_TICKS_OFFSET, g_processStartTicks);
     PutLe<uint64_t>(file.data() + EXACT_RECORD_COUNT_OFFSET, count);
-    PutLe<uint64_t>(file.data() + EXACT_DROPPED_OFFSET, exact_dropped.load());
-    PutLe<uint64_t>(file.data() + EXACT_INVALID_IDENTITY_OFFSET, exact_invalid_identity.load());
-    PutLe<uint64_t>(file.data() + EXACT_MISSING_REGISTRATION_OFFSET, exact_missing_registration.load());
-    PutLe<uint64_t>(file.data() + EXACT_UNSUPPORTED_ASYNC_OFFSET, exact_unsupported_async.load());
-    PutLe<uint64_t>(file.data() + EXACT_UNSUPPORTED_MULTI_HANDLER_OFFSET, exact_unsupported_multi_handler.load());
+    PutLe<uint64_t>(file.data() + EXACT_DROPPED_OFFSET, g_exactDropped.load());
+    PutLe<uint64_t>(file.data() + EXACT_INVALID_IDENTITY_OFFSET, g_exactInvalidIdentity.load());
+    PutLe<uint64_t>(file.data() + EXACT_MISSING_REGISTRATION_OFFSET, g_exactMissingRegistration.load());
+    PutLe<uint64_t>(file.data() + EXACT_UNSUPPORTED_ASYNC_OFFSET, g_exactUnsupportedAsync.load());
+    PutLe<uint64_t>(file.data() + EXACT_UNSUPPORTED_MULTI_HANDLER_OFFSET, g_exactUnsupportedMultiHandler.load());
     std::copy_n(payloadSha.data(), payloadSha.size(), file.data() + EXACT_PAYLOAD_SHA_OFFSET);
-    if (!PublishFile(exact_prefix + ".ibce", file.data(), file.size())) {
-        io_error.store(true, std::memory_order_relaxed);
+    if (!PublishFile(g_exactPrefix + ".ibce", file.data(), file.size())) {
+        g_ioError.store(true, std::memory_order_relaxed);
     } else {
-        exact_exported.store(count, std::memory_order_release);
+        g_exactExported.store(count, std::memory_order_release);
     }
 }
 
@@ -894,11 +895,11 @@ std::string ExactMetaJson()
 {
     std::ostringstream out;
     out << "{\"schema\":\"mw_perf.dds_exact_callback.meta.v1\",";
-    out << "\"run_id\":\"" << binding.runId << "\",\"capability_id\":\"" << binding.capabilityId;
-    out << "\",\"path_id\":\"" << binding.pathId << "\",\"deployment_mode\":\"managed\",\"finalized\":true,";
-    out << "\"stream_id\":\"" << stream_hex << "\",\"producer_pid\":" << process_id;
-    out << ",\"producer_start_time_ticks\":" << process_start_ticks << ",\"topology_generation\":\"";
-    out << binding.topologyGeneration << "\",\"topology_sha256\":\"" << binding.topologySha256;
+    out << "\"run_id\":\"" << g_binding.runId << "\",\"capability_id\":\"" << g_binding.capabilityId;
+    out << "\",\"path_id\":\"" << g_binding.pathId << "\",\"deployment_mode\":\"managed\",\"finalized\":true,";
+    out << "\"stream_id\":\"" << g_streamHex << "\",\"producer_pid\":" << g_processId;
+    out << ",\"producer_start_time_ticks\":" << g_processStartTicks << ",\"topology_generation\":\"";
+    out << g_binding.topologyGeneration << "\",\"topology_sha256\":\"" << g_binding.topologySha256;
     out << "\",\"trace_mode\":\"full\",\"record_size\":72}\n";
     return out.str();
 }
@@ -908,18 +909,19 @@ std::string ExactSealJson(bool finalized)
     const ExactSnapshot snapshot = ExactSnapshotNow();
     std::ostringstream out;
     out << "{\"schema\":\"mw_perf.dds_exact_callback.seal.v1\",";
-    out << "\"run_id\":\"" << binding.runId << "\",\"capability_id\":\"" << binding.capabilityId;
-    out << "\",\"path_id\":\"" << binding.pathId;
+    out << "\"run_id\":\"" << g_binding.runId << "\",\"capability_id\":\"" << g_binding.capabilityId;
+    out << "\",\"path_id\":\"" << g_binding.pathId;
     out << "\",\"deployment_mode\":\"managed\",\"finalized\":" << (finalized ? "true" : "false") << ",\"stream_id\":\"";
-    out << stream_hex << "\",\"producer_pid\":" << process_id;
-    out << ",\"producer_start_time_ticks\":" << process_start_ticks;
-    out << ",\"trace_mode\":\"full\",\"record_count\":" << exact_exported.load() << ",\"dropped\":" << snapshot.dropped;
+    out << g_streamHex << "\",\"producer_pid\":" << g_processId;
+    out << ",\"producer_start_time_ticks\":" << g_processStartTicks;
+    out << ",\"trace_mode\":\"full\",\"record_count\":" << g_exactExported.load();
+    out << ",\"dropped\":" << snapshot.dropped;
     out << ",\"invalid_identity\":" << snapshot.invalid_identity;
     out << ",\"missing_registration\":" << snapshot.missing_registration;
     out << ",\"unsupported_async\":" << snapshot.unsupported_async;
     out << ",\"unsupported_multi_handler\":" << snapshot.unsupported_multi_handler;
-    out << ",\"pending\":" << snapshot.pending << ",\"io_error\":" << (io_error.load() ? "true" : "false");
-    out << ",\"sealed\":" << (sealed.load() ? "true" : "false") << "}\n";
+    out << ",\"pending\":" << snapshot.pending << ",\"io_error\":" << (g_ioError.load() ? "true" : "false");
+    out << ",\"sealed\":" << (g_sealed.load() ? "true" : "false") << "}\n";
     return out.str();
 }
 
@@ -991,8 +993,8 @@ namespace {
 // Another owner already runs the trace: join it when the requested setup matches.
 bool JoinRunningTrace(bool requestedManaged, const Binding& parsed, RuntimeMode requestedMode, int parsedFd)
 {
-    if (managed.load() != requestedManaged || (requestedManaged && !(binding == parsed)) ||
-        runtime_mode.load() != requestedMode) {
+    if (g_managed.load() != requestedManaged || (requestedManaged && !(g_binding == parsed)) ||
+        g_runtimeMode.load() != requestedMode) {
         if (parsedFd >= 0) {
             close(parsedFd);
         }
@@ -1001,70 +1003,70 @@ bool JoinRunningTrace(bool requestedManaged, const Binding& parsed, RuntimeMode 
     if (parsedFd >= 0) {
         close(parsedFd);
     }
-    owner_count.fetch_add(1);
+    g_ownerCount.fetch_add(1);
     return true;
 }
 
 void ResetLifecycleState(RuntimeMode requestedMode, bool requestedManaged)
 {
     ResetCountersAndRing();
-    runtime_mode.store(requestedMode, std::memory_order_release);
-    managed.store(requestedManaged, std::memory_order_release);
+    g_runtimeMode.store(requestedMode, std::memory_order_release);
+    g_managed.store(requestedManaged, std::memory_order_release);
     const char* capability = std::getenv("MW_PERF_CAPABILITY_ID");
     const char* exactRequired = std::getenv("MW_PERF_EXACT_REQUIRED");
-    exact_enabled.store(requestedManaged && requestedMode == RuntimeMode::full && exactRequired != nullptr &&
-                            std::strcmp(exactRequired, "1") == 0 && capability != nullptr &&
-                            std::strcmp(capability, kExactCapabilityId) == 0,
-                        std::memory_order_release);
-    sealed.store(false, std::memory_order_release);
-    io_error.store(false);
-    stop_worker.store(false);
-    next_segment = 0;
-    next_ordinal = 0;
-    last_segment_dropped = 0;
+    const bool fullManaged = requestedManaged && requestedMode == RuntimeMode::full;
+    const bool exactRequested = exactRequired != nullptr && std::strcmp(exactRequired, "1") == 0;
+    const bool exactCapable = capability != nullptr && std::strcmp(capability, kExactCapabilityId) == 0;
+    g_exactEnabled.store(fullManaged && exactRequested && exactCapable, std::memory_order_release);
+    g_sealed.store(false, std::memory_order_release);
+    g_ioError.store(false);
+    g_stopWorker.store(false);
+    g_nextSegment = 0;
+    g_nextOrdinal = 0;
+    g_lastSegmentDropped = 0;
 }
 
 // A managed sink that failed to start leaves the trace off and sealed.
 bool AbandonManagedStart(bool clearExact)
 {
-    close(directory_fd);
-    directory_fd = -1;
-    runtime_mode.store(RuntimeMode::off);
-    managed.store(false);
+    close(g_directoryFd);
+    g_directoryFd = -1;
+    g_runtimeMode.store(RuntimeMode::off);
+    g_managed.store(false);
     if (clearExact) {
-        exact_enabled.store(false);
+        g_exactEnabled.store(false);
     }
-    sealed.store(true);
+    g_sealed.store(true);
     return false;
 }
 
 bool StartManagedSink(Binding&& parsed, int parsedFd)
 {
-    binding = std::move(parsed);
-    directory_fd = parsedFd;
-    process_id = getpid();
-    if (!ReadStartTicks(&process_start_ticks) || !FillRandom(stream_id.data(), stream_id.size())) {
+    g_binding = std::move(parsed);
+    g_directoryFd = parsedFd;
+    g_processId = getpid();
+    if (!ReadStartTicks(&g_processStartTicks) || !FillRandom(g_streamId.data(), g_streamId.size())) {
         return AbandonManagedStart(false);
     }
-    stream_hex = Hex(stream_id.data(), stream_id.size());
-    prefix = "ibmw_dds_trace." + std::to_string(process_id) + "." + stream_hex;
-    exact_prefix = "ibmw_dds_exact." + std::to_string(process_id) + "." + stream_hex;
+    g_streamHex = Hex(g_streamId.data(), g_streamId.size());
+    g_prefix = "ibmw_dds_trace." + std::to_string(g_processId) + "." + g_streamHex;
+    g_exactPrefix = "ibmw_dds_exact." + std::to_string(g_processId) + "." + g_streamHex;
     const std::string meta = MetaJson();
-    meta_sha256 = Sha256(reinterpret_cast<const uint8_t*>(meta.data()), meta.size());
-    if (io_error.load() ||
-        !PublishFile(prefix + ".meta.json", reinterpret_cast<const uint8_t*>(meta.data()), meta.size())) {
+    g_metaSha256 = Sha256(reinterpret_cast<const uint8_t*>(meta.data()), meta.size());
+    if (g_ioError.load() ||
+        !PublishFile(g_prefix + ".meta.json", reinterpret_cast<const uint8_t*>(meta.data()), meta.size())) {
         return AbandonManagedStart(false);
     }
-    if (exact_enabled.load(std::memory_order_acquire)) {
+    if (g_exactEnabled.load(std::memory_order_acquire)) {
         const std::string exactMeta = ExactMetaJson();
-        exact_meta_sha256 = Sha256(reinterpret_cast<const uint8_t*>(exactMeta.data()), exactMeta.size());
-        if (io_error.load() || !PublishFile(exact_prefix + ".exact.meta.json",
-                                            reinterpret_cast<const uint8_t*>(exactMeta.data()), exactMeta.size())) {
+        g_exactMetaSha256 = Sha256(reinterpret_cast<const uint8_t*>(exactMeta.data()), exactMeta.size());
+        if (g_ioError.load() || !PublishFile(g_exactPrefix + ".exact.meta.json",
+                                             reinterpret_cast<const uint8_t*>(exactMeta.data()), exactMeta.size())) {
             return AbandonManagedStart(true);
         }
     }
     try {
-        worker = std::thread(&WorkerMain);
+        g_worker = std::thread(&WorkerMain);
     } catch (...) {
         return AbandonManagedStart(false);
     }
@@ -1096,8 +1098,8 @@ bool Initialize() noexcept
         return false;
     }
 
-    std::lock_guard<std::mutex> lock(lifecycle_mutex);
-    if (owner_count.load(std::memory_order_relaxed) != 0) {
+    std::lock_guard<std::mutex> lock(g_lifecycleMutex);
+    if (g_ownerCount.load(std::memory_order_relaxed) != 0) {
         return JoinRunningTrace(requestedManaged, parsed, requestedMode, parsedFd);
     }
 
@@ -1106,62 +1108,62 @@ bool Initialize() noexcept
     if (requestedManaged && !StartManagedSink(std::move(parsed), parsedFd)) {
         return false;
     }
-    owner_count.store(1, std::memory_order_release);
+    g_ownerCount.store(1, std::memory_order_release);
     return true;
 }
 
 void Shutdown() noexcept
 {
-    std::unique_lock<std::mutex> lock(lifecycle_mutex);
-    const uint32_t owners = owner_count.load(std::memory_order_relaxed);
+    std::unique_lock<std::mutex> lock(g_lifecycleMutex);
+    const uint32_t owners = g_ownerCount.load(std::memory_order_relaxed);
     if (owners == 0) {
         return;
     }
     if (owners > 1) {
-        owner_count.store(owners - 1, std::memory_order_release);
+        g_ownerCount.store(owners - 1, std::memory_order_release);
         return;
     }
-    owner_count.store(0, std::memory_order_release);
+    g_ownerCount.store(0, std::memory_order_release);
     CloseProducerGateAndSeal();
     WaitForProducers();
-    const bool wasManaged = managed.load(std::memory_order_acquire);
+    const bool wasManaged = g_managed.load(std::memory_order_acquire);
     if (wasManaged) {
-        stop_worker.store(true, std::memory_order_release);
-        worker_wakeup.notify_all();
+        g_stopWorker.store(true, std::memory_order_release);
+        g_workerWakeup.notify_all();
         lock.unlock();
-        if (worker.joinable()) {
-            worker.join();
+        if (g_worker.joinable()) {
+            g_worker.join();
         }
         DrainAndExport();
         ExportExact();
         lock.lock();
-        const bool finalized = sealed.load() && (producer_gate.load() & PRODUCER_GATE_COUNT_MASK) == 0 &&
-                               Pending() == 0 && !io_error.load();
+        const bool finalized = g_sealed.load() && (g_producerGate.load() & PRODUCER_GATE_COUNT_MASK) == 0 &&
+                               Pending() == 0 && !g_ioError.load();
         const std::string sealJson = SealJson(finalized);
-        if (!PublishFile(prefix + ".seal.json", reinterpret_cast<const uint8_t*>(sealJson.data()), sealJson.size())) {
-            io_error.store(true);
+        if (!PublishFile(g_prefix + ".seal.json", reinterpret_cast<const uint8_t*>(sealJson.data()), sealJson.size())) {
+            g_ioError.store(true);
         }
-        if (exact_enabled.load(std::memory_order_acquire)) {
+        if (g_exactEnabled.load(std::memory_order_acquire)) {
             const ExactSnapshot exact = ExactSnapshotNow();
             const bool exactFinalized = finalized && exact.pending == 0 && exact.dropped == 0 &&
                                         exact.invalid_identity == 0 && exact.missing_registration == 0 &&
                                         exact.unsupported_async == 0 && exact.unsupported_multi_handler == 0;
             const std::string exactSeal = ExactSealJson(exactFinalized);
-            if (!PublishFile(exact_prefix + ".exact.seal.json", reinterpret_cast<const uint8_t*>(exactSeal.data()),
+            if (!PublishFile(g_exactPrefix + ".exact.seal.json", reinterpret_cast<const uint8_t*>(exactSeal.data()),
                              exactSeal.size())) {
-                io_error.store(true);
+                g_ioError.store(true);
             }
         }
-        close(directory_fd);
-        directory_fd = -1;
+        close(g_directoryFd);
+        g_directoryFd = -1;
     }
-    managed.store(false, std::memory_order_release);
-    runtime_mode.store(RuntimeMode::off, std::memory_order_release);
+    g_managed.store(false, std::memory_order_release);
+    g_runtimeMode.store(RuntimeMode::off, std::memory_order_release);
 }
 
 RuntimeMode Mode() noexcept
 {
-    return runtime_mode.load(std::memory_order_relaxed);
+    return g_runtimeMode.load(std::memory_order_relaxed);
 }
 bool Active() noexcept
 {
@@ -1169,7 +1171,7 @@ bool Active() noexcept
 }
 uint64_t NowNs() noexcept
 {
-    return clock_source.load(std::memory_order_relaxed)();
+    return g_clockSource.load(std::memory_order_relaxed)();
 }
 
 void Submit(Event event) noexcept
@@ -1182,37 +1184,37 @@ void Submit(Event event) noexcept
     if (!admission) {
         return;
     }
-    eligible_count.fetch_add(1, std::memory_order_relaxed);
+    g_eligibleCount.fetch_add(1, std::memory_order_relaxed);
     SampleKey key{};
     CopyBytes(event.writer_guid, key.writer_guid);
     key.sequence_high = event.sequence_high;
     key.sequence_low = event.sequence_low;
     if (current == RuntimeMode::sampled && !ShouldSample(key)) {
-        sampled_out_count.fetch_add(1, std::memory_order_relaxed);
+        g_sampledOutCount.fetch_add(1, std::memory_order_relaxed);
         return;
     }
-    accepted_count.fetch_add(1, std::memory_order_relaxed);
-    if (sealed.load(std::memory_order_acquire)) {
-        dropped_count.fetch_add(1, std::memory_order_relaxed);
+    g_acceptedCount.fetch_add(1, std::memory_order_relaxed);
+    if (g_sealed.load(std::memory_order_acquire)) {
+        g_droppedCount.fetch_add(1, std::memory_order_relaxed);
         return;
     }
-    uint64_t position = enqueue_position.load(std::memory_order_relaxed);
+    uint64_t position = g_enqueuePosition.load(std::memory_order_relaxed);
     for (;;) {
-        Slot& slot = slots[position % kRingCapacity];
+        Slot& slot = g_slots[position % kRingCapacity];
         const uint64_t sequence = slot.sequence.load(std::memory_order_acquire);
         const int64_t difference = static_cast<int64_t>(sequence - position);
         if (difference == 0) {
-            if (enqueue_position.compare_exchange_weak(position, position + 1, std::memory_order_relaxed)) {
+            if (g_enqueuePosition.compare_exchange_weak(position, position + 1, std::memory_order_relaxed)) {
                 slot.event = event;
                 slot.sequence.store(position + 1, std::memory_order_release);
-                worker_wakeup.notify_one();
+                g_workerWakeup.notify_one();
                 return;
             }
         } else if (difference < 0) {
-            dropped_count.fetch_add(1, std::memory_order_relaxed);
+            g_droppedCount.fetch_add(1, std::memory_order_relaxed);
             return;
         } else {
-            position = enqueue_position.load(std::memory_order_relaxed);
+            position = g_enqueuePosition.load(std::memory_order_relaxed);
         }
     }
 }
@@ -1223,7 +1225,7 @@ void InvalidIdentity() noexcept
     if (!admission) {
         return;
     }
-    invalid_identity_count.fetch_add(1, std::memory_order_relaxed);
+    g_invalidIdentityCount.fetch_add(1, std::memory_order_relaxed);
 }
 
 void UnsupportedAsync() noexcept
@@ -1232,13 +1234,13 @@ void UnsupportedAsync() noexcept
     if (!admission) {
         return;
     }
-    unsupported_async_count.fetch_add(1, std::memory_order_relaxed);
+    g_unsupportedAsyncCount.fetch_add(1, std::memory_order_relaxed);
 }
 
 bool ExactActive() noexcept
 {
-    return Mode() == RuntimeMode::full && managed.load(std::memory_order_acquire) &&
-           exact_enabled.load(std::memory_order_acquire);
+    return Mode() == RuntimeMode::full && g_managed.load(std::memory_order_acquire) &&
+           g_exactEnabled.load(std::memory_order_acquire);
 }
 
 bool ExactCallbackBegin() noexcept
@@ -1246,17 +1248,17 @@ bool ExactCallbackBegin() noexcept
     if (!ExactActive()) {
         return false;
     }
-    if (exact_callback_depth != 0) {
-        ++exact_callback_depth;
+    if (g_exactCallbackDepth != 0) {
+        ++g_exactCallbackDepth;
         return true;
     }
-    exact_callback_admission.reset(new (std::nothrow) ProducerAdmission());
+    g_exactCallbackAdmission.reset(new (std::nothrow) ProducerAdmission());
     // Allocation failure must remain a fail-closed, noexcept path.
-    if (!exact_callback_admission || !*exact_callback_admission) {
-        exact_callback_admission.reset();
+    if (!g_exactCallbackAdmission || !*g_exactCallbackAdmission) {
+        g_exactCallbackAdmission.reset();
         return false;
     }
-    exact_callback_depth = 1;
+    g_exactCallbackDepth = 1;
     // Keep this admission alive across the complete synchronous handler call.
     // The callback path uses the thread-local marker so its exact records and
     // diagnostics remain part of this same admission.
@@ -1265,14 +1267,14 @@ bool ExactCallbackBegin() noexcept
 
 void ExactCallbackEnd() noexcept
 {
-    if (exact_callback_depth == 0) {
+    if (g_exactCallbackDepth == 0) {
         return;
     }
-    --exact_callback_depth;
-    if (exact_callback_depth != 0) {
+    --g_exactCallbackDepth;
+    if (g_exactCallbackDepth != 0) {
         return;
     }
-    exact_callback_admission.reset();
+    g_exactCallbackAdmission.reset();
 }
 
 void ExactSubmitCallback(uint64_t startNs, uint64_t endNs, const DeliveryKey& key, uint64_t callbackRegistrationId,
@@ -1282,29 +1284,29 @@ void ExactSubmitCallback(uint64_t startNs, uint64_t endNs, const DeliveryKey& ke
         return;
     }
     std::optional<ProducerAdmission> admission;
-    if (!exact_callback_admission) {
+    if (!g_exactCallbackAdmission) {
         admission.emplace();
         if (!*admission) {
             return;
         }
     }
     if (!SampleKeyValid(key.sample) || !GuidBytesKnown(key.reader_guid) || endNs < startNs) {
-        exact_invalid_identity.fetch_add(1, std::memory_order_relaxed);
+        g_exactInvalidIdentity.fetch_add(1, std::memory_order_relaxed);
         return;
     }
     if (callbackRegistrationId == 0) {
-        exact_missing_registration.fetch_add(1, std::memory_order_relaxed);
+        g_exactMissingRegistration.fetch_add(1, std::memory_order_relaxed);
         return;
     }
-    if (sealed.load(std::memory_order_acquire)) {
-        exact_dropped.fetch_add(1, std::memory_order_relaxed);
+    if (g_sealed.load(std::memory_order_acquire)) {
+        g_exactDropped.fetch_add(1, std::memory_order_relaxed);
         return;
     }
-    std::lock_guard<std::mutex> lock(exact_mutex);
-    const uint64_t write = exact_write.load(std::memory_order_relaxed);
-    const uint64_t read = exact_read.load(std::memory_order_acquire);
+    std::lock_guard<std::mutex> lock(g_exactMutex);
+    const uint64_t write = g_exactWrite.load(std::memory_order_relaxed);
+    const uint64_t read = g_exactRead.load(std::memory_order_acquire);
     if (write - read >= kRingCapacity) {
-        exact_dropped.fetch_add(1, std::memory_order_relaxed);
+        g_exactDropped.fetch_add(1, std::memory_order_relaxed);
         return;
     }
     ExactEvent event{};
@@ -1318,8 +1320,8 @@ void ExactSubmitCallback(uint64_t startNs, uint64_t endNs, const DeliveryKey& ke
     event.kind = static_cast<uint8_t>(ExactEventKind::callback_span);
     event.status = status;
     event.schema_version = kSchemaVersion;
-    exact_events[write % kRingCapacity] = event;
-    exact_write.store(write + 1, std::memory_order_release);
+    g_exactEvents[write % kRingCapacity] = event;
+    g_exactWrite.store(write + 1, std::memory_order_release);
 }
 
 void ExactInvalidIdentity() noexcept
@@ -1327,13 +1329,13 @@ void ExactInvalidIdentity() noexcept
     if (!ExactActive()) {
         return;
     }
-    if (exact_callback_admission) {
-        exact_invalid_identity.fetch_add(1, std::memory_order_relaxed);
+    if (g_exactCallbackAdmission) {
+        g_exactInvalidIdentity.fetch_add(1, std::memory_order_relaxed);
         return;
     }
     ProducerAdmission admission;
     if (admission) {
-        exact_invalid_identity.fetch_add(1, std::memory_order_relaxed);
+        g_exactInvalidIdentity.fetch_add(1, std::memory_order_relaxed);
     }
 }
 void ExactMissingRegistration() noexcept
@@ -1341,13 +1343,13 @@ void ExactMissingRegistration() noexcept
     if (!ExactActive()) {
         return;
     }
-    if (exact_callback_admission) {
-        exact_missing_registration.fetch_add(1, std::memory_order_relaxed);
+    if (g_exactCallbackAdmission) {
+        g_exactMissingRegistration.fetch_add(1, std::memory_order_relaxed);
         return;
     }
     ProducerAdmission admission;
     if (admission) {
-        exact_missing_registration.fetch_add(1, std::memory_order_relaxed);
+        g_exactMissingRegistration.fetch_add(1, std::memory_order_relaxed);
     }
 }
 void ExactUnsupportedAsync() noexcept
@@ -1355,13 +1357,13 @@ void ExactUnsupportedAsync() noexcept
     if (!ExactActive()) {
         return;
     }
-    if (exact_callback_admission) {
-        exact_unsupported_async.fetch_add(1, std::memory_order_relaxed);
+    if (g_exactCallbackAdmission) {
+        g_exactUnsupportedAsync.fetch_add(1, std::memory_order_relaxed);
         return;
     }
     ProducerAdmission admission;
     if (admission) {
-        exact_unsupported_async.fetch_add(1, std::memory_order_relaxed);
+        g_exactUnsupportedAsync.fetch_add(1, std::memory_order_relaxed);
     }
 }
 void ExactUnsupportedMultiHandler() noexcept
@@ -1369,13 +1371,13 @@ void ExactUnsupportedMultiHandler() noexcept
     if (!ExactActive()) {
         return;
     }
-    if (exact_callback_admission) {
-        exact_unsupported_multi_handler.fetch_add(1, std::memory_order_relaxed);
+    if (g_exactCallbackAdmission) {
+        g_exactUnsupportedMultiHandler.fetch_add(1, std::memory_order_relaxed);
         return;
     }
     ProducerAdmission admission;
     if (admission) {
-        exact_unsupported_multi_handler.fetch_add(1, std::memory_order_relaxed);
+        g_exactUnsupportedMultiHandler.fetch_add(1, std::memory_order_relaxed);
     }
 }
 const ExactQuery* ExactQueryInternal() noexcept
@@ -1388,7 +1390,7 @@ void InjectStageDroppedForTest() noexcept
 {
     ProducerAdmission admission;
     if (admission) {
-        dropped_count.fetch_add(1, std::memory_order_relaxed);
+        g_droppedCount.fetch_add(1, std::memory_order_relaxed);
     }
 }
 
@@ -1399,7 +1401,7 @@ void InjectExactDroppedForTest() noexcept
     }
     ProducerAdmission admission;
     if (admission) {
-        exact_dropped.fetch_add(1, std::memory_order_relaxed);
+        g_exactDropped.fetch_add(1, std::memory_order_relaxed);
     }
 }
 
@@ -1448,53 +1450,53 @@ Event MakeEvent(uint64_t startNs, uint64_t endNs, const DeliveryKey& key, uint32
 
 void ResetForTest() noexcept
 {
-    while (owner_count.load() != 0) {
+    while (g_ownerCount.load() != 0) {
         Shutdown();
     }
-    std::lock_guard<std::mutex> lock(lifecycle_mutex);
+    std::lock_guard<std::mutex> lock(g_lifecycleMutex);
     ResetCountersAndRing();
-    runtime_mode.store(RuntimeMode::off);
-    managed.store(false);
-    exact_enabled.store(false);
-    sealed.store(false);
-    io_error.store(false);
-    clock_source.store(&SteadyClockNs);
-    writer_failure_for_test.store(false);
-    directory_sync_failure_for_test.store(false);
-    producer_gate_hook_for_test.store(nullptr);
-    producer_admitted_hook_for_test.store(nullptr);
-    drain_guard.clear();
+    g_runtimeMode.store(RuntimeMode::off);
+    g_managed.store(false);
+    g_exactEnabled.store(false);
+    g_sealed.store(false);
+    g_ioError.store(false);
+    g_clockSource.store(&SteadyClockNs);
+    g_writerFailureForTest.store(false);
+    g_directorySyncFailureForTest.store(false);
+    g_producerGateHookForTest.store(nullptr);
+    g_producerAdmittedHookForTest.store(nullptr);
+    g_drainGuard.clear();
 }
 
 void SetModeForTest(RuntimeMode value) noexcept
 {
-    runtime_mode.store(value, std::memory_order_release);
+    g_runtimeMode.store(value, std::memory_order_release);
 }
 void SetClockForTest(ClockForTest clock) noexcept
 {
-    clock_source.store(clock == nullptr ? &SteadyClockNs : clock, std::memory_order_release);
+    g_clockSource.store(clock == nullptr ? &SteadyClockNs : clock, std::memory_order_release);
 }
 void SetWriterFailureForTest(bool value) noexcept
 {
-    writer_failure_for_test.store(value);
+    g_writerFailureForTest.store(value);
 }
 void SetDirectorySyncFailureForTest(bool value) noexcept
 {
-    directory_sync_failure_for_test.store(value);
+    g_directorySyncFailureForTest.store(value);
 }
 void SetProducerGateHookForTest(ProducerGateHookForTest hook) noexcept
 {
-    producer_gate_hook_for_test.store(hook, std::memory_order_release);
+    g_producerGateHookForTest.store(hook, std::memory_order_release);
 }
 void SetProducerAdmittedHookForTest(ProducerGateHookForTest hook) noexcept
 {
-    producer_admitted_hook_for_test.store(hook, std::memory_order_release);
+    g_producerAdmittedHookForTest.store(hook, std::memory_order_release);
 }
 
 void SetExactEnabledForTest(bool value) noexcept
 {
-    exact_enabled.store(value, std::memory_order_release);
-    managed.store(value, std::memory_order_release);
+    g_exactEnabled.store(value, std::memory_order_release);
+    g_managed.store(value, std::memory_order_release);
 }
 
 } // namespace ibmw::extensions::dds_extension::comm_trace

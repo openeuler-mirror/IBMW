@@ -101,18 +101,18 @@ constexpr int EXIT_USAGE_ERROR = 2;
 constexpr double NS_PER_SECOND = 1000000000.0;
 constexpr std::chrono::milliseconds STOP_POLL_INTERVAL(20);
 
-std::atomic<bool> g_stop_requested{false};
-std::atomic<bool> g_snapshot_requested{false};
-std::atomic<bool> g_pause_toggle_requested{false};
+std::atomic<bool> g_stopRequested{false};
+std::atomic<bool> g_snapshotRequested{false};
+std::atomic<bool> g_pauseToggleRequested{false};
 
 void BagSignalHandler(int signal)
 {
     if (signal == SIGINT || signal == SIGTERM) {
-        g_stop_requested = true;
+        g_stopRequested = true;
     } else if (signal == SIGUSR1) {
-        g_snapshot_requested = true;
+        g_snapshotRequested = true;
     } else if (signal == SIGUSR2) {
-        g_pause_toggle_requested = true;
+        g_pauseToggleRequested = true;
     }
 }
 
@@ -1195,13 +1195,13 @@ std::jthread StartPlaybackSignalMonitor(PlayerControl& control, const PlayCliOpt
 {
     return std::jthread([&control, &options](std::stop_token stopToken) {
         while (!stopToken.stop_requested() && !control.IsStopped()) {
-            if (g_pause_toggle_requested.exchange(false)) {
+            if (g_pauseToggleRequested.exchange(false)) {
                 control.TogglePause();
                 if (PrintsPlaybackEvents(options)) {
                     PrintPlaybackLine(PlaybackPauseMessage(control));
                 }
             }
-            if (g_stop_requested.load()) {
+            if (g_stopRequested.load()) {
                 control.Stop();
                 break;
             }
@@ -1321,8 +1321,8 @@ int RunPlay(int argc, const char* const * argv)
     }
 
     PlayerControl control(options.startPaused);
-    g_stop_requested = false;
-    g_pause_toggle_requested = false;
+    g_stopRequested = false;
+    g_pauseToggleRequested = false;
     SignalGuard signalGuard;
     KeyboardControlGuard keyboard(control, options.disableKeyboardControls);
     std::jthread signalMonitor = StartPlaybackSignalMonitor(control, options);
@@ -1438,7 +1438,7 @@ void RecordRuntimeTapError(RuntimeTapErrorState& state, const std::string& error
             state.error = error;
         }
     }
-    g_stop_requested = true;
+    g_stopRequested = true;
 }
 
 struct CaptureSourceContext {
@@ -1544,7 +1544,7 @@ public:
             return;
         }
         if (coordinator_.Accept(std::move(message)) == RecordQueue::PushResult::kClosed) {
-            g_stop_requested = true;
+            g_stopRequested = true;
         }
     }
 
@@ -1573,7 +1573,7 @@ private:
                 error_ = std::move(error);
             }
         }
-        g_stop_requested = true;
+        g_stopRequested = true;
     }
 
     void FailConversion(const ibmw::transport::SerializedMessage& message, std::string_view reason)
@@ -1677,10 +1677,10 @@ void PrintRecordingStart(const RecordCliOptions& options)
 void HandleRecordSignals(const RecordCliOptions& options, RecorderCoordinator& coordinator,
                          RecordMessageAcceptor& acceptor)
 {
-    if (g_pause_toggle_requested.exchange(false)) {
+    if (g_pauseToggleRequested.exchange(false)) {
         std::cout << (acceptor.TogglePause() ? "Recording paused.\n" : "Recording resumed.\n");
     }
-    if (!g_snapshot_requested.exchange(false)) {
+    if (!g_snapshotRequested.exchange(false)) {
         return;
     }
     if (!options.snapshotMode) {
@@ -1770,7 +1770,7 @@ void RefreshCapture(RecordCaptureState& state, RecorderCoordinator& coordinator,
 void RecordUntilStopped(RecordCaptureState& state, RecorderCoordinator& coordinator, RecordMessageAcceptor& acceptor,
                         DynamicCaptureController& controller)
 {
-    while (!g_stop_requested.load()) {
+    while (!g_stopRequested.load()) {
         std::this_thread::sleep_for(std::chrono::milliseconds(state.options.pollingIntervalMs));
         HandleRecordSignals(state.options, coordinator, acceptor);
         if (state.options.noDiscovery) {
@@ -1873,9 +1873,9 @@ RecordTopicSelector::Options MakeTopicSelection(const RecordCliOptions& options)
 
 void ResetRecordSignals()
 {
-    g_stop_requested = false;
-    g_snapshot_requested = false;
-    g_pause_toggle_requested = false;
+    g_stopRequested = false;
+    g_snapshotRequested = false;
+    g_pauseToggleRequested = false;
 }
 
 void PrintCaptureEvent(std::string_view topic, std::string_view description, bool started)

@@ -142,11 +142,11 @@ void CompleteRollbackHandshake(const RollbackHandshake& handshake)
 }
 #endif
 
-volatile std::sig_atomic_t stop_requested = 0;
+volatile std::sig_atomic_t g_stopRequested = 0;
 
 void RequestStop(int)
 {
-    stop_requested = 1;
+    g_stopRequested = 1;
 }
 
 template <typename Predicate>
@@ -157,7 +157,7 @@ bool WaitUntil(Predicate predicate, std::chrono::milliseconds timeout)
         if (predicate()) {
             return true;
         }
-        if (stop_requested != 0) {
+        if (g_stopRequested != 0) {
             return false;
         }
         std::this_thread::sleep_for(10ms);
@@ -664,7 +664,7 @@ void FinishRun(const CandidateOptions& options)
 #else
     if (!options.exitAfterComplete && !options.verifyOverlayDso) {
         std::cout << "managed exact candidate ready" << std::endl;
-        while (stop_requested == 0) {
+        while (g_stopRequested == 0) {
             std::this_thread::sleep_for(20ms);
         }
     }

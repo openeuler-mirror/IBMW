@@ -18,17 +18,17 @@
 #include <stdexcept>
 #include "base/log_util.h"
 namespace ibmw::cli::topic {
-inline volatile std::sig_atomic_t stop_requested = 0;
+inline volatile std::sig_atomic_t g_stopRequested = 0;
 inline void RequestStop(int)
 {
-    stop_requested = 1;
+    g_stopRequested = 1;
 }
 
 class SignalGuard {
 public:
     SignalGuard()
     {
-        stop_requested = 0;
+        g_stopRequested = 0;
         struct sigaction action {};
         action.sa_handler = RequestStop;
         ::sigemptyset(&action.sa_mask);
