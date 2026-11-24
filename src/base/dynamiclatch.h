@@ -99,7 +99,6 @@ public:
     void Wait() const
     {
         std::ptrdiff_t currentState = state_.load(std::memory_order_acquire);
-
         while (GetCount(currentState) != 0) {
             state_.wait(currentState, std::memory_order_acquire);
             currentState = state_.load(std::memory_order_acquire);

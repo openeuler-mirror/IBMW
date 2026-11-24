@@ -97,7 +97,6 @@ void PublisherModule::Loop()
 {
     auto access = slam_toolbox::srv::SerializePoseGraphSyncAccess(core_.GetService());
     const auto deadline = std::chrono::steady_clock::now() + 20s;
-
     while (running_ && !serviceOk_ && std::chrono::steady_clock::now() < deadline) {
         ibmw::ros2::transport::Send(image_, Image());
         ibmw::ros2::transport::Send(compressed_, CompressedImage());

@@ -676,7 +676,6 @@ void DdsRpcDriver::ServerListener::on_data_available(eprosima::fastdds::dds::Dat
 
     // Create request object for DDS deserialization
     auto serviceReqPtr = info.req_type_support_ref.CreateSharedPtr();
-
     while (reader->take_next_sample(serviceReqPtr.get(), &sampleInfo) == kDdsRpcReturnOk) {
         if (!sampleInfo.valid_data) {
             continue;
@@ -731,7 +730,6 @@ void DdsRpcDriver::ClientListener::on_data_available(eprosima::fastdds::dds::Dat
 
     // Create temp response object for DDS deserialization
     auto tempRsp = info.rsp_type_support_ref.CreateSharedPtr();
-
     while (reader->take_next_sample(tempRsp.get(), &sampleInfo) == kDdsRpcReturnOk) {
         if (!sampleInfo.valid_data) {
             continue;
