@@ -144,45 +144,50 @@ void Engine::BuildSubsystemTable()
 
 void Engine::AppendBootstrapSubsystems()
 {
-    subsystems_.insert(subsystems_.end(), {// 0 — Configurator (root; no dependencies, accepts a path or root node)
-                                           {.id = Subsystem::kConfigurator,
-                                            .name = "Configurator",
-                                            .config_key = "", // Receives the complete configuration.
-                                            .instance = &config_subsystem_,
-                                            .depends_on = {},
-                                            .pre_init = {}, // Engine::Initialize handles the special path-based call.
-                                            .post_init = {},
-                                            .pre_shutdown = {}},
-
-                                           // 1 — Extension
-                                           {.id = Subsystem::kExtension,
-                                            .name = "Extension",
-                                            .config_key = "extensions",
-                                            .instance = &extension_bus_,
-                                            .depends_on = {Subsystem::kConfigurator},
-                                            .pre_init = [this] { extension_bus_.RegisterCorePtr(this); },
-                                            .post_init = {},
-                                            .pre_shutdown = {}},
-
-                                           // 2 — Main Thread Executor
-                                           {.id = Subsystem::kMainThread,
-                                            .name = "MainThread",
-                                            .config_key = "main_loop",
-                                            .instance = &main_loop_executor_,
-                                            .depends_on = {Subsystem::kConfigurator},
-                                            .pre_init = {},
-                                            .post_init = {},
-                                            .pre_shutdown = {}},
-
-                                           // 3 — Watchdog Executor
-                                           {.id = Subsystem::kWatchdog,
-                                            .name = "Watchdog",
-                                            .config_key = "watchdog",
-                                            .instance = &watchdog_executor_,
-                                            .depends_on = {Subsystem::kConfigurator},
-                                            .pre_init = {},
-                                            .post_init = {},
-                                            .pre_shutdown = {}}});
+    // 0 — Configurator (root; no dependencies, accepts a path or root node)
+    subsystems_.push_back({
+        .id = Subsystem::kConfigurator,
+        .name = "Configurator",
+        .config_key = "", // Receives the complete configuration.
+        .instance = &config_subsystem_,
+        .depends_on = {},
+        .pre_init = {}, // Engine::Initialize handles the special path-based call.
+        .post_init = {},
+        .pre_shutdown = {},
+    });
+    // 1 — Extension
+    subsystems_.push_back({
+        .id = Subsystem::kExtension,
+        .name = "Extension",
+        .config_key = "extensions",
+        .instance = &extension_bus_,
+        .depends_on = {Subsystem::kConfigurator},
+        .pre_init = [this] { extension_bus_.RegisterCorePtr(this); },
+        .post_init = {},
+        .pre_shutdown = {},
+    });
+    // 2 — Main Thread Executor
+    subsystems_.push_back({
+        .id = Subsystem::kMainThread,
+        .name = "MainThread",
+        .config_key = "main_loop",
+        .instance = &main_loop_executor_,
+        .depends_on = {Subsystem::kConfigurator},
+        .pre_init = {},
+        .post_init = {},
+        .pre_shutdown = {},
+    });
+    // 3 — Watchdog Executor
+    subsystems_.push_back({
+        .id = Subsystem::kWatchdog,
+        .name = "Watchdog",
+        .config_key = "watchdog",
+        .instance = &watchdog_executor_,
+        .depends_on = {Subsystem::kConfigurator},
+        .pre_init = {},
+        .post_init = {},
+        .pre_shutdown = {},
+    });
 }
 
 void Engine::AppendInfrastructureSubsystems()
@@ -201,37 +206,39 @@ void Engine::AppendInfrastructureSubsystems()
         logging_subsystem_.Flush(); // waits for the queued entries (CORE-015)
     };
 
-    subsystems_.insert(
-        subsystems_.end(),
-        {// 4 — Executor Bus
-         {.id = Subsystem::kExecutor,
-          .name = "Executor",
-          .config_key = "scheduling",
-          .instance = &executor_bus_,
-          .depends_on = {Subsystem::kConfigurator, Subsystem::kMainThread, Subsystem::kWatchdog},
-          .pre_init = registerMainExecutors,
-          .post_init = {},
-          .pre_shutdown = {}},
-
-         // 5 — Logger
-         {.id = Subsystem::kLogger,
-          .name = "Logger",
-          .config_key = "logging",
-          .instance = &logging_subsystem_,
-          .depends_on = {Subsystem::kExecutor},
-          .pre_init = [this, getExecutorFn] { logging_subsystem_.RegisterGetExecutorFunc(getExecutorFn); },
-          .post_init = startLogger,
-          .pre_shutdown = stopLogger},
-
-         // 6 — Allocator
-         {.id = Subsystem::kAllocator,
-          .name = "Allocator",
-          .config_key = "memory",
-          .instance = &memory_bus_,
-          .depends_on = {Subsystem::kLogger},
-          .pre_init = {},
-          .post_init = {},
-          .pre_shutdown = {}}});
+    // 4 — Executor Bus
+    subsystems_.push_back({
+        .id = Subsystem::kExecutor,
+        .name = "Executor",
+        .config_key = "scheduling",
+        .instance = &executor_bus_,
+        .depends_on = {Subsystem::kConfigurator, Subsystem::kMainThread, Subsystem::kWatchdog},
+        .pre_init = registerMainExecutors,
+        .post_init = {},
+        .pre_shutdown = {},
+    });
+    // 5 — Logger
+    subsystems_.push_back({
+        .id = Subsystem::kLogger,
+        .name = "Logger",
+        .config_key = "logging",
+        .instance = &logging_subsystem_,
+        .depends_on = {Subsystem::kExecutor},
+        .pre_init = [this, getExecutorFn] { logging_subsystem_.RegisterGetExecutorFunc(getExecutorFn); },
+        .post_init = startLogger,
+        .pre_shutdown = stopLogger,
+    });
+    // 6 — Allocator
+    subsystems_.push_back({
+        .id = Subsystem::kAllocator,
+        .name = "Allocator",
+        .config_key = "memory",
+        .instance = &memory_bus_,
+        .depends_on = {Subsystem::kLogger},
+        .pre_init = {},
+        .post_init = {},
+        .pre_shutdown = {},
+    });
 }
 
 void Engine::AppendCommunicationSubsystems()
@@ -244,27 +251,28 @@ void Engine::AppendCommunicationSubsystems()
 #endif
     };
 
-    subsystems_.insert(
-        subsystems_.end(),
-        {// 7 — Service (RPC)
-         {.id = Subsystem::kService,
-          .name = "Service",
-          .config_key = "service",
-          .instance = &service_dispatcher_,
-          .depends_on = {Subsystem::kLogger, Subsystem::kExecutor},
-          .pre_init = [this, getExecutorFn] { service_dispatcher_.RegisterGetExecutorFunc(getExecutorFn); },
-          .post_init = {},
-          .pre_shutdown = {}},
-
-         // 8 — Transport
-         {.id = Subsystem::kTransport,
-          .name = "Transport",
-          .config_key = "messaging",
-          .instance = &transport_bus_,
-          .depends_on = {Subsystem::kLogger, Subsystem::kExecutor},
-          .pre_init = initTransport,
-          .post_init = {},
-          .pre_shutdown = {}}});
+    // 7 — Service (RPC)
+    subsystems_.push_back({
+        .id = Subsystem::kService,
+        .name = "Service",
+        .config_key = "service",
+        .instance = &service_dispatcher_,
+        .depends_on = {Subsystem::kLogger, Subsystem::kExecutor},
+        .pre_init = [this, getExecutorFn] { service_dispatcher_.RegisterGetExecutorFunc(getExecutorFn); },
+        .post_init = {},
+        .pre_shutdown = {},
+    });
+    // 8 — Transport
+    subsystems_.push_back({
+        .id = Subsystem::kTransport,
+        .name = "Transport",
+        .config_key = "messaging",
+        .instance = &transport_bus_,
+        .depends_on = {Subsystem::kLogger, Subsystem::kExecutor},
+        .pre_init = initTransport,
+        .post_init = {},
+        .pre_shutdown = {},
+    });
 }
 
 void Engine::AppendApplicationSubsystems()
@@ -274,37 +282,40 @@ void Engine::AppendApplicationSubsystems()
             std::bind(&Engine::InitCoreAccess, this, std::placeholders::_1, std::placeholders::_2));
     };
 
-    subsystems_.insert(
-        subsystems_.end(),
-        {// 9 — Parameter
-         {.id = Subsystem::kParameter,
-          .name = "Parameter",
-          .config_key = "parameter",
-          .instance = &parameter_store_,
-          .depends_on = {Subsystem::kLogger},
-          .pre_init = {},
-          .post_init = {},
-          .pre_shutdown = {}},
-
-         // 10 — Module (Container — depends on everything)
-         {.id = Subsystem::kModule,
-          .name = "Container",
-          .config_key = "modules",
-          .instance = &module_bus_,
-          .depends_on = {Subsystem::kConfigurator, Subsystem::kExtension, Subsystem::kExecutor, Subsystem::kLogger,
-                         Subsystem::kAllocator, Subsystem::kService, Subsystem::kTransport, Subsystem::kParameter},
-          .pre_init = registerCoreAccess,
-          .post_init = {},
-          .pre_shutdown = {}},
-         // 11 — Runtime Graph (advertisements and runtime control endpoint)
-         {.id = Subsystem::kRuntimeGraph,
-          .name = "RuntimeGraph",
-          .config_key = "runtime_graph",
-          .instance = &runtime_graph_subsystem_,
-          .depends_on = {Subsystem::kModule},
-          .pre_init = [this] { runtime_graph_subsystem_.SetEngine(this); },
-          .post_init = {},
-          .pre_shutdown = {}}});
+    // 9 — Parameter
+    subsystems_.push_back({
+        .id = Subsystem::kParameter,
+        .name = "Parameter",
+        .config_key = "parameter",
+        .instance = &parameter_store_,
+        .depends_on = {Subsystem::kLogger},
+        .pre_init = {},
+        .post_init = {},
+        .pre_shutdown = {},
+    });
+    // 10 — Module (Container — depends on everything)
+    subsystems_.push_back({
+        .id = Subsystem::kModule,
+        .name = "Container",
+        .config_key = "modules",
+        .instance = &module_bus_,
+        .depends_on = {Subsystem::kConfigurator, Subsystem::kExtension, Subsystem::kExecutor, Subsystem::kLogger,
+                       Subsystem::kAllocator, Subsystem::kService, Subsystem::kTransport, Subsystem::kParameter},
+        .pre_init = registerCoreAccess,
+        .post_init = {},
+        .pre_shutdown = {},
+    });
+    // 11 — Runtime Graph (advertisements and runtime control endpoint)
+    subsystems_.push_back({
+        .id = Subsystem::kRuntimeGraph,
+        .name = "RuntimeGraph",
+        .config_key = "runtime_graph",
+        .instance = &runtime_graph_subsystem_,
+        .depends_on = {Subsystem::kModule},
+        .pre_init = [this] { runtime_graph_subsystem_.SetEngine(this); },
+        .post_init = {},
+        .pre_shutdown = {},
+    });
 }
 
 // ---------------------------------------------------------------------------

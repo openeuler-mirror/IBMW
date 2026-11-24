@@ -476,14 +476,21 @@ struct CandidateDispatcher {
     transport::TransportDriverDispatcher dispatcher;
 };
 
+// Token carried by every sample of this run: the process id mixed with the start time.
+uint64_t RunToken()
+{
+    const auto processId = static_cast<uint64_t>(getpid());
+    const auto nowTicks = static_cast<uint64_t>(std::chrono::steady_clock::now().time_since_epoch().count());
+    return processId ^ nowTicks;
+}
+
 // State shared with the subscriber callback.
 struct CallbackState {
     std::mutex callbackMutex;
     std::condition_variable callbackCv;
     std::atomic<uint32_t> callbackCount{0};
     bool callbacksValid = true;
-    const uint64_t token = static_cast<uint64_t>(getpid()) ^
-                           static_cast<uint64_t>(std::chrono::steady_clock::now().time_since_epoch().count());
+    const uint64_t token = RunToken();
 };
 
 // Checks that a sample carries this run's token and the next ordinal, then counts it.

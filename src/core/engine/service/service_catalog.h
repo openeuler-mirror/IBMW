@@ -77,8 +77,10 @@ private:
         struct Hash {
             std::size_t operator()(const Key& k) const
             {
-                return (std::hash<std::string_view>()(k.func_name)) ^ (std::hash<std::string_view>()(k.pkg_path)) ^
-                       (std::hash<std::string_view>()(k.module_name));
+                std::size_t result = std::hash<std::string_view>()(k.func_name);
+                result ^= std::hash<std::string_view>()(k.pkg_path);
+                result ^= std::hash<std::string_view>()(k.module_name);
+                return result;
             }
         };
     };

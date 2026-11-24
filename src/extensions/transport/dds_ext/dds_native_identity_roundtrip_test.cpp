@@ -195,8 +195,8 @@ std::string UniqueSuffix()
 // Fills the sample with a payload unique to this run and returns the payload.
 std::vector<uint8_t> FillUniqueSample(ibmw::dds::GenericMsg& sent)
 {
-    const uint64_t payloadToken = static_cast<uint64_t>(std::chrono::steady_clock::now().time_since_epoch().count()) ^
-                                  static_cast<uint64_t>(getpid());
+    const auto nowTicks = static_cast<uint64_t>(std::chrono::steady_clock::now().time_since_epoch().count());
+    const uint64_t payloadToken = nowTicks ^ static_cast<uint64_t>(getpid());
     std::vector<uint8_t> payload(sizeof(payloadToken));
     std::copy_n(reinterpret_cast<const uint8_t*>(&payloadToken), sizeof(payloadToken), payload.data());
     sent.serialization_type("id");

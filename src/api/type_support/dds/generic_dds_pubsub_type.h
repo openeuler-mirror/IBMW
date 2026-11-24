@@ -141,12 +141,12 @@ public:
 
         try {
             eprosima::fastcdr::FastBuffer fastBuffer(reinterpret_cast<char*>(payload.data), payload.max_size);
-            eprosima::fastcdr::Cdr cdr(fastBuffer, eprosima::fastcdr::Cdr::DEFAULT_ENDIAN,
 #if defined(FASTCDR_VERSION_MAJOR) && FASTCDR_VERSION_MAJOR >= 2
-                                       eprosima::fastcdr::DDS_CDR);
+            constexpr auto cdrVersion = eprosima::fastcdr::DDS_CDR;
 #else
-                                       eprosima::fastcdr::Cdr::DDS_CDR);
+            constexpr auto cdrVersion = eprosima::fastcdr::Cdr::DDS_CDR;
 #endif
+            eprosima::fastcdr::Cdr cdr(fastBuffer, eprosima::fastcdr::Cdr::DEFAULT_ENDIAN, cdrVersion);
 
             // Write encapsulation header
             cdr.serialize_encapsulation();
@@ -177,12 +177,12 @@ public:
 
         try {
             eprosima::fastcdr::FastBuffer fastBuffer(reinterpret_cast<char*>(payload.data), payload.length);
-            eprosima::fastcdr::Cdr cdr(fastBuffer, eprosima::fastcdr::Cdr::DEFAULT_ENDIAN,
 #if defined(FASTCDR_VERSION_MAJOR) && FASTCDR_VERSION_MAJOR >= 2
-                                       eprosima::fastcdr::DDS_CDR);
+            constexpr auto cdrVersion = eprosima::fastcdr::DDS_CDR;
 #else
-                                       eprosima::fastcdr::Cdr::DDS_CDR);
+            constexpr auto cdrVersion = eprosima::fastcdr::Cdr::DDS_CDR;
 #endif
+            eprosima::fastcdr::Cdr cdr(fastBuffer, eprosima::fastcdr::Cdr::DEFAULT_ENDIAN, cdrVersion);
 
             // Read encapsulation header
             cdr.read_encapsulation();

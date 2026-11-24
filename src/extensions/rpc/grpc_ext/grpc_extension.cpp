@@ -176,14 +176,17 @@ void GrpcExtension::SetUpServer()
     http2_svr_ptr_ = std::make_shared<server::AsioHttp2Server>(asio_executor_ptr_->IO());
     core_ptr_->RegisterHook(runtime::core::BeforePhase(runtime::core::Phase::kStart), [this] {
         http2_svr_ptr_->SetLogger(WrapIbmwLoggerRef(g_logger.Get()));
-        http2_svr_ptr_->Initialize(
-            server::ServerOptions{.ep = {boost::asio::ip::make_address_v4(options_.listen_ip), options_.listen_port},
-                                  .max_connection_num = options_.max_connection_num,
-                                  .http2_settings = {
-                                      .max_concurrent_streams = options_.max_concurrent_streams,
-                                      .initial_window_size = (1U << 31) - 1,
-                                      .max_request_body_size = options_.max_request_body_size,
-                                  }});
+        const server::ServerOptions serverOptions{
+            .ep = {boost::asio::ip::make_address_v4(options_.listen_ip), options_.listen_port},
+            .max_connection_num = options_.max_connection_num,
+            .http2_settings =
+                {
+                    .max_concurrent_streams = options_.max_concurrent_streams,
+                    .initial_window_size = (1U << 31) - 1,
+                    .max_request_body_size = options_.max_request_body_size,
+                },
+        };
+        http2_svr_ptr_->Initialize(serverOptions);
         http2_svr_ptr_->Start();
     });
 

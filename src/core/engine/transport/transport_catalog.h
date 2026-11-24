@@ -169,8 +169,11 @@ private:
         struct Hash {
             std::size_t operator()(const Key& k) const
             {
-                return (std::hash<std::string_view>()(k.msg_type)) ^ (std::hash<std::string_view>()(k.topic_name)) ^
-                       (std::hash<std::string_view>()(k.pkg_path)) ^ (std::hash<std::string_view>()(k.module_name));
+                std::size_t result = std::hash<std::string_view>()(k.msg_type);
+                result ^= std::hash<std::string_view>()(k.topic_name);
+                result ^= std::hash<std::string_view>()(k.pkg_path);
+                result ^= std::hash<std::string_view>()(k.module_name);
+                return result;
             }
         };
     };
@@ -188,8 +191,10 @@ private:
         struct Hash {
             std::size_t operator()(const MTPKey& k) const
             {
-                return (std::hash<std::string_view>()(k.msg_type)) ^ (std::hash<std::string_view>()(k.topic_name)) ^
-                       (std::hash<std::string_view>()(k.pkg_path));
+                std::size_t result = std::hash<std::string_view>()(k.msg_type);
+                result ^= std::hash<std::string_view>()(k.topic_name);
+                result ^= std::hash<std::string_view>()(k.pkg_path);
+                return result;
             }
         };
     };
