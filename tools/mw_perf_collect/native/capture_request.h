@@ -52,9 +52,9 @@ inline constexpr uint32_t SHA256_ROUND_CONSTANTS[SHA256_ROUNDS] = {
 using Deadline = std::chrono::steady_clock::time_point;
 
 // Set by Parse: whether the request uses protocol v2 and its trust registration.
-extern bool g_protocol_v2;
-extern std::string g_trust_registration_id;
-extern std::string g_trust_registration_sha;
+extern bool g_protocolV2;
+extern std::string g_trustRegistrationId;
+extern std::string g_trustRegistrationSha;
 
 // Writes the lowest `digits` digits of v in `base` (at most 16), zero padded; returns the end of the digits.
 char* WriteDigits(char* out, uint64_t v, size_t digits, unsigned base);

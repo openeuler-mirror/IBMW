@@ -23,9 +23,9 @@
 #include <unistd.h>
 
 namespace mw_perf_capture {
-bool g_protocol_v2 = false;
-std::string g_trust_registration_id;
-std::string g_trust_registration_sha;
+bool g_protocolV2 = false;
+std::string g_trustRegistrationId;
+std::string g_trustRegistrationSha;
 
 namespace {
 constexpr std::string_view kV2Role = "exact_anchor";
@@ -522,8 +522,8 @@ bool ValidateV2(const Request& r, std::string* why)
         *why = "runtime_image_order_mismatch";
         return false;
     }
-    g_trust_registration_id = r.trustRegistration;
-    g_trust_registration_sha = r.trustRegistrationSha;
+    g_trustRegistrationId = r.trustRegistration;
+    g_trustRegistrationSha = r.trustRegistrationSha;
     if (r.images[0].path != r.argv[0]) {
         *why = "runtime_executable_path_mismatch";
         return false;
@@ -545,9 +545,9 @@ bool ResolveEnv(Request* r, std::string* why)
     std::vector<std::string> assignments;
     for (const auto& n : r->env) {
         const size_t equal = n.find('=');
-        const std::string name = g_protocol_v2 && equal != std::string::npos ? n.substr(0, equal) : n;
+        const std::string name = g_protocolV2 && equal != std::string::npos ? n.substr(0, equal) : n;
         const char* v =
-            g_protocol_v2 ? (equal == std::string::npos ? nullptr : n.c_str() + equal + 1) : getenv(n.c_str());
+            g_protocolV2 ? (equal == std::string::npos ? nullptr : n.c_str() + equal + 1) : getenv(n.c_str());
         if (!EnvName(name) || name.rfind("MW_PERF_", 0) == 0 || name.rfind("IBMW_", 0) == 0 ||
             !names.insert(name).second || v == nullptr || !Ascii(v, MAX_CONTRACT_STRING_CHARS) ||
             (envBytes += name.size() + strlen(v) + 1) > MAX_ENV_BYTES) {
@@ -579,8 +579,8 @@ bool Parse(int argc, char** argv, Request* r, std::string* why)
     if (!ParseArguments(argc, argv, declaredProtocol, r, why) || !ValidateRequest(*r, why)) {
         return false;
     }
-    g_protocol_v2 = r->protocol == "v2";
-    if (g_protocol_v2 && !ValidateV2(*r, why)) {
+    g_protocolV2 = r->protocol == "v2";
+    if (g_protocolV2 && !ValidateV2(*r, why)) {
         return false;
     }
     return ResolveEnv(r, why);
@@ -590,32 +590,32 @@ std::string CanonicalRequest(const Request& r)
     std::ostringstream o;
     o << "{\"argv\":";
     WriteStringArray(o, r.argv);
-    if (g_protocol_v2) {
+    if (g_protocolV2) {
         o << ",\"campaign_id\":" << J(r.campaign);
     }
     o << ",\"capability_id\":" << J(r.cap);
-    if (g_protocol_v2) {
+    if (g_protocolV2) {
         o << ",\"capture_role\":" << J(r.role) << ",\"completion_timeout_ms\":" << r.completionTimeout;
     }
     o << ",\"env\":";
     WriteStringArray(o, r.env);
     o << ",\"exact_required\":" << (r.exact ? "true" : "false");
-    if (g_protocol_v2) {
+    if (g_protocolV2) {
         o << ",\"fault\":" << J(r.fault);
     }
     o << ",\"path_id\":" << J(r.path);
-    if (g_protocol_v2) {
+    if (g_protocolV2) {
         o << ",\"protocol\":\"mw_perf.ohos_remote_capture.request.v2\"";
         o << ",\"ready_timeout_ms\":" << r.readyTimeout << ",\"registration_contract\":{\"id\":" << J(r.contract);
         o << ",\"sha256\":" << J(r.contractSha) << '}';
     }
     o << ",\"request_challenge\":" << J(r.challenge) << ",\"run_id\":" << J(r.run) << ",\"run_root\":" << J(r.root);
-    if (g_protocol_v2) {
+    if (g_protocolV2) {
         o << ",\"runtime_images\":" << RuntimeImagesJson(r.images);
     }
     o << ",\"timeout_ms\":" << r.timeout << ",\"topology_generation\":" << J(r.gen);
     o << ",\"topology_sha256\":" << J(r.topo) << ",\"trace_mode\":" << J(r.mode);
-    if (g_protocol_v2) {
+    if (g_protocolV2) {
         o << ",\"trust_registration\":{\"id\":" << J(r.trustRegistration);
         o << ",\"sha256\":" << J(r.trustRegistrationSha) << "},\"workload_id\":" << J(r.workload);
     }

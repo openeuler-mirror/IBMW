@@ -105,11 +105,11 @@ constexpr int START_TICKS_ATTEMPTS = 100;
 constexpr std::chrono::milliseconds REAP_POLL_INTERVAL(5);
 constexpr std::chrono::milliseconds SCAN_SETTLE_DELAY(20);
 constexpr unsigned OCTAL_BASE = 8;
-volatile sig_atomic_t g_forwarded_signal = 0;
+volatile sig_atomic_t g_forwardedSignal = 0;
 
 void ForwardSignal(int signalNumber)
 {
-    g_forwarded_signal = signalNumber;
+    g_forwardedSignal = signalNumber;
 }
 bool ProcStart(pid_t pid, uint64_t* out)
 {
@@ -631,7 +631,7 @@ bool AllowedSuffix(std::string_view suffix, bool stage)
 }
 bool AllowedName(const std::string& n)
 {
-    if (g_protocol_v2 && (n == "device_completion.json" || n == "device_runtime_attestation.json")) {
+    if (g_protocolV2 && (n == "device_completion.json" || n == "device_runtime_attestation.json")) {
         return true;
     }
     constexpr std::string_view stagePrefix = "ibmw_dds_trace.";
@@ -988,21 +988,21 @@ void Result(bool valid, const std::string& challenge, const std::string& archive
 {
     std::ostringstream o;
     o << "{\"protocol\":\"";
-    o << (g_protocol_v2 ? "mw_perf.ohos_remote_capture.result.v2" : "mw_perf.ohos_remote_capture.result.v1");
+    o << (g_protocolV2 ? "mw_perf.ohos_remote_capture.result.v2" : "mw_perf.ohos_remote_capture.result.v1");
     o << "\",\"snapshot_valid\":" << (valid ? "true" : "false");
     o << ",\"semantic_validation\":false,\"archive_path\":" << J(archive) << ",\"archive_sha256\":" << J(sha);
     o << ",\"archive_size\":" << size << ",\"child_pid\":" << pid << ",\"child_start_time_ticks\":" << ticks;
     o << ",\"request_challenge\":" << J(challenge);
     o << ",\"reasons\":" << ReasonsJson(reasons);
-    if (g_protocol_v2) {
-        o << ",\"trust_registration\":{\"id\":" << J(g_trust_registration_id);
-        o << ",\"sha256\":" << J(g_trust_registration_sha) << '}';
+    if (g_protocolV2) {
+        o << ",\"trust_registration\":{\"id\":" << J(g_trustRegistrationId);
+        o << ",\"sha256\":" << J(g_trustRegistrationSha) << '}';
     }
     o << '}';
     std::string s = o.str();
     if (s.size() > MAX_RESULT) {
         s = std::string("{\"protocol\":\"") +
-            (g_protocol_v2 ? "mw_perf.ohos_remote_capture.result.v2" : "mw_perf.ohos_remote_capture.result.v1") +
+            (g_protocolV2 ? "mw_perf.ohos_remote_capture.result.v2" : "mw_perf.ohos_remote_capture.result.v1") +
             "\",\"snapshot_valid\":false,\"semantic_validation\":false,\"reasons\":[\"result_too_large\"]}";
     }
     std::cout << s << '\n';
@@ -1167,7 +1167,7 @@ std::vector<std::string> ChildEnvironment(const Capture& c)
     add("MW_PERF_TOPOLOGY_SHA256", r.topo);
     add("IBMW_COMM_TRACE", r.mode);
     add("IBMW_COMM_TRACE_SINK", "managed");
-    if (g_protocol_v2) {
+    if (g_protocolV2) {
         add("MW_PERF_CAPTURE_PROTOCOL", "v2");
         add("MW_PERF_CAPTURE_ROLE", r.role);
         add("MW_PERF_CAPTURE_CAMPAIGN_ID", r.campaign);
@@ -1184,7 +1184,7 @@ std::vector<std::string> ChildEnvironment(const Capture& c)
 // Closes every descriptor opened for the launch after a failure before or at fork.
 void CloseLaunchFds(Capture& c)
 {
-    if (g_protocol_v2) {
+    if (g_protocolV2) {
         close(c.controlfd[0]);
         close(c.controlfd[1]);
     }
@@ -1200,7 +1200,7 @@ const char* OpenChannels(Capture& c, std::vector<std::string>* envs)
 {
     c.nullfd = open("/dev/null", O_RDWR | O_CLOEXEC);
     if (c.nullfd < 0 || pipe2(c.pipefd, O_CLOEXEC) != 0 ||
-        (g_protocol_v2 && socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, c.controlfd) != 0)) {
+        (g_protocolV2 && socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, c.controlfd) != 0)) {
         if (c.nullfd >= 0) {
             close(c.nullfd);
         }
@@ -1209,7 +1209,7 @@ const char* OpenChannels(Capture& c, std::vector<std::string>* envs)
         close(c.rootfd);
         return "status_pipe_failed";
     }
-    if (g_protocol_v2) {
+    if (g_protocolV2) {
         const int enabled = 1;
         if (setsockopt(c.controlfd[0], SOL_SOCKET, SO_PASSCRED, &enabled, sizeof enabled) != 0) {
             CloseLaunchFds(c);
@@ -1223,7 +1223,7 @@ const char* OpenChannels(Capture& c, std::vector<std::string>* envs)
 [[noreturn]] void ExecChild(const Capture& c, char* const * av, char* const * ev, pid_t expectedParent)
 {
     int e = 0;
-    if (g_protocol_v2) {
+    if (g_protocolV2) {
         for (int fd : {c.controlfd[1]}) {
             const int inheritedFlags = fcntl(fd, F_GETFD);
             if (inheritedFlags < 0 || fcntl(fd, F_SETFD, inheritedFlags & ~FD_CLOEXEC) != 0) {
@@ -1290,7 +1290,7 @@ const char* Prepare(Capture& c)
     if (const char* failure = CreateCaptureDirectory(c)) {
         return failure;
     }
-    if (g_protocol_v2) {
+    if (g_protocolV2) {
         if (const char* failure = VerifyPrelaunchImages(c)) {
             return failure;
         }
@@ -1313,7 +1313,7 @@ void AwaitStart(Capture& c)
     if (close(c.pipefd[1]) != 0) {
         Reason(&c.reasons, "close_failed");
     }
-    if (g_protocol_v2) {
+    if (g_protocolV2) {
         close(c.controlfd[1]);
     }
     if (setpgid(c.pid, c.pid) != 0 && errno != EACCES) {
@@ -1542,9 +1542,9 @@ void ReapLeader(Capture& c, Reaping& p)
         if (p.reaped) {
             break;
         }
-        if (g_forwarded_signal != 0) {
-            const int forwarded = static_cast<int>(g_forwarded_signal);
-            g_forwarded_signal = 0;
+        if (g_forwardedSignal != 0) {
+            const int forwarded = static_cast<int>(g_forwardedSignal);
+            g_forwardedSignal = 0;
             SignalLeaderGroup(c.pid, c.ticks, forwarded, &c.reasons);
             SignalIdentities(p.known, forwarded, c.pid, &c.reasons);
         }
@@ -1681,7 +1681,7 @@ void WriteManifestHead(std::ostringstream& m, const Capture& c, const Reaping& p
 {
     const Request& r = c.request;
     const std::string requestSha = Hash(CanonicalRequest(r));
-    m << "{\"protocol\":\"" << (g_protocol_v2 ? "mw_perf.ohos_remote_capture.v2" : "mw_perf.ohos_remote_capture.v1");
+    m << "{\"protocol\":\"" << (g_protocolV2 ? "mw_perf.ohos_remote_capture.v2" : "mw_perf.ohos_remote_capture.v1");
     m << "\",\"nonce\":" << J(c.nonce) << ",\"request_challenge\":" << J(r.challenge) << ",\"run_id\":" << J(r.run);
     m << ",\"capability_id\":" << J(r.cap) << ",\"path_id\":" << J(r.path) << ",\"topology_generation\":" << J(r.gen);
     m << ",\"topology_sha256\":" << J(r.topo) << ",\"trace_mode\":" << J(r.mode);
@@ -1718,7 +1718,7 @@ std::string Manifest(const Capture& c, const Handshake& h, const Reaping& p, con
 {
     std::ostringstream m;
     WriteManifestHead(m, c, p, e);
-    if (g_protocol_v2) {
+    if (g_protocolV2) {
         WriteManifestV2(m, c, h, e);
     }
     m << ",\"source_files\":[";
@@ -1745,12 +1745,12 @@ int Publish(Capture& c, const Handshake& h, const Reaping& p)
     }
     Evidence e;
     e.completionOk =
-        !g_protocol_v2 || (h.completionObserved && h.completionAttested && h.evidenceReleased && h.completionEof);
+        !g_protocolV2 || (h.completionObserved && h.completionAttested && h.evidenceReleased && h.completionEof);
     e.boot = BootId();
     if (e.boot.empty()) {
         Reason(&c.reasons, "boot_id_unavailable");
     }
-    if (g_protocol_v2) {
+    if (g_protocolV2) {
         WriteDeviceDocuments(c, h, e);
     }
     CollectFiles(c, e);
@@ -1790,8 +1790,8 @@ int RunAgent(int argc, char** argv)
     AwaitStart(c);
     AwaitExec(c);
     Handshake h;
-    h.gateReleased = !g_protocol_v2;
-    if (g_protocol_v2 && !c.timedout) {
+    h.gateReleased = !g_protocolV2;
+    if (g_protocolV2 && !c.timedout) {
         RunHandshake(c, h);
     }
     Reaping p;
