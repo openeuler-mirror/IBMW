@@ -50,11 +50,11 @@ constexpr uint64_t DRAIN_SPAN_TOKEN = 7;
 constexpr uint64_t INVALID_SPAN_TOKEN = 8;
 constexpr uint64_t RETIRED_RING_SPAN_TOKEN = 9;
 
-std::atomic<uint64_t> clock_calls{0};
+std::atomic<uint64_t> g_clockCalls{0};
 
 uint64_t CountingClock() noexcept
 {
-    return CLOCK_START_NS + clock_calls.fetch_add(1, std::memory_order_relaxed);
+    return CLOCK_START_NS + g_clockCalls.fetch_add(1, std::memory_order_relaxed);
 }
 
 class CommTraceTest : public ::testing::Test {
@@ -62,7 +62,7 @@ protected:
     void SetUp() override
     {
         ResetForTest();
-        clock_calls.store(0, std::memory_order_relaxed);
+        g_clockCalls.store(0, std::memory_order_relaxed);
         SetClockForTest(&CountingClock);
     }
 };
@@ -77,7 +77,7 @@ TEST_F(CommTraceTest, OffEmitsNothingAndDoesNotReadClock)
 
     Event event{};
     EXPECT_EQ(Drain(&event, 1), 0U);
-    EXPECT_EQ(clock_calls.load(std::memory_order_relaxed), 0U);
+    EXPECT_EQ(g_clockCalls.load(std::memory_order_relaxed), 0U);
 }
 
 TEST_F(CommTraceTest, OffCaptureReturnsInvalidWithoutReadingClock)
@@ -85,7 +85,7 @@ TEST_F(CommTraceTest, OffCaptureReturnsInvalidWithoutReadingClock)
     SetModeForTest(RuntimeMode::off);
     const auto envelope = CapturePublishEnvelope();
     EXPECT_FALSE(envelope.valid());
-    EXPECT_EQ(clock_calls.load(std::memory_order_relaxed), 0U);
+    EXPECT_EQ(g_clockCalls.load(std::memory_order_relaxed), 0U);
 }
 
 TEST_F(CommTraceTest, FullAndSampledCaptureImmediately)
@@ -99,7 +99,7 @@ TEST_F(CommTraceTest, FullAndSampledCaptureImmediately)
     const auto sampled = CapturePublishEnvelope();
     ASSERT_TRUE(sampled.valid());
     EXPECT_EQ(sampled.publish_enter_ns, CLOCK_START_NS + 1);
-    EXPECT_EQ(clock_calls.load(std::memory_order_relaxed), 2U);
+    EXPECT_EQ(g_clockCalls.load(std::memory_order_relaxed), 2U);
 }
 
 TEST_F(CommTraceTest, FullScopeDrainsEnterAndExit)

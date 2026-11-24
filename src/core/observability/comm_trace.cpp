@@ -65,32 +65,32 @@ struct ThreadState final {
     ~ThreadState() noexcept;
 };
 
-std::array<ThreadRing, kMaxThreadRings> rings;
-std::atomic<uint64_t> total_drop_count{0};
-std::atomic<uint64_t> registry_drop_count{0};
-std::atomic<uint64_t> registry_epoch{1};
-std::atomic<RuntimeMode> runtime_mode{RuntimeMode::off};
-std::atomic_flag registry_and_drain_guard = ATOMIC_FLAG_INIT;
-thread_local uint64_t current_callback_registration_id = 0;
+std::array<ThreadRing, kMaxThreadRings> g_rings;
+std::atomic<uint64_t> g_totalDropCount{0};
+std::atomic<uint64_t> g_registryDropCount{0};
+std::atomic<uint64_t> g_registryEpoch{1};
+std::atomic<RuntimeMode> g_runtimeMode{RuntimeMode::off};
+std::atomic_flag g_registryAndDrainGuard = ATOMIC_FLAG_INIT;
+thread_local uint64_t g_currentCallbackRegistrationId = 0;
 
 class BlockingGuard final {
 public:
     BlockingGuard() noexcept
     {
-        while (registry_and_drain_guard.test_and_set(std::memory_order_acquire)) {
+        while (g_registryAndDrainGuard.test_and_set(std::memory_order_acquire)) {
             std::this_thread::yield();
         }
     }
-    ~BlockingGuard() noexcept { registry_and_drain_guard.clear(std::memory_order_release); }
+    ~BlockingGuard() noexcept { g_registryAndDrainGuard.clear(std::memory_order_release); }
 };
 
 class TryGuard final {
 public:
-    TryGuard() noexcept : acquired_(!registry_and_drain_guard.test_and_set(std::memory_order_acquire)) {}
+    TryGuard() noexcept : acquired_(!g_registryAndDrainGuard.test_and_set(std::memory_order_acquire)) {}
     ~TryGuard() noexcept
     {
         if (acquired_) {
-            registry_and_drain_guard.clear(std::memory_order_release);
+            g_registryAndDrainGuard.clear(std::memory_order_release);
         }
     }
     explicit operator bool() const noexcept { return acquired_; }
@@ -106,7 +106,7 @@ uint64_t SteadyClockNanoseconds() noexcept
             .count());
 }
 
-std::atomic<ClockForTest> clock_source{&SteadyClockNanoseconds};
+std::atomic<ClockForTest> g_clockSource{&SteadyClockNanoseconds};
 
 RuntimeMode ParseMode(const char* value) noexcept
 {
@@ -134,7 +134,7 @@ uint64_t MixToken(uint64_t value) noexcept
 ThreadState& LocalState() noexcept
 {
     thread_local ThreadState state;
-    const uint64_t epoch = registry_epoch.load(std::memory_order_acquire);
+    const uint64_t epoch = g_registryEpoch.load(std::memory_order_acquire);
     if (state.registryEpoch != epoch) {
         state = ThreadState{};
         state.registryEpoch = epoch;
@@ -148,7 +148,7 @@ void RetireRing(ThreadState& owner) noexcept
         return;
     }
     BlockingGuard guard;
-    ThreadRing& ring = rings[owner.ringIndex];
+    ThreadRing& ring = g_rings[owner.ringIndex];
     if (ring.generation.load(std::memory_order_relaxed) != owner.ringGeneration ||
         ring.state.load(std::memory_order_acquire) != SlotState::ACTIVE) {
         return;
@@ -164,7 +164,7 @@ void RetireRing(ThreadState& owner) noexcept
 ThreadState::~ThreadState() noexcept
 {
     if (registryEpoch ==
-        ::ibmw::runtime::core::observability::comm_trace::registry_epoch.load(std::memory_order_acquire)) {
+        ::ibmw::runtime::core::observability::comm_trace::g_registryEpoch.load(std::memory_order_acquire)) {
         RetireRing(*this);
     }
 }
@@ -192,9 +192,9 @@ size_t AcquireRing(ThreadState& state) noexcept
     BlockingGuard guard;
     for (size_t i = 0; i < kMaxThreadRings; ++i) {
         SlotState expected = SlotState::FREE;
-        if (rings[i].state.compare_exchange_strong(expected, SlotState::INITIALIZING, std::memory_order_acq_rel,
-                                                   std::memory_order_acquire)) {
-            ThreadRing& ring = rings[i];
+        if (g_rings[i].state.compare_exchange_strong(expected, SlotState::INITIALIZING, std::memory_order_acq_rel,
+                                                     std::memory_order_acquire)) {
+            ThreadRing& ring = g_rings[i];
             const uint64_t generation = ring.generation.fetch_add(1, std::memory_order_relaxed) + 1;
             ring.readPosition.store(0, std::memory_order_relaxed);
             ring.writePosition.store(0, std::memory_order_relaxed);
@@ -211,12 +211,12 @@ size_t AcquireRing(ThreadState& state) noexcept
 
 void RecordDrop(ThreadState& state, ThreadRing* ring) noexcept
 {
-    total_drop_count.fetch_add(1, std::memory_order_relaxed);
+    g_totalDropCount.fetch_add(1, std::memory_order_relaxed);
     if (ring != nullptr) {
         ring->dropCount.fetch_add(1, std::memory_order_relaxed);
     } else {
         ++state.unregisteredDropCount;
-        registry_drop_count.fetch_add(1, std::memory_order_relaxed);
+        g_registryDropCount.fetch_add(1, std::memory_order_relaxed);
     }
 }
 
@@ -236,7 +236,7 @@ void EnqueueSpan(size_t ringIndex, EventKind enter, EventKind exit, uint64_t sta
                  uint32_t topicHash, uint16_t driverHash) noexcept
 {
     ThreadState& state = LocalState();
-    ThreadRing& ring = rings[ringIndex];
+    ThreadRing& ring = g_rings[ringIndex];
     if (!IsValidPair(enter, exit)) {
         RecordDrop(state, &ring);
         return;
@@ -246,7 +246,7 @@ void EnqueueSpan(size_t ringIndex, EventKind enter, EventKind exit, uint64_t sta
         RecordDrop(state, &ring);
         return;
     }
-    const uint64_t endTimestampNs = clock_source.load(std::memory_order_relaxed)();
+    const uint64_t endTimestampNs = g_clockSource.load(std::memory_order_relaxed)();
     ring.events[writePosition % kCapacity] = Event{startTimestampNs, token, topicHash, driverHash, enter, {}};
     ring.events[(writePosition + 1) % kCapacity] = Event{endTimestampNs, token, topicHash, driverHash, exit, {}};
     ring.writePosition.store(writePosition + EVENTS_PER_SPAN, std::memory_order_release);
@@ -256,22 +256,22 @@ void EnqueueSpan(size_t ringIndex, EventKind enter, EventKind exit, uint64_t sta
 
 void InitializeFromEnvironment() noexcept
 {
-    runtime_mode.store(ParseMode(std::getenv("IBMW_COMM_TRACE")), std::memory_order_release);
+    g_runtimeMode.store(ParseMode(std::getenv("IBMW_COMM_TRACE")), std::memory_order_release);
 }
 
 RuntimeMode Mode() noexcept
 {
-    return runtime_mode.load(std::memory_order_relaxed);
+    return g_runtimeMode.load(std::memory_order_relaxed);
 }
 
 void SetModeForTest(RuntimeMode value) noexcept
 {
-    runtime_mode.store(value, std::memory_order_release);
+    g_runtimeMode.store(value, std::memory_order_release);
 }
 
 void SetClockForTest(ClockForTest clock) noexcept
 {
-    clock_source.store(clock ? clock : &SteadyClockNanoseconds, std::memory_order_release);
+    g_clockSource.store(clock ? clock : &SteadyClockNanoseconds, std::memory_order_release);
 }
 
 transport::internal::PublishEnvelopeV1 CapturePublishEnvelope() noexcept
@@ -280,9 +280,9 @@ transport::internal::PublishEnvelopeV1 CapturePublishEnvelope() noexcept
         return transport::internal::InvalidPublishEnvelopeV1();
     }
     return transport::internal::PublishEnvelopeV1{
-        transport::internal::kPublishEnvelopeAbiV1,     sizeof(transport::internal::PublishEnvelopeV1),
-        transport::internal::kPublishEnvelopeValid,     transport::internal::kPublishPathSendAccess,
-        clock_source.load(std::memory_order_relaxed)(), 0};
+        transport::internal::kPublishEnvelopeAbiV1,      sizeof(transport::internal::PublishEnvelopeV1),
+        transport::internal::kPublishEnvelopeValid,      transport::internal::kPublishPathSendAccess,
+        g_clockSource.load(std::memory_order_relaxed)(), 0};
 }
 
 void Emit(EventKind kind, uint64_t token, uint32_t topicHash, uint16_t driverHash) noexcept
@@ -300,7 +300,7 @@ void Emit(EventKind kind, uint64_t token, uint32_t topicHash, uint16_t driverHas
     const bool publish = kind == EventKind::publish_enter || kind == EventKind::publish_return;
     EnqueueSpan(ringIndex, publish ? EventKind::publish_enter : EventKind::callback_enter,
                 publish ? EventKind::publish_return : EventKind::callback_exit,
-                clock_source.load(std::memory_order_relaxed)(), token, topicHash, driverHash);
+                g_clockSource.load(std::memory_order_relaxed)(), token, topicHash, driverHash);
 }
 
 size_t Drain(Event* output, size_t outputCapacity) noexcept
@@ -313,7 +313,7 @@ size_t Drain(Event* output, size_t outputCapacity) noexcept
         return 0;
     }
     size_t count = 0;
-    for (ThreadRing& ring : rings) {
+    for (ThreadRing& ring : g_rings) {
         if (outputCapacity - count < EVENTS_PER_SPAN) {
             break;
         }
@@ -347,7 +347,7 @@ size_t Pending() noexcept
 {
     BlockingGuard guard;
     size_t total = 0;
-    for (const ThreadRing& ring : rings) {
+    for (const ThreadRing& ring : g_rings) {
         const SlotState state = ring.state.load(std::memory_order_acquire);
         if (state != SlotState::ACTIVE && state != SlotState::RETIRED) {
             continue;
@@ -364,28 +364,28 @@ size_t Pending() noexcept
 
 uint64_t Dropped() noexcept
 {
-    return total_drop_count.load(std::memory_order_relaxed);
+    return g_totalDropCount.load(std::memory_order_relaxed);
 }
 
 uint64_t CurrentThreadDropped() noexcept
 {
     ThreadState& state = LocalState();
     if (state.ringIndex < kMaxThreadRings) {
-        return rings[state.ringIndex].dropCount.load(std::memory_order_relaxed);
+        return g_rings[state.ringIndex].dropCount.load(std::memory_order_relaxed);
     }
     return state.unregisteredDropCount;
 }
 
 uint64_t RegistryDropped() noexcept
 {
-    return registry_drop_count.load(std::memory_order_relaxed);
+    return g_registryDropCount.load(std::memory_order_relaxed);
 }
 
 size_t RegisteredThreads() noexcept
 {
     BlockingGuard guard;
     size_t count = 0;
-    for (const ThreadRing& ring : rings) {
+    for (const ThreadRing& ring : g_rings) {
         const SlotState state = ring.state.load(std::memory_order_acquire);
         if (state == SlotState::ACTIVE || state == SlotState::RETIRED) {
             ++count;
@@ -401,7 +401,7 @@ size_t SnapshotThreadDrops(uint64_t* output, size_t outputCapacity) noexcept
     }
     BlockingGuard guard;
     size_t count = 0;
-    for (const ThreadRing& ring : rings) {
+    for (const ThreadRing& ring : g_rings) {
         if (count == outputCapacity) {
             break;
         }
@@ -417,34 +417,34 @@ size_t SnapshotThreadDrops(uint64_t* output, size_t outputCapacity) noexcept
 void ResetForTest() noexcept
 {
     BlockingGuard guard;
-    total_drop_count.store(0, std::memory_order_relaxed);
-    registry_drop_count.store(0, std::memory_order_relaxed);
-    runtime_mode.store(RuntimeMode::off, std::memory_order_relaxed);
-    clock_source.store(&SteadyClockNanoseconds, std::memory_order_relaxed);
-    for (ThreadRing& ring : rings) {
+    g_totalDropCount.store(0, std::memory_order_relaxed);
+    g_registryDropCount.store(0, std::memory_order_relaxed);
+    g_runtimeMode.store(RuntimeMode::off, std::memory_order_relaxed);
+    g_clockSource.store(&SteadyClockNanoseconds, std::memory_order_relaxed);
+    for (ThreadRing& ring : g_rings) {
         ring.readPosition.store(0, std::memory_order_relaxed);
         ring.writePosition.store(0, std::memory_order_relaxed);
         ring.dropCount.store(0, std::memory_order_relaxed);
         ring.generation.fetch_add(1, std::memory_order_relaxed);
         ring.state.store(SlotState::FREE, std::memory_order_relaxed);
     }
-    registry_epoch.fetch_add(1, std::memory_order_release);
+    g_registryEpoch.fetch_add(1, std::memory_order_release);
 }
 
 uint64_t CurrentCallbackRegistrationId() noexcept
 {
-    return current_callback_registration_id;
+    return g_currentCallbackRegistrationId;
 }
 
 CallbackScope::CallbackScope(uint64_t callbackRegistrationId) noexcept
-    : previous_callback_registration_id_(current_callback_registration_id)
+    : previous_callback_registration_id_(g_currentCallbackRegistrationId)
 {
-    current_callback_registration_id = callbackRegistrationId;
+    g_currentCallbackRegistrationId = callbackRegistrationId;
 }
 
 CallbackScope::~CallbackScope() noexcept
 {
-    current_callback_registration_id = previous_callback_registration_id_;
+    g_currentCallbackRegistrationId = previous_callback_registration_id_;
 }
 
 Scope::Scope(EventKind enter, EventKind exit, uint64_t token, uint32_t topicHash, uint16_t driverHash) noexcept
@@ -467,7 +467,7 @@ Scope::Scope(EventKind enter, EventKind exit, uint64_t token, uint32_t topicHash
         RecordDrop(state, nullptr);
         return;
     }
-    start_timestamp_ns_ = clock_source.load(std::memory_order_relaxed)();
+    start_timestamp_ns_ = g_clockSource.load(std::memory_order_relaxed)();
     active_ = true;
 }
 

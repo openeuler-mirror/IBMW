@@ -22,9 +22,9 @@
 
 namespace {
 
-std::atomic<unsigned> load_count{0};
-void (*load_hook)(void*) = nullptr;
-void* load_hook_context = nullptr;
+std::atomic<unsigned> g_loadCount{0};
+void (*g_loadHook)(void*) = nullptr;
+void* g_loadHookContext = nullptr;
 
 template <size_t Size>
 constexpr ibmw_string_view_t View(const char (&text)[Size])
@@ -95,11 +95,11 @@ const ibmw_type_support_base_t type_support{.type_name = TypeName,
                                             .custom_type_support_ptr = CustomTypeSupport,
                                             .ctx = nullptr};
 #if defined(IBMW_TYPE_SUPPORT_FIXTURE_NULL_TYPE)
-const ibmw_type_support_base_t* type_support_array[]{nullptr};
+const ibmw_type_support_base_t* g_typeSupportArray[]{nullptr};
 #elif defined(IBMW_TYPE_SUPPORT_FIXTURE_DUPLICATE_TYPE)
-const ibmw_type_support_base_t* type_support_array[]{&type_support, &type_support};
+const ibmw_type_support_base_t* g_typeSupportArray[]{&type_support, &type_support};
 #else
-const ibmw_type_support_base_t* type_support_array[]{&type_support};
+const ibmw_type_support_base_t* g_typeSupportArray[]{&type_support};
 #endif
 const ibmw_schema_support_v1_t schema{
 #if defined(IBMW_TYPE_SUPPORT_FIXTURE_BAD_VERSION)
@@ -120,7 +120,7 @@ const ibmw_schema_support_v1_t schema{
     .schema_data = View("{}"),
     .schema_hash = View("fnv1a64:08f44b07b5901a25"),
     .reserved = {}};
-const ibmw_schema_support_v1_t* schema_support_array[]{&schema};
+const ibmw_schema_support_v1_t* g_schemaSupportArray[]{&schema};
 const ibmw_schema_support_package_v1_t schema_support_package{.abi_version = IBMW_SCHEMA_SUPPORT_ABI_VERSION_V1,
                                                               .struct_size =
 #if defined(IBMW_TYPE_SUPPORT_FIXTURE_BAD_PACKAGE_SIZE)
@@ -129,7 +129,7 @@ const ibmw_schema_support_package_v1_t schema_support_package{.abi_version = IBM
                                                                   sizeof(ibmw_schema_support_package_v1_t),
 #endif
                                                               .entry_count = 1,
-                                                              .entries = schema_support_array,
+                                                              .entries = g_schemaSupportArray,
                                                               .reserved = {}};
 
 } // namespace
@@ -137,21 +137,21 @@ const ibmw_schema_support_package_v1_t schema_support_package{.abi_version = IBM
 extern "C" {
 IBMW_TYPE_SUPPORT_PKG_EXPORT void SetTypeSupportLoadHook(void (*hook)(void*), void* context)
 {
-    load_hook = hook;
-    load_hook_context = context;
-    load_count = 0;
+    g_loadHook = hook;
+    g_loadHookContext = context;
+    g_loadCount = 0;
 }
 
 IBMW_TYPE_SUPPORT_PKG_EXPORT unsigned TypeSupportLoadCount()
 {
-    return load_count.load();
+    return g_loadCount.load();
 }
 
 const ibmw_type_support_package_v1_t* IbmwDynlibGetTypeSupportPackageV1()
 {
-    ++load_count;
-    if (load_hook) {
-        load_hook(load_hook_context);
+    ++g_loadCount;
+    if (g_loadHook) {
+        g_loadHook(g_loadHookContext);
     }
     static const ibmw_type_support_package_v1_t package{
 #if defined(IBMW_TYPE_SUPPORT_FIXTURE_OLD_PACKAGE_VERSION)
@@ -160,8 +160,8 @@ const ibmw_type_support_package_v1_t* IbmwDynlibGetTypeSupportPackageV1()
         .abi_version = IBMW_TYPE_SUPPORT_PACKAGE_ABI_VERSION_V2,
 #endif
         .struct_size = sizeof(ibmw_type_support_package_v1_t),
-        .entry_count = std::size(type_support_array),
-        .entries = type_support_array,
+        .entry_count = std::size(g_typeSupportArray),
+        .entries = g_typeSupportArray,
         .schema_support = &schema_support_package,
         .reserved = {}};
     return &package;
