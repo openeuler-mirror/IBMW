@@ -39,9 +39,9 @@ using M = std_msgs::msg::UInt8MultiArray;
 constexpr char RAW[] = "/mw_perf/topology/raw";
 constexpr char DERIVED[] = "/mw_perf/topology/derived";
 constexpr char TYPE[] = "std_msgs/msg/UInt8MultiArray";
-ibmw::topology::Options o;
+ibmw::topology::Options g_options;
 using ibmw::runtime::core::Engine;
-Engine* engine = nullptr;
+Engine* g_engine = nullptr;
 bool Touch(const char* path)
 {
     if (!path || !*path) {
@@ -106,31 +106,31 @@ public:
         th_ = std::thread([this] {
             if (!Wait(d_, RAW, 1)) {
                 ok_ = false;
-                engine->Shutdown();
+                g_engine->Shutdown();
                 return;
             }
             const char* ready = std::getenv("MW_PERF_READY_FILE");
             if (ready && !Touch(ready)) {
                 std::cerr << "DDS ready file create failed: " << ready << "\n";
                 ok_ = false;
-                engine->Shutdown();
+                g_engine->Shutdown();
                 return;
             }
             if (!WaitForStartGate()) {
                 ok_ = false;
-                engine->Shutdown();
+                g_engine->Shutdown();
                 return;
             }
-            auto p = std::chrono::nanoseconds(1000000000ULL / o.hz);
+            auto p = std::chrono::nanoseconds(1000000000ULL / g_options.hz);
             auto n = std::chrono::steady_clock::now();
-            for (uint64_t i = 0; run_ && i < o.warmup + o.count; i++) {
+            for (uint64_t i = 0; run_ && i < g_options.warmup + g_options.count; i++) {
                 M m;
                 ibmw::topology::Make(m, i, ibmw::common::util::MonotonicNs());
                 ibmw::ros2::transport::Send(s_, TYPE, m);
                 n += p;
                 std::this_thread::sleep_until(n);
             }
-            engine->Shutdown();
+            g_engine->Shutdown();
         });
         return true;
     }
@@ -192,7 +192,7 @@ private:
 };
 class Sink final : public ibmw::Module {
 public:
-    Sink() : stats_("topology_dds_" + o.sinkId), seen_(o.count) { stats_.Reserve(o.count); }
+    Sink() : stats_("topology_dds_" + g_options.sinkId), seen_(g_options.count) { stats_.Reserve(g_options.count); }
     ibmw::ModuleDescriptor Info() const override { return {.module_name = "TopologyDdsSink"}; }
     bool Setup(ibmw::Runtime c) override
     {
@@ -212,7 +212,7 @@ public:
                     invalidTimestamp_++;
                     return;
                 }
-                if (q < o.warmup || q >= o.warmup + o.count) {
+                if (q < g_options.warmup || q >= g_options.warmup + g_options.count) {
                     return;
                 }
                 received_++;
@@ -221,7 +221,7 @@ public:
                 }
                 last_ = q;
                 have_ = true;
-                auto i = q - o.warmup;
+                auto i = q - g_options.warmup;
                 if (seen_[i]) {
                     dup_++;
                     return;
@@ -230,8 +230,8 @@ public:
                 unique_++;
                 stats_.Add(now - t);
                 records_.push_back({q, t, rn, now});
-                if (unique_ == o.count) {
-                    engine->Shutdown();
+                if (unique_ == g_options.count) {
+                    g_engine->Shutdown();
                 }
             });
     }
@@ -253,25 +253,26 @@ public:
             std::cerr << "invalid MW_PERF_PRODUCER_* value: " << x.what() << "\n";
         }
         auto run = getenv("MW_PERF_RUN_ID");
-        bool valid = unique_ == o.count && received_ == o.count && !dup_ && !outOfOrder_ && !bad_ && !invalidTimestamp_;
+        const bool complete = unique_ == g_options.count && received_ == g_options.count;
+        bool valid = complete && !dup_ && !outOfOrder_ && !bad_ && !invalidTimestamp_;
         std::ofstream j;
-        if (!o.jsonl.empty()) {
-            j.open(o.jsonl);
+        if (!g_options.jsonl.empty()) {
+            j.open(g_options.jsonl);
         }
-        bool a = o.jsonl.empty() || ibmw::topology::WriteArtifact(j, records_, run ? run : "", "DDS", "sink", o.sinkId,
-                                                                  pid, ticks, DERIVED, valid);
-        if (!o.status.empty()) {
-            std::ofstream f(o.status);
+        bool a = g_options.jsonl.empty() || ibmw::topology::WriteArtifact(j, records_, run ? run : "", "DDS", "sink",
+                                                                          g_options.sinkId, pid, ticks, DERIVED, valid);
+        if (!g_options.status.empty()) {
+            std::ofstream f(g_options.status);
             f << "{\"schema\":\"mw_perf.topology.status.v1\",\"received_measured\":" << received_;
             f << ",\"unique_measured\":" << unique_;
-            f << ",\"missing\":" << o.count - std::min<uint64_t>(o.count, unique_);
+            f << ",\"missing\":" << g_options.count - std::min<uint64_t>(g_options.count, unique_);
             f << ",\"duplicate\":" << dup_ << ",\"out_of_order\":" << outOfOrder_ << ",\"invalid_payload\":" << bad_;
             f << ",\"invalid_timestamp\":" << invalidTimestamp_ << ",\"valid\":" << (valid && a ? "true" : "false");
             f << "}\n";
         }
-        if (valid && a && !o.csv.empty()) {
-            std::ofstream f(o.csv, std::ios::app);
-            std::ifstream e(o.csv, std::ios::ate);
+        if (valid && a && !g_options.csv.empty()) {
+            std::ofstream f(g_options.csv, std::ios::app);
+            std::ifstream e(g_options.csv, std::ios::ate);
             if (!e || e.tellg() == 0) {
                 f << ibmw::common::util::LatencyStats::kCsvHeader;
             }
@@ -295,8 +296,8 @@ private:
 };
 // SIGINT/SIGTERM only write the signal number to a pipe (async-signal-safe);
 // a watcher thread calls Engine::Shutdown(), which logs and locks.
-std::mutex g_core_mutex;
-int g_signal_pipe[2] = {-1, -1};
+std::mutex g_coreMutex;
+int g_signalPipe[2] = {-1, -1};
 
 // Makes `core` the target of SIGINT/SIGTERM while in scope.
 class ScopedSignalCore {
@@ -309,8 +310,8 @@ public:
 private:
     static void Set(Engine* core)
     {
-        std::lock_guard<std::mutex> lck(g_core_mutex);
-        engine = core;
+        std::lock_guard<std::mutex> lck(g_coreMutex);
+        g_engine = core;
     }
 };
 
@@ -318,34 +319,34 @@ void SignalHandler(int sig)
 {
     const int savedErrno = errno;
     const unsigned char byte = static_cast<unsigned char>(sig);
-    [[maybe_unused]] auto ret = write(g_signal_pipe[1], &byte, 1);
+    [[maybe_unused]] auto ret = write(g_signalPipe[1], &byte, 1);
     errno = savedErrno;
 }
 
 bool InstallSignalHandlers()
 {
-    if (pipe2(g_signal_pipe, O_CLOEXEC) != 0 || fcntl(g_signal_pipe[1], F_SETFL, O_NONBLOCK) != 0) {
+    if (pipe2(g_signalPipe, O_CLOEXEC) != 0 || fcntl(g_signalPipe[1], F_SETFL, O_NONBLOCK) != 0) {
         return false;
     }
     std::thread([] {
         unsigned char sig = 0;
         while (true) {
-            const ssize_t n = read(g_signal_pipe[0], &sig, 1);
+            const ssize_t n = read(g_signalPipe[0], &sig, 1);
             if (n != 1) {
                 if (n < 0 && errno == EINTR) {
                     continue;
                 }
                 return;
             }
-            std::lock_guard<std::mutex> lck(g_core_mutex);
-            if (engine == nullptr) {
+            std::lock_guard<std::mutex> lck(g_coreMutex);
+            if (g_engine == nullptr) {
                 // No engine (anymore): die from the signal, or exit if it cannot be re-raised.
                 if (std::signal(sig, SIG_DFL) == SIG_ERR || raise(sig) != 0) {
                     std::_Exit(EXIT_FAILURE);
                 }
                 continue;
             }
-            engine->Shutdown();
+            g_engine->Shutdown();
         }
     }).detach();
     return std::signal(SIGINT, SignalHandler) != SIG_ERR && std::signal(SIGTERM, SignalHandler) != SIG_ERR;
@@ -353,7 +354,7 @@ bool InstallSignalHandlers()
 } // namespace
 int main(int ac, char** av)
 {
-    if (!ibmw::topology::Parse(ac, av, o, true)) {
+    if (!ibmw::topology::Parse(ac, av, g_options, true)) {
         return 2;
     }
     if (!InstallSignalHandlers()) {
@@ -366,19 +367,19 @@ int main(int ac, char** av)
         Source s;
         Relay r;
         Sink k;
-        if (o.role == "source") {
+        if (g_options.role == "source") {
             e.GetModuleBus().RegisterModule(s.NativeHandle());
-        } else if (o.role == "relay") {
+        } else if (g_options.role == "relay") {
             e.GetModuleBus().RegisterModule(r.NativeHandle());
         } else {
             e.GetModuleBus().RegisterModule(k.NativeHandle());
         }
         ibmw::runtime::core::Engine::Options x;
-        x.cfg_file_path = o.config;
+        x.cfg_file_path = g_options.config;
         e.Initialize(x);
         e.Start();
         e.Shutdown();
-        return o.role == "source" && !s.Ok();
+        return g_options.role == "source" && !s.Ok();
     } catch (const std::exception& x) {
         std::cerr << x.what() << "\n";
         return 1;

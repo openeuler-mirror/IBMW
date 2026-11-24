@@ -32,12 +32,12 @@ constexpr int MS_PER_SECOND = 1000;
 constexpr int MESSAGE_NUM_OFFSET = 1000;
 } // namespace
 
-volatile std::sig_atomic_t run_flag = 1;
+volatile std::sig_atomic_t g_runFlag = 1;
 
 void SignalHandler(int sig)
 {
     if (sig == SIGINT || sig == SIGTERM) {
-        run_flag = 0;
+        g_runFlag = 0;
         return;
     }
 
@@ -53,7 +53,7 @@ void PublishUntilStopped(ibmw::Runtime& moduleHandle,
                          double transportFrq)
 {
     uint32_t count = 0;
-    while (run_flag) {
+    while (g_runFlag) {
         std::this_thread::sleep_for(std::chrono::milliseconds(static_cast<uint32_t>(MS_PER_SECOND / transportFrq)));
 
         count++;

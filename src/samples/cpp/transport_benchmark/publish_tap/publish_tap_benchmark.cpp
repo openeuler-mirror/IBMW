@@ -39,13 +39,13 @@
 // enabled only for the measured Send loop, after all fixtures, payload slots
 // and LatencyStats storage have been preallocated.
 namespace {
-std::atomic<bool> g_count_allocations{false};
-std::atomic<uint64_t> g_allocation_count{0};
+std::atomic<bool> g_countAllocations{false};
+std::atomic<uint64_t> g_allocationCount{0};
 
 void CountAllocation() noexcept
 {
-    if (g_count_allocations.load(std::memory_order_relaxed)) {
-        g_allocation_count.fetch_add(1, std::memory_order_relaxed);
+    if (g_countAllocations.load(std::memory_order_relaxed)) {
+        g_allocationCount.fetch_add(1, std::memory_order_relaxed);
     }
 }
 
@@ -388,14 +388,14 @@ Result Run(Mode mode, const Options& options, const std::vector<std::byte>& payl
 
     ibmw::common::util::LatencyStats stats(std::string(ModeName(mode)));
     stats.Reserve(options.iterations);
-    g_allocation_count.store(0, std::memory_order_relaxed);
-    g_count_allocations.store(true, std::memory_order_relaxed);
+    g_allocationCount.store(0, std::memory_order_relaxed);
+    g_countAllocations.store(true, std::memory_order_relaxed);
     for (size_t index = 0; index < options.iterations; ++index) {
         const uint64_t begin = ibmw::common::util::MonotonicNs();
         fixture.Send(payload.data());
         stats.Add(ibmw::common::util::MonotonicNs() - begin);
     }
-    g_count_allocations.store(false, std::memory_order_relaxed);
+    g_countAllocations.store(false, std::memory_order_relaxed);
 
     const uint64_t expected = options.warmup + options.iterations;
     if (fixture.SendCount() != expected) {
@@ -412,7 +412,7 @@ Result Run(Mode mode, const Options& options, const std::vector<std::byte>& payl
     }
 
     return Result{.latency = stats.Compute(),
-                  .allocations = g_allocation_count.load(std::memory_order_relaxed),
+                  .allocations = g_allocationCount.load(std::memory_order_relaxed),
                   .tapCallbacks = fixture.TapCallbacks(),
                   .overwritten = fixture.OwnedQueue().Overwritten(),
                   .checksum = fixture.ObservableChecksum()};
@@ -455,7 +455,7 @@ int main(int argc, char** argv)
             }
         }
     } catch (const std::exception& error) {
-        g_count_allocations.store(false, std::memory_order_relaxed);
+        g_countAllocations.store(false, std::memory_order_relaxed);
         std::cerr << "publish-tap benchmark failed: " << error.what() << '\n';
         return 1;
     }

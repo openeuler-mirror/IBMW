@@ -57,10 +57,10 @@ constexpr int EXIT_CODE_CHECK_FAILED = 3; // the run finished but its checks fai
 constexpr int EXPECTED_ARGC = 2;
 constexpr std::chrono::milliseconds COLLECTOR_STOP_POLL_INTERVAL{50};
 
-std::atomic<bool> managed_stop{false};
+std::atomic<bool> g_managedStop{false};
 void ManagedSignal(int)
 {
-    managed_stop.store(true);
+    g_managedStop.store(true);
 }
 void WaitForCollectorStop()
 {
@@ -71,7 +71,7 @@ void WaitForCollectorStop()
         // Without the handlers SIGTERM still ends the process, only less gracefully.
         std::cerr << "warning: cannot install the stop handlers" << std::endl;
     }
-    while (!managed_stop.load()) {
+    while (!g_managedStop.load()) {
         std::this_thread::sleep_for(COLLECTOR_STOP_POLL_INTERVAL);
     }
 }
