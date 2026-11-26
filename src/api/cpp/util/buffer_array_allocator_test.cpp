@@ -131,6 +131,8 @@ namespace {
 constexpr size_t REGION_SIZE = 64;
 constexpr size_t SMALL_BUFFER = 8;
 constexpr size_t GROWN_COUNT = 5;
+constexpr size_t TINY_BUFFER = 4;
+constexpr size_t HEAP_COUNT = 3;
 
 // True when the descriptor array lives inside the allocator object, i.e. in its inline store.
 bool UsesInlineStore(const InlineFlatBufferArrayAllocator& allocator, const ibmw_buffer_array_t& array)
@@ -251,6 +253,74 @@ TEST(InlineFlatBufferArrayAllocatorTest, OversizedAllocationFails)
     EXPECT_EQ(small.data, nullptr);
     EXPECT_EQ(array.len, 1u);
     base->release(base->ctx, &array);
+}
+
+// A null region is out of memory on the first allocation.
+TEST(InlineFlatBufferArrayAllocatorTest, NullRegionIsOutOfMemory)
+{
+    InlineFlatBufferArrayAllocator allocator(nullptr, 0);
+    const auto* base = allocator.NativeHandle();
+    ibmw_buffer_array_t array{nullptr, 0, 0};
+    auto first = base->allocate(base->ctx, &array, 1);
+    EXPECT_EQ(first.data, nullptr);
+    EXPECT_TRUE(allocator.IsOutOfMemory());
+    EXPECT_EQ(array.len, 0u);
+    base->release(base->ctx, &array);
+}
+
+// The region can be filled exactly, and an empty buffer takes no bytes.
+TEST(InlineFlatBufferArrayAllocatorTest, ExactFillAndEmptyBuffer)
+{
+    char region[8];
+    InlineFlatBufferArrayAllocator allocator(region, sizeof(region));
+    const auto* base = allocator.NativeHandle();
+    ibmw_buffer_array_t array{nullptr, 0, 0};
+    auto empty = base->allocate(base->ctx, &array, 0);
+    auto full = base->allocate(base->ctx, &array, sizeof(region));
+    EXPECT_EQ(empty.data, region);
+    EXPECT_EQ(full.data, region);
+    EXPECT_EQ(full.len, sizeof(region));
+    EXPECT_FALSE(allocator.IsOutOfMemory());
+    EXPECT_EQ(array.len, 2u);
+    base->release(base->ctx, &array);
+}
+
+// A second array reserved small on the heap still grows by doubling.
+TEST(InlineFlatBufferArrayAllocatorTest, SecondArrayGrowsOnHeap)
+{
+    char region[REGION_SIZE];
+    InlineFlatBufferArrayAllocator allocator(region, sizeof(region));
+    const auto* base = allocator.NativeHandle();
+    ibmw_buffer_array_t first{nullptr, 0, 0};
+    ibmw_buffer_array_t second{nullptr, 0, 0};
+    base->allocate(base->ctx, &first, TINY_BUFFER);
+    EXPECT_TRUE(base->reserve(base->ctx, &second, 1));
+    EXPECT_EQ(second.capacity, 1u);
+    for (size_t ii = 0; ii < HEAP_COUNT; ++ii) {
+        EXPECT_NE(base->allocate(base->ctx, &second, TINY_BUFFER).data, nullptr);
+    }
+    EXPECT_EQ(second.len, HEAP_COUNT);
+    EXPECT_EQ(second.capacity, 4u);
+    EXPECT_EQ(second.data[2].data, region + TINY_BUFFER * HEAP_COUNT);
+    base->release(base->ctx, &second);
+    base->release(base->ctx, &first);
+}
+
+// Doubling a capacity above SIZE_MAX / 2 fails and leaves the array unchanged.
+TEST(InlineFlatBufferArrayAllocatorTest, CapacityDoublingOverflowFailsCleanly)
+{
+    char region[16];
+    InlineFlatBufferArrayAllocator allocator(region, sizeof(region));
+    const auto* base = allocator.NativeHandle();
+    ibmw_buffer_t fake{nullptr, 0};
+    const size_t huge = SIZE_MAX / 2 + 1;
+    ibmw_buffer_array_t array{&fake, huge, huge};
+    auto result = base->allocate(base->ctx, &array, 1);
+    EXPECT_EQ(result.data, nullptr);
+    EXPECT_EQ(array.data, &fake);
+    EXPECT_EQ(array.len, huge);
+    EXPECT_EQ(array.capacity, huge);
+    EXPECT_FALSE(allocator.IsOutOfMemory());
 }
 
 TEST(InlineFlatBufferArrayAllocatorTest, ReuseAfterRelease)

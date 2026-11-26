@@ -115,23 +115,25 @@ public:
 
 // Carves buffers back to back from one flat region. There is no alignment
 // padding: users send the region as one packet (see the iceoryx transport
-// driver), so the buffers must stay contiguous.
+// driver), so the buffers must stay contiguous. Implementation detail of the
+// flat allocators below, not part of the API.
+namespace detail {
 class FlatBufferRegion {
 public:
-    FlatBufferRegion(void* ptr, size_t size) : end_ptr_(static_cast<char*>(ptr) + size), cur_ptr_(ptr) {}
+    FlatBufferRegion(void* ptr, size_t size) : endPtr_(static_cast<char*>(ptr) + size), curPtr_(ptr) {}
 
     // Returns false, and remembers it, when size bytes do not fit in what is left.
     bool CanTake(size_t size)
     {
-        if (out_of_memory_) [[unlikely]] {
+        if (outOfMemory_) [[unlikely]] {
             return false;
         }
 
         // Compare with the remaining bytes: advancing first forms an out-of-range
         // pointer and wraps around for a huge size.
-        if (cur_ptr_ == nullptr ||
-            size > static_cast<size_t>(static_cast<char*>(end_ptr_) - static_cast<char*>(cur_ptr_))) [[unlikely]] {
-            out_of_memory_ = true;
+        if (curPtr_ == nullptr || size > static_cast<size_t>(static_cast<char*>(endPtr_) - static_cast<char*>(curPtr_)))
+            [[unlikely]] {
+            outOfMemory_ = true;
             return false;
         }
         return true;
@@ -140,19 +142,20 @@ public:
     // Takes size bytes; call only after CanTake(size) returned true.
     void* Take(size_t size)
     {
-        void* data = cur_ptr_;
-        cur_ptr_ = static_cast<char*>(cur_ptr_) + size;
+        void* data = curPtr_;
+        curPtr_ = static_cast<char*>(curPtr_) + size;
         return data;
     }
 
-    bool IsOutOfMemory() const { return out_of_memory_; }
+    bool IsOutOfMemory() const { return outOfMemory_; }
 
 private:
-    void* end_ptr_;
-    void* cur_ptr_;
+    void* endPtr_;
+    void* curPtr_;
 
-    bool out_of_memory_ = false;
+    bool outOfMemory_ = false;
 };
+} // namespace detail
 
 class FlatBufferArrayAllocator {
 public:
@@ -245,7 +248,7 @@ public:
     }
 
 private:
-    FlatBufferRegion region_;
+    detail::FlatBufferRegion region_;
 
     const ibmw_buffer_array_allocator_t base_;
 };
@@ -319,11 +322,11 @@ private:
     // Points an empty array at the inline store when no other array holds it.
     bool TakeInlineStore(ibmw_buffer_array_t* bufferArray)
     {
-        if (bufferArray->data != nullptr || inline_in_use_) {
+        if (bufferArray->data != nullptr || inlineInUse_) {
             return false;
         }
-        inline_in_use_ = true;
-        bufferArray->data = inline_store_.data();
+        inlineInUse_ = true;
+        bufferArray->data = inlineStore_.data();
         bufferArray->capacity = INLINE_CAPACITY;
         return true;
     }
@@ -351,8 +354,8 @@ private:
     // Frees heap storage; the inline store is only marked free again.
     void FreeStore(ibmw_buffer_t* data)
     {
-        if (data == inline_store_.data()) {
-            inline_in_use_ = false;
+        if (data == inlineStore_.data()) {
+            inlineInUse_ = false;
         } else if (data != nullptr) {
             delete[] data;
         }
@@ -374,9 +377,9 @@ private:
             .ctx = self};
     }
 
-    FlatBufferRegion region_;
-    std::array<ibmw_buffer_t, INLINE_CAPACITY> inline_store_{};
-    bool inline_in_use_ = false;
+    detail::FlatBufferRegion region_;
+    std::array<ibmw_buffer_t, INLINE_CAPACITY> inlineStore_{};
+    bool inlineInUse_ = false;
 
     const ibmw_buffer_array_allocator_t base_;
 };
