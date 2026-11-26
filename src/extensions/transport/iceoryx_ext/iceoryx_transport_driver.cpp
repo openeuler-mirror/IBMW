@@ -1021,8 +1021,11 @@ bool IceoryxTransportDriver::LoanCtxMetaSample(const runtime::core::transport::T
     }
 }
 
-bool IceoryxTransportDriver::LoanPodSample(const runtime::core::transport::TransportInfo& info, size_t requestedSize,
-                                           runtime::core::transport::LoanedSampleHandle& outHandle) noexcept
+// Inlined into LoanSample(), the only caller: the POD loan hot path stays one
+// frame, with one prologue and one stack check.
+[[gnu::always_inline]] inline bool IceoryxTransportDriver::LoanPodSample(
+    const runtime::core::transport::TransportInfo& info, size_t requestedSize,
+    runtime::core::transport::LoanedSampleHandle& outHandle) noexcept
 {
     try {
         auto operation = iceoryx_bus_.TryAcquireOperation();
