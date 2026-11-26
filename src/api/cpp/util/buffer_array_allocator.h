@@ -16,6 +16,7 @@
 #pragma once
 
 #include <algorithm>
+#include <array>
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
@@ -112,11 +113,50 @@ public:
     }
 };
 
+// Carves buffers back to back from one flat region. There is no alignment
+// padding: users send the region as one packet (see the iceoryx transport
+// driver), so the buffers must stay contiguous.
+class FlatBufferRegion {
+public:
+    FlatBufferRegion(void* ptr, size_t size) : end_ptr_(static_cast<char*>(ptr) + size), cur_ptr_(ptr) {}
+
+    // Returns false, and remembers it, when size bytes do not fit in what is left.
+    bool CanTake(size_t size)
+    {
+        if (out_of_memory_) [[unlikely]] {
+            return false;
+        }
+
+        // Compare with the remaining bytes: advancing first forms an out-of-range
+        // pointer and wraps around for a huge size.
+        if (cur_ptr_ == nullptr ||
+            size > static_cast<size_t>(static_cast<char*>(end_ptr_) - static_cast<char*>(cur_ptr_))) [[unlikely]] {
+            out_of_memory_ = true;
+            return false;
+        }
+        return true;
+    }
+
+    // Takes size bytes; call only after CanTake(size) returned true.
+    void* Take(size_t size)
+    {
+        void* data = cur_ptr_;
+        cur_ptr_ = static_cast<char*>(cur_ptr_) + size;
+        return data;
+    }
+
+    bool IsOutOfMemory() const { return out_of_memory_; }
+
+private:
+    void* end_ptr_;
+    void* cur_ptr_;
+
+    bool out_of_memory_ = false;
+};
+
 class FlatBufferArrayAllocator {
 public:
-    FlatBufferArrayAllocator(void* ptr, size_t size)
-        : end_ptr_(static_cast<char*>(ptr) + size), cur_ptr_(ptr), base_(GenBase(this))
-    {}
+    FlatBufferArrayAllocator(void* ptr, size_t size) : region_(ptr, size), base_(GenBase(this)) {}
     ~FlatBufferArrayAllocator() = default;
 
     FlatBufferArrayAllocator(const FlatBufferArrayAllocator&) = delete;
@@ -151,15 +191,7 @@ public:
 
     ibmw_buffer_t Allocate(ibmw_buffer_array_t* bufferArray, size_t size)
     {
-        if (out_of_memory_) [[unlikely]] {
-            return ibmw_buffer_t{nullptr, 0};
-        }
-
-        // Compare with the remaining bytes: advancing first forms an out-of-range
-        // pointer and wraps around for a huge size.
-        if (cur_ptr_ == nullptr ||
-            size > static_cast<size_t>(static_cast<char*>(end_ptr_) - static_cast<char*>(cur_ptr_))) [[unlikely]] {
-            out_of_memory_ = true;
+        if (!region_.CanTake(size)) [[unlikely]] {
             return ibmw_buffer_t{nullptr, 0};
         }
 
@@ -176,11 +208,7 @@ public:
             }
         }
 
-        // No alignment padding: buffers stay contiguous because users send the
-        // region as one packet (see the iceoryx transport driver).
-        void* data = cur_ptr_;
-        cur_ptr_ = static_cast<char*>(cur_ptr_) + size;
-        return (bufferArray->data[bufferArray->len++] = ibmw_buffer_t{data, size});
+        return (bufferArray->data[bufferArray->len++] = ibmw_buffer_t{region_.Take(size), size});
     }
 
     static void Release(ibmw_buffer_array_t* bufferArray)
@@ -198,7 +226,7 @@ public:
         }
     }
 
-    bool IsOutOfMemory() const { return out_of_memory_; }
+    bool IsOutOfMemory() const { return region_.IsOutOfMemory(); }
 
     static ibmw_buffer_array_allocator_t GenBase(void* ctx)
     {
@@ -217,10 +245,138 @@ public:
     }
 
 private:
-    void* end_ptr_;
-    void* cur_ptr_;
+    FlatBufferRegion region_;
 
-    bool out_of_memory_ = false;
+    const ibmw_buffer_array_allocator_t base_;
+};
+
+// Same flat-region behaviour as FlatBufferArrayAllocator, but the first
+// INLINE_CAPACITY buffer descriptors live inside this object, so a typical
+// message fills its array without touching the heap. Larger arrays move to
+// the heap.
+// Lifetime: an array filled through this allocator must be released through
+// its NativeHandle() (for example by BufferArray) while the allocator is
+// alive; FlatBufferArrayAllocator::Release must not be used on it. The
+// handle stores this object's address, so it can be neither copied nor moved.
+class InlineFlatBufferArrayAllocator {
+public:
+    static constexpr size_t INLINE_CAPACITY = 2;
+
+    InlineFlatBufferArrayAllocator(void* ptr, size_t size) : region_(ptr, size), base_(GenBase(this)) {}
+    ~InlineFlatBufferArrayAllocator() = default;
+
+    InlineFlatBufferArrayAllocator(const InlineFlatBufferArrayAllocator&) = delete;
+    InlineFlatBufferArrayAllocator& operator=(const InlineFlatBufferArrayAllocator&) = delete;
+    InlineFlatBufferArrayAllocator(InlineFlatBufferArrayAllocator&&) = delete;
+    InlineFlatBufferArrayAllocator& operator=(InlineFlatBufferArrayAllocator&&) = delete;
+
+    const ibmw_buffer_array_allocator_t* NativeHandle() const { return &base_; }
+
+    bool Reserve(ibmw_buffer_array_t* bufferArray, size_t newCap)
+    {
+        // C ABI contract: never shrink, and leave the array unchanged on failure.
+        if (newCap <= bufferArray->capacity) {
+            return true;
+        }
+        if (newCap <= INLINE_CAPACITY && TakeInlineStore(bufferArray)) {
+            return true;
+        }
+        return MoveToHeap(bufferArray, newCap);
+    }
+
+    ibmw_buffer_t Allocate(ibmw_buffer_array_t* bufferArray, size_t size)
+    {
+        if (!region_.CanTake(size)) [[unlikely]] {
+            return ibmw_buffer_t{nullptr, 0};
+        }
+
+        // Grow the array before taking the bytes so a failed grow consumes nothing.
+        if (bufferArray->capacity <= bufferArray->len && !TakeInlineStore(bufferArray)) {
+            if (bufferArray->capacity > SIZE_MAX / 2) [[unlikely]] {
+                return ibmw_buffer_t{nullptr, 0};
+            }
+            size_t newCapacity =
+                (bufferArray->capacity < INLINE_CAPACITY) ? INLINE_CAPACITY : (bufferArray->capacity << 1);
+            if (!MoveToHeap(bufferArray, newCapacity)) [[unlikely]] {
+                return ibmw_buffer_t{nullptr, 0};
+            }
+        }
+
+        return (bufferArray->data[bufferArray->len++] = ibmw_buffer_t{region_.Take(size), size});
+    }
+
+    void Release(ibmw_buffer_array_t* bufferArray)
+    {
+        FreeStore(bufferArray->data);
+        bufferArray->data = nullptr;
+        bufferArray->len = 0;
+        bufferArray->capacity = 0;
+    }
+
+    bool IsOutOfMemory() const { return region_.IsOutOfMemory(); }
+
+private:
+    // Points an empty array at the inline store when no other array holds it.
+    bool TakeInlineStore(ibmw_buffer_array_t* bufferArray)
+    {
+        if (bufferArray->data != nullptr || inline_in_use_) {
+            return false;
+        }
+        inline_in_use_ = true;
+        bufferArray->data = inline_store_.data();
+        bufferArray->capacity = INLINE_CAPACITY;
+        return true;
+    }
+
+    bool MoveToHeap(ibmw_buffer_array_t* bufferArray, size_t newCap)
+    {
+        if (newCap > SIZE_MAX / sizeof(ibmw_buffer_t)) [[unlikely]] {
+            return false;
+        }
+
+        ibmw_buffer_t* newData;
+        try {
+            newData = new ibmw_buffer_t[newCap];
+        } catch (...) {
+            return false;
+        }
+
+        std::copy_n(bufferArray->data, bufferArray->len, newData);
+        FreeStore(bufferArray->data);
+        bufferArray->data = newData;
+        bufferArray->capacity = newCap;
+        return true;
+    }
+
+    // Frees heap storage; the inline store is only marked free again.
+    void FreeStore(ibmw_buffer_t* data)
+    {
+        if (data == inline_store_.data()) {
+            inline_in_use_ = false;
+        } else if (data != nullptr) {
+            delete[] data;
+        }
+    }
+
+    static ibmw_buffer_array_allocator_t GenBase(InlineFlatBufferArrayAllocator* self)
+    {
+        return ibmw_buffer_array_allocator_t{
+            .reserve = [](void* ctx, ibmw_buffer_array_t* bufferArray, size_t newCap) -> bool {
+                return static_cast<InlineFlatBufferArrayAllocator*>(ctx)->Reserve(bufferArray, newCap);
+            },
+            .allocate = [](void* ctx, ibmw_buffer_array_t* bufferArray, size_t size) -> ibmw_buffer_t {
+                return static_cast<InlineFlatBufferArrayAllocator*>(ctx)->Allocate(bufferArray, size);
+            },
+            .release =
+                [](void* ctx, ibmw_buffer_array_t* bufferArray) {
+                    static_cast<InlineFlatBufferArrayAllocator*>(ctx)->Release(bufferArray); //
+                },
+            .ctx = self};
+    }
+
+    FlatBufferRegion region_;
+    std::array<ibmw_buffer_t, INLINE_CAPACITY> inline_store_{};
+    bool inline_in_use_ = false;
 
     const ibmw_buffer_array_allocator_t base_;
 };

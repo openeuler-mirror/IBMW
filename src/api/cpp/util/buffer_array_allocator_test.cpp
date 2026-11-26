@@ -17,6 +17,7 @@
 
 #include <cstdint>
 
+#include "cpp/util/buffer.h"
 #include "cpp/util/buffer_array_allocator.h"
 
 namespace ibmw::util {
@@ -123,6 +124,187 @@ TEST(FlatBufferArrayAllocatorTest, ReserveNeverShrinks)
     EXPECT_FALSE(base->reserve(base->ctx, &array, SIZE_MAX));
     EXPECT_EQ(array.data, data);
     FlatBufferArrayAllocator::Release(&array);
+}
+
+namespace {
+
+constexpr size_t REGION_SIZE = 64;
+constexpr size_t SMALL_BUFFER = 8;
+constexpr size_t GROWN_COUNT = 5;
+
+// True when the descriptor array lives inside the allocator object, i.e. in its inline store.
+bool UsesInlineStore(const InlineFlatBufferArrayAllocator& allocator, const ibmw_buffer_array_t& array)
+{
+    const auto* begin = reinterpret_cast<const char*>(&allocator);
+    const auto* data = reinterpret_cast<const char*>(array.data);
+    return data >= begin && data < begin + sizeof(allocator);
+}
+
+} // namespace
+
+TEST(InlineFlatBufferArrayAllocatorTest, FirstBuffersUseInlineStore)
+{
+    char region[REGION_SIZE];
+    InlineFlatBufferArrayAllocator allocator(region, sizeof(region));
+    const auto* base = allocator.NativeHandle();
+    ibmw_buffer_array_t array{nullptr, 0, 0};
+    auto first = base->allocate(base->ctx, &array, SMALL_BUFFER);
+    EXPECT_TRUE(UsesInlineStore(allocator, array));
+    EXPECT_EQ(array.capacity, InlineFlatBufferArrayAllocator::INLINE_CAPACITY);
+    auto second = base->allocate(base->ctx, &array, SMALL_BUFFER);
+    EXPECT_TRUE(UsesInlineStore(allocator, array));
+    EXPECT_EQ(array.len, 2u);
+    EXPECT_EQ(first.data, region);
+    EXPECT_EQ(second.data, region + SMALL_BUFFER);
+    EXPECT_EQ(array.data[1].data, region + SMALL_BUFFER);
+    base->release(base->ctx, &array);
+    EXPECT_EQ(array.data, nullptr);
+    EXPECT_EQ(array.len, 0u);
+    EXPECT_EQ(array.capacity, 0u);
+}
+
+TEST(InlineFlatBufferArrayAllocatorTest, GrowsToHeapAndKeepsBuffers)
+{
+    char region[REGION_SIZE];
+    InlineFlatBufferArrayAllocator allocator(region, sizeof(region));
+    const auto* base = allocator.NativeHandle();
+    ibmw_buffer_array_t array{nullptr, 0, 0};
+    for (size_t ii = 0; ii < GROWN_COUNT; ++ii) {
+        auto buf = base->allocate(base->ctx, &array, ii + 1);
+        ASSERT_NE(buf.data, nullptr);
+    }
+    EXPECT_FALSE(UsesInlineStore(allocator, array));
+    EXPECT_EQ(array.len, GROWN_COUNT);
+    EXPECT_EQ(array.capacity, 8u);
+    size_t offset = 0;
+    for (size_t ii = 0; ii < array.len; ++ii) {
+        EXPECT_EQ(array.data[ii].data, region + offset);
+        EXPECT_EQ(array.data[ii].len, ii + 1);
+        offset += ii + 1;
+    }
+    base->release(base->ctx, &array);
+    EXPECT_EQ(array.data, nullptr);
+    EXPECT_EQ(array.len, 0u);
+    EXPECT_EQ(array.capacity, 0u);
+}
+
+TEST(InlineFlatBufferArrayAllocatorTest, ReserveNeverShrinksAndFailsCleanly)
+{
+    char region[REGION_SIZE];
+    InlineFlatBufferArrayAllocator allocator(region, sizeof(region));
+    const auto* base = allocator.NativeHandle();
+    ibmw_buffer_array_t array{nullptr, 0, 0};
+    base->allocate(base->ctx, &array, SMALL_BUFFER);
+    auto* inlineData = array.data;
+    EXPECT_FALSE(base->reserve(base->ctx, &array, SIZE_MAX));
+    EXPECT_EQ(array.data, inlineData);
+    EXPECT_EQ(array.len, 1u);
+    EXPECT_EQ(array.capacity, InlineFlatBufferArrayAllocator::INLINE_CAPACITY);
+
+    for (int ii = 0; ii < 2; ++ii) {
+        base->allocate(base->ctx, &array, SMALL_BUFFER);
+    }
+    auto* heapData = array.data;
+    EXPECT_TRUE(base->reserve(base->ctx, &array, 1));
+    EXPECT_EQ(array.data, heapData);
+    EXPECT_EQ(array.capacity, 4u);
+    EXPECT_FALSE(base->reserve(base->ctx, &array, SIZE_MAX));
+    EXPECT_EQ(array.data, heapData);
+    EXPECT_EQ(array.len, 3u);
+    EXPECT_EQ(array.data[0].data, region);
+    EXPECT_EQ(array.data[2].data, region + 2 * SMALL_BUFFER);
+    base->release(base->ctx, &array);
+}
+
+TEST(InlineFlatBufferArrayAllocatorTest, ReserveChoosesInlineOrHeap)
+{
+    char region[REGION_SIZE];
+    InlineFlatBufferArrayAllocator allocator(region, sizeof(region));
+    const auto* base = allocator.NativeHandle();
+    ibmw_buffer_array_t small{nullptr, 0, 0};
+    EXPECT_TRUE(base->reserve(base->ctx, &small, InlineFlatBufferArrayAllocator::INLINE_CAPACITY));
+    EXPECT_TRUE(UsesInlineStore(allocator, small));
+    base->release(base->ctx, &small);
+
+    ibmw_buffer_array_t large{nullptr, 0, 0};
+    EXPECT_TRUE(base->reserve(base->ctx, &large, GROWN_COUNT));
+    EXPECT_FALSE(UsesInlineStore(allocator, large));
+    EXPECT_EQ(large.capacity, GROWN_COUNT);
+    base->release(base->ctx, &large);
+}
+
+TEST(InlineFlatBufferArrayAllocatorTest, OversizedAllocationFails)
+{
+    char region[16];
+    InlineFlatBufferArrayAllocator allocator(region, sizeof(region));
+    const auto* base = allocator.NativeHandle();
+    ibmw_buffer_array_t array{nullptr, 0, 0};
+    auto first = base->allocate(base->ctx, &array, 10);
+    EXPECT_EQ(first.data, region);
+    EXPECT_FALSE(allocator.IsOutOfMemory());
+    auto huge = base->allocate(base->ctx, &array, SIZE_MAX - 5);
+    EXPECT_EQ(huge.data, nullptr);
+    EXPECT_TRUE(allocator.IsOutOfMemory());
+    EXPECT_EQ(array.len, 1u);
+    // Out of memory is sticky, even for a size that would fit.
+    auto small = base->allocate(base->ctx, &array, 1);
+    EXPECT_EQ(small.data, nullptr);
+    EXPECT_EQ(array.len, 1u);
+    base->release(base->ctx, &array);
+}
+
+TEST(InlineFlatBufferArrayAllocatorTest, ReuseAfterRelease)
+{
+    char region[REGION_SIZE];
+    InlineFlatBufferArrayAllocator allocator(region, sizeof(region));
+    const auto* base = allocator.NativeHandle();
+    ibmw_buffer_array_t array{nullptr, 0, 0};
+    for (size_t ii = 0; ii < GROWN_COUNT; ++ii) {
+        base->allocate(base->ctx, &array, 1);
+    }
+    EXPECT_FALSE(UsesInlineStore(allocator, array));
+    base->release(base->ctx, &array);
+
+    for (int round = 0; round < 2; ++round) {
+        auto buf = base->allocate(base->ctx, &array, 1);
+        ASSERT_NE(buf.data, nullptr);
+        EXPECT_TRUE(UsesInlineStore(allocator, array));
+        EXPECT_EQ(array.len, 1u);
+        base->release(base->ctx, &array);
+    }
+}
+
+TEST(InlineFlatBufferArrayAllocatorTest, SecondArrayDoesNotShareInlineStore)
+{
+    char region[REGION_SIZE];
+    InlineFlatBufferArrayAllocator allocator(region, sizeof(region));
+    const auto* base = allocator.NativeHandle();
+    ibmw_buffer_array_t first{nullptr, 0, 0};
+    ibmw_buffer_array_t second{nullptr, 0, 0};
+    base->allocate(base->ctx, &first, SMALL_BUFFER);
+    base->allocate(base->ctx, &second, SMALL_BUFFER);
+    EXPECT_TRUE(UsesInlineStore(allocator, first));
+    EXPECT_FALSE(UsesInlineStore(allocator, second));
+    EXPECT_EQ(first.data[0].data, region);
+    EXPECT_EQ(second.data[0].data, region + SMALL_BUFFER);
+    base->release(base->ctx, &second);
+    base->release(base->ctx, &first);
+}
+
+TEST(InlineFlatBufferArrayAllocatorTest, BufferArrayReleasesThroughHandle)
+{
+    char region[REGION_SIZE];
+    InlineFlatBufferArrayAllocator allocator(region, sizeof(region));
+    {
+        BufferArray grown(allocator.NativeHandle());
+        for (size_t ii = 0; ii < GROWN_COUNT; ++ii) {
+            ASSERT_NE(grown.NewBuffer(1).data, nullptr);
+        }
+        EXPECT_EQ(grown.BufferSize(), GROWN_COUNT);
+    }
+    BufferArray reused(allocator.NativeHandle());
+    ASSERT_NE(reused.NewBuffer(1).data, nullptr);
+    EXPECT_TRUE(UsesInlineStore(allocator, *reused.BufferArrayNativeHandle()));
 }
 
 } // namespace ibmw::util
