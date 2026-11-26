@@ -1,7 +1,17 @@
 #!/usr/bin/env python3
-# Copyright (c) 2025-2026, IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
-# All rights reserved.
+# Copyright (c) 2025-2026 IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
 #
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
 # YAML config file generator for ibmw-gen.
 
 """Generate cfg/<app_name>.yaml and cfg/<pkg_name>.yaml config files."""
@@ -279,8 +289,7 @@ def _gen_extensions_section(project: dict, mod_names: list[str],
         if ext.get("name") == "ros2_extension":
             ros2_ext_found = True
 
-    if (not dds_ext_needed and not iceoryx_ext_needed and not shm_ext_needed
-            and not has_ros2_rpc and not user_ext):
+    if not any((dds_ext_needed, iceoryx_ext_needed, shm_ext_needed, has_ros2_rpc, user_ext)):
         return lines
 
     items = list(user_ext)

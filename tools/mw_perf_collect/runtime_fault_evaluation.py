@@ -1,9 +1,21 @@
+# Copyright (c) 2025-2026 IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
 """Fail-closed evaluation and packaging of the managed DDS runtime fault matrix."""
 from __future__ import annotations
 
 import hashlib
 import io
-import json
 import os
 import shutil
 import tarfile
@@ -58,36 +70,37 @@ _EXPECTED_ERRORS = {
 }
 
 
+_ZERO_IDENTITY_COUNTERS = ("stage_invalid_identity", "stage_unsupported_async", "exact_invalid_identity",
+                           "exact_missing_registration", "exact_unsupported_async", "exact_unsupported_multi_handler")
+
+
 def runtime_fault_observation_matches(case_id: str, observation: Mapping[str, Any],
                                       *, exact_finalized: bool,
                                       producer_run_id_matches: bool) -> bool:
     """Pure shared predicate for native and remote fault receipt validation."""
     if case_id not in CASE_IDS:
         return False
-    exclusions_zero = all(observation.get(key) == 0 for key in (
-        "stage_invalid_identity", "stage_unsupported_async", "exact_invalid_identity",
-        "exact_missing_registration", "exact_unsupported_async",
-        "exact_unsupported_multi_handler"))
+    exclusions_zero = all(observation.get(key) == 0 for key in _ZERO_IDENTITY_COUNTERS)
     common = observation.get("stage_dropped_before") == 0 and exclusions_zero
     clean = (observation.get("stage_dropped_after") == 0 and
              observation.get("exact_dropped") == 0)
     return {
         "stage_loss": common and observation.get("stage_dropped_after", 0) > 0 and
-                      observation.get("exact_dropped") == 0 and
-                      observation.get("stage_nonzero_status_count") == 0 and
-                      observation.get("exact_nonzero_status_count") == 0 and producer_run_id_matches and exact_finalized,
+        observation.get("exact_dropped") == 0 and
+        observation.get("stage_nonzero_status_count") == 0 and
+        observation.get("exact_nonzero_status_count") == 0 and producer_run_id_matches and exact_finalized,
         "callback_loss": common and observation.get("stage_dropped_after") == 0 and
-                         observation.get("exact_dropped", 0) > 0 and
-                         observation.get("stage_nonzero_status_count") == 0 and
-                         observation.get("exact_nonzero_status_count") == 0 and producer_run_id_matches and not exact_finalized,
+        observation.get("exact_dropped", 0) > 0 and
+        observation.get("stage_nonzero_status_count") == 0 and
+        observation.get("exact_nonzero_status_count") == 0 and producer_run_id_matches and not exact_finalized,
         "producer_identity_mismatch": common and clean and
-                                      observation.get("stage_nonzero_status_count") == 0 and
-                                      observation.get("exact_nonzero_status_count") == 0 and
-                                      not producer_run_id_matches and exact_finalized,
+        observation.get("stage_nonzero_status_count") == 0 and
+        observation.get("exact_nonzero_status_count") == 0 and
+        not producer_run_id_matches and exact_finalized,
         "stage_status": common and clean and observation.get("stage_nonzero_status_count", 0) > 0 and
-                        observation.get("exact_nonzero_status_count") == 0 and producer_run_id_matches and exact_finalized,
+        observation.get("exact_nonzero_status_count") == 0 and producer_run_id_matches and exact_finalized,
         "callback_status": common and clean and observation.get("stage_nonzero_status_count") == 0 and
-                           observation.get("exact_nonzero_status_count", 0) > 0 and producer_run_id_matches and exact_finalized,
+        observation.get("exact_nonzero_status_count", 0) > 0 and producer_run_id_matches and exact_finalized,
     }[case_id]
 
 
@@ -96,16 +109,19 @@ def _digest(data: bytes) -> str:
 
 
 def _canonical(value: Any) -> bytes:
-    return core._canonical_json_bytes(value, newline=True)
+    return core.canonical_json_bytes(value, newline=True)
 
 
 def _build_identity(resolution: dict[str, Any]) -> tuple[str, dict[str, str]]:
     declarations = resolution.get("declarations")
-    if (resolution.get("schema") != "mw_perf.p0a.resolution_declarations.v1"
-            or resolution.get("registration_contract_version") != _CONTRACT_VERSION
-            or not isinstance(declarations, list)
-            or resolution.get("declaration_sha256") != _digest(
-                core._canonical_json_bytes(declarations))):
+    subject_resolution_declaration_binding_invalid = (
+        resolution.get("schema") != "mw_perf.p0a.resolution_declarations.v1"
+        or resolution.get("registration_contract_version") != _CONTRACT_VERSION
+        or not isinstance(declarations, list)
+        or resolution.get("declaration_sha256") != _digest(
+            core.canonical_json_bytes(declarations))
+    )
+    if subject_resolution_declaration_binding_invalid:
         raise ValueError("subject resolution declaration binding is invalid")
     selected = []
     hashes: dict[str, str] = {}
@@ -130,22 +146,25 @@ def _build_identity(resolution: dict[str, Any]) -> tuple[str, dict[str, str]]:
     selected.sort(key=lambda item: (item["role"], item["name"], item["source"], item["sha256"]))
     formula = {"schema": "mw_perf.p0a.fault_build_identity.v1",
                "runtime_images": selected}
-    return _digest(core._canonical_json_bytes(formula)), hashes
+    return _digest(core.canonical_json_bytes(formula)), hashes
 
 
 def _validate_runtime_resolution(files: Mapping[str, bytes], run_id: str,
                                  declarations: list[dict[str, Any]]) -> None:
     """Bind registered images to the independently archived runtime proof."""
     resolution, raw = _strict_subject_json(files, "capability/resolution.json",
-                                            "runtime resolution")
-    if (resolution.get("schema") != "mw_perf.p0a.resolution.v2"
-            or resolution.get("run_id") != run_id
-            or resolution.get("producer") != "mw_perf_collect"
-            or resolution.get("finalized") is not True
-            or resolution.get("resolved") is not True
-            or resolution.get("conclusion") != "pass"
-            or resolution.get("declaration_sha256") != _digest(
-                core._canonical_json_bytes(resolution.get("declarations")))):
+                                           "runtime resolution")
+    runtime_resolution_declaration_binding_invalid = (
+        resolution.get("schema") != "mw_perf.p0a.resolution.v2"
+        or resolution.get("run_id") != run_id
+        or resolution.get("producer") != "mw_perf_collect"
+        or resolution.get("finalized") is not True
+        or resolution.get("resolved") is not True
+        or resolution.get("conclusion") != "pass"
+        or resolution.get("declaration_sha256") != _digest(
+            core.canonical_json_bytes(resolution.get("declarations")))
+    )
+    if runtime_resolution_declaration_binding_invalid:
         raise ValueError("runtime resolution declaration binding is invalid")
     observations = resolution.get("observations")
     matches = resolution.get("matches")
@@ -155,38 +174,44 @@ def _validate_runtime_resolution(files: Mapping[str, bytes], run_id: str,
         raise ValueError("runtime resolution declarations do not match registration")
     by_id: dict[str, dict[str, Any]] = {}
     for item in observations:
-        if (not isinstance(item, dict) or item.get("run_id") != run_id
-                or item.get("source") not in ("exe", "maps")
-                or item.get("observation_id") != core._observation_id(item)
-                or item.get("observation_id") in by_id
-                or not isinstance(item.get("resolved_path"), str)
-                or not item["resolved_path"].startswith("/")
-                or any(not isinstance(item.get(field), int) or isinstance(item.get(field), bool)
-                       or item[field] < 0 for field in ("device", "inode", "size"))
-                or not isinstance(item.get("sha256"), str)
-                or len(item["sha256"]) != 64
-                or any(ch not in "0123456789abcdef" for ch in item["sha256"])):
+        runtime_resolution_observation_binding_invalid = (
+            not isinstance(item, dict) or item.get("run_id") != run_id
+            or item.get("source") not in ("exe", "maps")
+            or item.get("observation_id") != core.compute_observation_id(item)
+            or item.get("observation_id") in by_id
+            or not isinstance(item.get("resolved_path"), str)
+            or not item["resolved_path"].startswith("/")
+            or any(not isinstance(item.get(field), int) or isinstance(item.get(field), bool)
+                   or item[field] < 0 for field in ("device", "inode", "size"))
+            or not isinstance(item.get("sha256"), str)
+            or len(item["sha256"]) != 64
+            or any(ch not in "0123456789abcdef" for ch in item["sha256"])
+        )
+        if runtime_resolution_observation_binding_invalid:
             raise ValueError("runtime resolution observation binding is invalid")
         by_id[item["observation_id"]] = item
     if observations != sorted(observations, key=lambda item: item["observation_id"]):
         raise ValueError("runtime resolution observations are not canonical")
-    expected_matches = core._resolution_matches(declarations, observations)
+    expected_matches = core.resolution_matches(declarations, observations)
     if matches != expected_matches or any(not item.get("observed") for item in matches):
         raise ValueError("runtime resolution declaration/observation matches are invalid")
     if {identifier for item in matches for identifier in item["observed"]} != set(by_id):
         raise ValueError("runtime resolution observations are not fully bound")
     for declaration, match in zip(declarations, matches):
         observed = [by_id[item] for item in match["observed"]]
-        if (match.get("expected_sha256") != declaration["sha256"]
-                or match.get("expected_path") != declaration["expected_path"]
-                or match.get("expected_device") != declaration["expected_device"]
-                or match.get("expected_inode") != declaration["expected_inode"]
-                or match.get("expected_size") != declaration["expected_size"]
-                or any((item["resolved_path"], item["device"], item["inode"],
-                        item["size"], item["sha256"]) !=
-                       (declaration["expected_path"], declaration["expected_device"],
-                        declaration["expected_inode"], declaration["expected_size"],
-                        declaration["sha256"]) for item in observed)):
+        declaration_observation_binding_invalid = (
+            match.get("expected_sha256") != declaration["sha256"]
+            or match.get("expected_path") != declaration["expected_path"]
+            or match.get("expected_device") != declaration["expected_device"]
+            or match.get("expected_inode") != declaration["expected_inode"]
+            or match.get("expected_size") != declaration["expected_size"]
+            or any((item["resolved_path"], item["device"], item["inode"],
+                    item["size"], item["sha256"]) !=
+                   (declaration["expected_path"], declaration["expected_device"],
+                    declaration["expected_inode"], declaration["expected_size"],
+                    declaration["sha256"]) for item in observed)
+        )
+        if declaration_observation_binding_invalid:
             raise ValueError("runtime resolution declaration/observation binding is invalid")
 
 
@@ -197,8 +222,11 @@ def _archived_payload(object_path: Path) -> tuple[PayloadSnapshot, dict[str, Any
         payload: dict[str, bytes] = {}
         manifest_raw = None
         for member in members:
-            if not member.isreg() or member.mode != 0o600 or member.uid != 0 or member.gid != 0 \
-                    or member.uname or member.gname or member.mtime != 0:
+            tar_metadata_not_canonical = (
+                not member.isreg() or member.mode != 0o600 or member.uid != 0 or member.gid != 0
+                or member.uname or member.gname or member.mtime != 0
+            )
+            if tar_metadata_not_canonical:
                 raise ValueError("runtime companion tar metadata is not canonical")
             stream = archive.extractfile(member)
             if stream is None:
@@ -216,8 +244,8 @@ def _archived_payload(object_path: Path) -> tuple[PayloadSnapshot, dict[str, Any
     if manifest_raw is None or members[0].name != "bundle_manifest.json":
         raise ValueError("runtime companion tar manifest is missing or unordered")
     manifest = _strict_object(manifest_raw, "bundle manifest")
-    expected = ["bundle_manifest.json"] + ["payload/" + name for name in sorted(
-        payload, key=lambda item: item.encode("utf-8"))]
+    ordered = sorted(payload, key=lambda item: item.encode("utf-8"))
+    expected = ["bundle_manifest.json"] + ["payload/" + name for name in ordered]
     if [item.name for item in members] != expected:
         raise ValueError("runtime companion tar member order is not canonical")
     return PayloadSnapshot(payload), manifest, raw
@@ -232,35 +260,41 @@ def _analyze_anchor(files: Mapping[str, bytes], *, anchor_path: Path | None) -> 
         files, "registration/resolution_declarations.json", "anchor resolution declarations")
     contract, contract_raw = _strict_subject_json(
         files, "registration/contract.json", "anchor contract")
-    if core._schema_errors(manifest, _schema("result.schema.v1.json")):
+    if core.json_schema_errors(manifest, _schema("result.schema.v1.json")):
         raise ValueError("anchor root manifest schema is invalid")
-    if core._schema_errors(validation, _schema("validation.schema.v1.json")):
+    if core.json_schema_errors(validation, _schema("validation.schema.v1.json")):
         raise ValueError("anchor validation schema is invalid")
-    if core._schema_errors(evidence, _schema("p0a-evidence-manifest.schema.v1.json")):
+    if core.json_schema_errors(evidence, _schema("p0a-evidence-manifest.schema.v1.json")):
         raise ValueError("anchor evidence manifest schema is invalid")
-    _trusted, trusted_raw = core._trusted_p0a_contract(_CONTRACT_VERSION)
+    _trusted, trusted_raw = core.trusted_p0a_contract(_CONTRACT_VERSION)
     contract_hash = _digest(contract_raw)
-    if (contract_raw != trusted_raw
-            or contract.get("registration_contract_version") != _CONTRACT_VERSION
-            or evidence.get("registration_contract_version") != _CONTRACT_VERSION
-            or evidence.get("registration_contract_sha256") != contract_hash
-            or evidence.get("run_id") != manifest.get("run_id")):
+    anchor_trusted_contract_binding_invalid = (
+        contract_raw != trusted_raw
+        or contract.get("registration_contract_version") != _CONTRACT_VERSION
+        or evidence.get("registration_contract_version") != _CONTRACT_VERSION
+        or evidence.get("registration_contract_sha256") != contract_hash
+        or evidence.get("run_id") != manifest.get("run_id")
+    )
+    if anchor_trusted_contract_binding_invalid:
         raise ValueError("anchor trusted contract binding is invalid")
     trace = manifest.get("dds_comm_trace", {})
     nested = validation.get("p0a_evidence")
     nested_codes = nested.get("failure_codes", []) if isinstance(nested, dict) else []
-    if (manifest.get("run_status") != "completed"
-            or manifest.get("candidate_only") is not True
-            or manifest.get("metric_availability") != "unsupported"
-            or trace.get("status") != "exact_correlated"
-            or "cleanup_error" in manifest
-            or manifest.get("stop_escalated_sigkill") is True
-            or validation.get("valid_for_collection") is not True
-            or validation.get("valid_for_metric") is not False
-            or validation.get("valid_for_comparison") is not False
-            or not isinstance(nested, dict) or nested.get("valid") is not False
-            or "P0A_ARTIFACT" not in nested_codes
-            or "P0A_DDS_COMM_TRACE" in nested_codes):
+    anchor_not_exact_correlated = (
+        manifest.get("run_status") != "completed"
+        or manifest.get("candidate_only") is not True
+        or manifest.get("metric_availability") != "unsupported"
+        or trace.get("status") != "exact_correlated"
+        or "cleanup_error" in manifest
+        or manifest.get("stop_escalated_sigkill") is True
+        or validation.get("valid_for_collection") is not True
+        or validation.get("valid_for_metric") is not False
+        or validation.get("valid_for_comparison") is not False
+        or not isinstance(nested, dict) or nested.get("valid") is not False
+        or "P0A_ARTIFACT" not in nested_codes
+        or "P0A_DDS_COMM_TRACE" in nested_codes
+    )
+    if anchor_not_exact_correlated:
         raise ValueError("anchor is not the required exact-correlated P0A candidate")
     if anchor_path is None:
         with tempfile.TemporaryDirectory(prefix="mw-perf-runtime-anchor-") as temporary:
@@ -272,16 +306,19 @@ def _analyze_anchor(files: Mapping[str, bytes], *, anchor_path: Path | None) -> 
             revalidated = core.validate_dir(validation_path, profile="p0a")
     else:
         revalidated = core.validate_dir(anchor_path, profile="p0a")
-    if not core._validation_matches_current(validation, revalidated):
+    if not core.validation_matches_current(validation, revalidated):
         raise ValueError("archived anchor validation does not equal fresh semantic validation")
     fresh_nested = revalidated.get("p0a_evidence", {})
     fresh_codes = fresh_nested.get("failure_codes", [])
-    if (revalidated.get("valid_for_collection") is not True
-            or revalidated.get("valid_for_metric") is not False
-            or revalidated.get("valid_for_comparison") is not False
-            or fresh_nested.get("valid") is not False
-            or "P0A_ARTIFACT" not in fresh_codes
-            or "P0A_DDS_COMM_TRACE" in fresh_codes):
+    candidate_status_not_preserved = (
+        revalidated.get("valid_for_collection") is not True
+        or revalidated.get("valid_for_metric") is not False
+        or revalidated.get("valid_for_comparison") is not False
+        or fresh_nested.get("valid") is not False
+        or "P0A_ARTIFACT" not in fresh_codes
+        or "P0A_DDS_COMM_TRACE" in fresh_codes
+    )
+    if candidate_status_not_preserved:
         raise ValueError("anchor semantic revalidation did not preserve candidate-only status")
     declarations = resolution.get("declarations")
     if not isinstance(declarations, list):
@@ -327,13 +364,14 @@ def _single(files: Mapping[str, bytes], suffix: str, label: str) -> tuple[str, b
 _PRODUCER_IDENTITY_FIELDS = ("run_id", "capability_id", "path_id", "deployment_mode")
 
 
+def _is_stage_trace_file(name: str, kind: str) -> bool:
+    """A stage (not exact) producer ``kind`` file under raw/comm_trace/."""
+    return name.startswith("raw/comm_trace/") and name.endswith("." + kind) and not name.endswith(".exact." + kind)
+
+
 def _producer_artifacts(files: Mapping[str, bytes], manifest: dict[str, Any]) -> dict[str, Any]:
-    stage_meta_names = sorted(name for name in files if name.startswith("raw/comm_trace/")
-                              and name.endswith(".meta.json")
-                              and not name.endswith(".exact.meta.json"))
-    stage_seal_names = sorted(name for name in files if name.startswith("raw/comm_trace/")
-                              and name.endswith(".seal.json")
-                              and not name.endswith(".exact.seal.json"))
+    stage_meta_names = sorted(name for name in files if _is_stage_trace_file(name, "meta.json"))
+    stage_seal_names = sorted(name for name in files if _is_stage_trace_file(name, "seal.json"))
     if len(stage_meta_names) != 1 or len(stage_seal_names) != 1:
         raise ValueError("subject stage producer metadata is incomplete")
     stage_meta_raw = files[stage_meta_names[0]]
@@ -354,8 +392,7 @@ def _producer_artifacts(files: Mapping[str, bytes], manifest: dict[str, Any]) ->
     if (not isinstance(stream_id, str) or not stream_id
             or any(record.get("stream_id") != stream_id for record in records)):
         raise ValueError("producer stream identity mismatch")
-    stage_names = sorted(name for name in files if name.startswith("raw/comm_trace/")
-                         and name.endswith(".ibct"))
+    stage_names = sorted(name for name in files if name.startswith("raw/comm_trace/") and name.endswith(".ibct"))
     if not stage_names:
         raise ValueError("subject requires at least one stage binary")
     stage_items = [(name, parse_stage_binary(files[name])) for name in stage_names]
@@ -368,18 +405,24 @@ def _producer_artifacts(files: Mapping[str, bytes], manifest: dict[str, Any]) ->
         if (parsed["stream_id"] != stream_id
                 or parsed["meta_sha256"] != _digest(stage_meta_raw)):
             raise ValueError("stage binary/meta hash or stream mismatch")
-        if (parsed["producer_pid"] != stage_meta.get("producer_pid")
-                or parsed["producer_start_time_ticks"] != stage_meta.get(
-                    "producer_start_time_ticks")
-                or parsed["mode"] != stage_meta.get("trace_mode")
-                or parsed["sampling_algorithm"] != stage_meta.get("sampling_algorithm")
-                or parsed["sampling_permyriad"] != stage_meta.get("sampling_permyriad")):
+        producer_identity_mismatch = (
+            parsed["producer_pid"] != stage_meta.get("producer_pid")
+            or parsed["producer_start_time_ticks"] != stage_meta.get(
+                "producer_start_time_ticks")
+            or parsed["mode"] != stage_meta.get("trace_mode")
+            or parsed["sampling_algorithm"] != stage_meta.get("sampling_algorithm")
+            or parsed["sampling_permyriad"] != stage_meta.get("sampling_permyriad")
+        )
+        if producer_identity_mismatch:
             raise ValueError("stage binary/meta producer identity mismatch")
-        if (parsed["segment_index"] != index or parsed["first_ordinal"] != ordinal
-                or parsed["dropped_before"] != prior_dropped
-                or parsed["dropped_after"] < parsed["dropped_before"]
-                or parsed["invalid_identity"] < prior_invalid
-                or parsed["unsupported_async"] < prior_unsupported):
+        segment_counters_mismatch = (
+            parsed["segment_index"] != index or parsed["first_ordinal"] != ordinal
+            or parsed["dropped_before"] != prior_dropped
+            or parsed["dropped_after"] < parsed["dropped_before"]
+            or parsed["invalid_identity"] < prior_invalid
+            or parsed["unsupported_async"] < prior_unsupported
+        )
+        if segment_counters_mismatch:
             raise ValueError("stage binary segment counters or ordinals mismatch")
         ordinal += parsed["record_count"]
         prior_dropped = parsed["dropped_after"]
@@ -400,10 +443,13 @@ def _producer_artifacts(files: Mapping[str, bytes], manifest: dict[str, Any]) ->
     }
     if any(stage_seal.get(key) != value for key, value in stage_checks.items()):
         raise ValueError("stage seal/binary counters or header mismatch")
-    if (stage_seal.get("finalized") is not True or stage_seal.get("sealed") is not True
-            or stage_seal.get("io_error") is not False or stage_seal.get("pending") != 0
-            or stage_seal.get("active_producers") != 0
-            or stage_seal.get("export_discarded") != 0):
+    stage_seal_finalization_mismatch = (
+        stage_seal.get("finalized") is not True or stage_seal.get("sealed") is not True
+        or stage_seal.get("io_error") is not False or stage_seal.get("pending") != 0
+        or stage_seal.get("active_producers") != 0
+        or stage_seal.get("export_discarded") != 0
+    )
+    if stage_seal_finalization_mismatch:
         raise ValueError("stage seal finalization mismatch")
 
     _exact_name, exact_raw = _single(files, ".ibce", "exact binary")
@@ -416,9 +462,12 @@ def _producer_artifacts(files: Mapping[str, bytes], manifest: dict[str, Any]) ->
     if (any(exact.get(field) != exact_meta.get(field) for field in exact_fields[:2])
             or any(exact_seal.get(field) != exact.get(field) for field in exact_fields)):
         raise ValueError("exact seal/binary counters or header mismatch")
-    if (exact_seal.get("sealed") is not True or exact_seal.get("io_error") is not False
-            or exact_seal.get("pending") != 0
-            or not isinstance(exact_seal.get("finalized"), bool)):
+    exact_seal_finalization_mismatch = (
+        exact_seal.get("sealed") is not True or exact_seal.get("io_error") is not False
+        or exact_seal.get("pending") != 0
+        or not isinstance(exact_seal.get("finalized"), bool)
+    )
+    if exact_seal_finalization_mismatch:
         raise ValueError("exact seal finalization mismatch")
     if any(record.get("producer_pid") != manifest.get("pid")
            or record.get("producer_start_time_ticks") != manifest.get("pid_start_time_ticks")
@@ -466,10 +515,7 @@ def _producer_observation(case_id: str, files: Mapping[str, bytes], manifest: di
            or observation[key] < 0 for key in counter_fields):
         raise ValueError("producer loss counters are malformed")
     exact_finalized = exact_seal.get("finalized")
-    exclusions_zero = all(observation[key] == 0 for key in (
-        "stage_invalid_identity", "stage_unsupported_async", "exact_invalid_identity",
-        "exact_missing_registration", "exact_unsupported_async",
-        "exact_unsupported_multi_handler"))
+    exclusions_zero = all(observation[key] == 0 for key in _ZERO_IDENTITY_COUNTERS)
     common = observation["stage_dropped_before"] == 0 and exclusions_zero
     if not runtime_fault_observation_matches(
             case_id, observation, exact_finalized=exact_finalized is True,
@@ -486,32 +532,41 @@ def _analyze_subject(case_id: str, files: Mapping[str, bytes], *, subject_path: 
     resolution, _resolution_raw = _strict_subject_json(
         files, "registration/resolution_declarations.json", "resolution declarations")
     contract, contract_raw = _strict_subject_json(files, "registration/contract.json", "contract")
-    if core._schema_errors(manifest, _schema("result.schema.v1.json")):
+    if core.json_schema_errors(manifest, _schema("result.schema.v1.json")):
         raise ValueError("subject root manifest schema is invalid")
-    if core._schema_errors(validation, _schema("validation.schema.v1.json")):
+    if core.json_schema_errors(validation, _schema("validation.schema.v1.json")):
         raise ValueError("subject validation schema is invalid")
-    if core._schema_errors(evidence, _schema("p0a-evidence-manifest.schema.v1.json")):
+    if core.json_schema_errors(evidence, _schema("p0a-evidence-manifest.schema.v1.json")):
         raise ValueError("subject evidence manifest schema is invalid")
-    _trusted, trusted_raw = core._trusted_p0a_contract(_CONTRACT_VERSION)
+    _trusted, trusted_raw = core.trusted_p0a_contract(_CONTRACT_VERSION)
     contract_hash = _digest(contract_raw)
-    if (contract_raw != trusted_raw or contract.get("registration_contract_version") != _CONTRACT_VERSION
-            or evidence.get("registration_contract_version") != _CONTRACT_VERSION
-            or evidence.get("registration_contract_sha256") != contract_hash
-            or evidence.get("run_id") != manifest.get("run_id")):
+    subject_trusted_contract_binding_invalid = (
+        contract_raw != trusted_raw or contract.get("registration_contract_version") != _CONTRACT_VERSION
+        or evidence.get("registration_contract_version") != _CONTRACT_VERSION
+        or evidence.get("registration_contract_sha256") != contract_hash
+        or evidence.get("run_id") != manifest.get("run_id")
+    )
+    if subject_trusted_contract_binding_invalid:
         raise ValueError("subject trusted contract binding is invalid")
-    if (manifest.get("run_status") != "invalid" or manifest.get("sut_returncode") != 0
-            or manifest.get("candidate_only") is not True
-            or manifest.get("metric_availability") != "unsupported"
-            or manifest.get("dds_comm_trace", {}).get("status") != "invalid"
-            or "cleanup_error" in manifest or manifest.get("stop_escalated_sigkill") is True
-            or "raw/comm_trace/directory_finalization.json" in files):
+    finalization_state_not_graceful_invalid = (
+        manifest.get("run_status") != "invalid" or manifest.get("sut_returncode") != 0
+        or manifest.get("candidate_only") is not True
+        or manifest.get("metric_availability") != "unsupported"
+        or manifest.get("dds_comm_trace", {}).get("status") != "invalid"
+        or "cleanup_error" in manifest or manifest.get("stop_escalated_sigkill") is True
+        or "raw/comm_trace/directory_finalization.json" in files
+    )
+    if finalization_state_not_graceful_invalid:
         raise ValueError("subject runtime finalization state is not the required graceful invalid state")
     nested = validation.get("p0a_evidence")
-    if (validation.get("valid_for_metric") is not False
-            or validation.get("valid_for_comparison") is not False
-            or not isinstance(nested, dict) or nested.get("valid") is not False
-            or not {"P0A_ARTIFACT", "P0A_DDS_COMM_TRACE"}.issubset(
-                nested.get("failure_codes", []))):
+    validation_not_fail_closed = (
+        validation.get("valid_for_metric") is not False
+        or validation.get("valid_for_comparison") is not False
+        or not isinstance(nested, dict) or nested.get("valid") is not False
+        or not {"P0A_ARTIFACT", "P0A_DDS_COMM_TRACE"}.issubset(
+            nested.get("failure_codes", []))
+    )
+    if validation_not_fail_closed:
         raise ValueError("subject validation did not fail closed on DDS comm trace")
     if subject_path is None:
         with tempfile.TemporaryDirectory(prefix="mw-perf-runtime-subject-") as temporary:
@@ -523,7 +578,7 @@ def _analyze_subject(case_id: str, files: Mapping[str, bytes], *, subject_path: 
             revalidated = core.validate_dir(subject_path, profile="p0a")
     else:
         revalidated = core.validate_dir(subject_path, profile="p0a")
-    if not core._validation_matches_current(validation, revalidated):
+    if not core.validation_matches_current(validation, revalidated):
         raise ValueError("archived validation does not equal fresh semantic validation")
     revalidated_nested = revalidated.get("p0a_evidence", {})
     if (revalidated.get("valid_for_metric") is not False
@@ -581,6 +636,10 @@ def _inventory(matrix_id: str, cases: list[dict[str, Any]], trees: Mapping[str, 
     }
 
 
+_ANCHOR_BINDING_FIELDS = ("run_id", "root_manifest_sha256", "evidence_manifest_sha256", "contract",
+                          "archive_tree_sha256")
+
+
 def _report(matrix_id: str, cases: list[dict[str, Any]], subjects_tree: str,
             anchor: dict[str, Any]) -> dict[str, Any]:
     identities = {item["fault_build_identity_sha256"] for item in cases}
@@ -610,9 +669,7 @@ def _report(matrix_id: str, cases: list[dict[str, Any]], subjects_tree: str,
         "matrix_id": matrix_id,
         "cases": cases,
         "subjects_archive_tree_sha256": subjects_tree,
-        "anchor": {key: anchor[key] for key in (
-            "run_id", "root_manifest_sha256", "evidence_manifest_sha256", "contract",
-            "archive_tree_sha256")},
+        "anchor": {key: anchor[key] for key in _ANCHOR_BINDING_FIELDS},
     }
 
 
@@ -703,9 +760,7 @@ def evaluate_runtime_fault_matrix(
             if _source_state(source_fd, source) != initial:
                 raise ValueError("subject changed during semantic evaluation")
         provisional = {"schema": "mw_perf.p0a.runtime_matrix_seed.v1",
-                       "anchor": {key: anchor[key] for key in (
-                           "run_id", "root_manifest_sha256", "evidence_manifest_sha256",
-                           "contract", "archive_tree_sha256")},
+                       "anchor": {key: anchor[key] for key in _ANCHOR_BINDING_FIELDS},
                        "subjects": [{"case_id": case["case_id"],
                                      "subject_run_id": case["subject_run_id"],
                                      "root_manifest_sha256": case["root_manifest_sha256"],
@@ -715,14 +770,14 @@ def evaluate_runtime_fault_matrix(
         matrix_id = "runtime-fault-matrix-" + _digest(_canonical(provisional))[:24]
         inventory = _inventory(matrix_id, cases, trees)
         inventory_raw = _canonical(inventory)
-        if core._schema_errors(inventory, _schema("runtime-matrix-evidence-manifest.schema.v1.json")):
+        if core.json_schema_errors(inventory, _schema("runtime-matrix-evidence-manifest.schema.v1.json")):
             raise RuntimeError("runtime fault evaluator produced an invalid subject inventory")
         subjects_tree = _digest(_canonical({
             "anchor_archive_tree_sha256": anchor["archive_tree_sha256"],
             "subjects_archive_tree_sha256": compute_archive_tree(subject_root)["sha256"],
         }))
         report = _report(matrix_id, cases, subjects_tree, anchor)
-        if core._schema_errors(report, _schema("fault-runtime-matrix-result.schema.v1.json")):
+        if core.json_schema_errors(report, _schema("fault-runtime-matrix-result.schema.v1.json")):
             raise RuntimeError("runtime fault evaluator produced an invalid report")
         report_raw = _canonical(report)
         matrix_manifest = {
@@ -730,7 +785,7 @@ def evaluate_runtime_fault_matrix(
             "report_sha256": _digest(report_raw),
             "evidence_manifest_sha256": _digest(inventory_raw),
         }
-        if core._schema_errors(matrix_manifest, _schema("runtime-matrix-manifest.schema.v1.json")):
+        if core.json_schema_errors(matrix_manifest, _schema("runtime-matrix-manifest.schema.v1.json")):
             raise RuntimeError("runtime fault evaluator produced an invalid matrix manifest")
         for name, data in ((_REPORT_NAME, report_raw), (_MATRIX_MANIFEST, _canonical(matrix_manifest)),
                            (_MATRIX_EVIDENCE, inventory_raw)):
@@ -765,7 +820,8 @@ def evaluate_runtime_fault_matrix(
             os.close(fd)
 
 
-def _validate_payload_snapshot(snapshot: PayloadSnapshot, report: dict[str, Any]) -> tuple[dict[str, Any], bytes, bytes]:
+def _validate_payload_snapshot(snapshot: PayloadSnapshot, report: dict[str, Any]) -> tuple[dict[str, Any], bytes,
+                                                                                           bytes]:
     files = snapshot.files
     expected_top = {_REPORT_NAME, _MATRIX_MANIFEST, _MATRIX_EVIDENCE}
     if (not expected_top.issubset(files)
@@ -776,7 +832,7 @@ def _validate_payload_snapshot(snapshot: PayloadSnapshot, report: dict[str, Any]
         raise ValueError("runtime matrix payload has an unexpected member")
     stored = _strict_object(files[_REPORT_NAME], "runtime matrix report")
     if (stored != report or files[_REPORT_NAME] != _canonical(stored)
-            or core._schema_errors(stored, _schema("fault-runtime-matrix-result.schema.v1.json"))):
+            or core.json_schema_errors(stored, _schema("fault-runtime-matrix-result.schema.v1.json"))):
         raise ValueError("runtime matrix report is not canonical and complete")
     cases = [_analyze_subject(case_id, _files_for_prefix(files, f"subjects/{case_id}"),
                               subject_path=None) for case_id in CASE_IDS]
@@ -789,7 +845,7 @@ def _validate_payload_snapshot(snapshot: PayloadSnapshot, report: dict[str, Any]
              for case_id in CASE_IDS}
     inventory = _inventory(stored["matrix_id"], cases, trees)
     inventory_raw = _canonical(inventory)
-    if (core._schema_errors(inventory, _schema("runtime-matrix-evidence-manifest.schema.v1.json"))
+    if (core.json_schema_errors(inventory, _schema("runtime-matrix-evidence-manifest.schema.v1.json"))
             or files[_MATRIX_EVIDENCE] != inventory_raw):
         raise ValueError("runtime matrix subject inventory does not bind the payload")
     subjects_tree = _digest(_canonical({
@@ -804,7 +860,7 @@ def _validate_payload_snapshot(snapshot: PayloadSnapshot, report: dict[str, Any]
         "report_sha256": _digest(files[_REPORT_NAME]),
         "evidence_manifest_sha256": _digest(inventory_raw),
     }
-    if (core._schema_errors(matrix_manifest, _schema("runtime-matrix-manifest.schema.v1.json"))
+    if (core.json_schema_errors(matrix_manifest, _schema("runtime-matrix-manifest.schema.v1.json"))
             or files[_MATRIX_MANIFEST] != _canonical(matrix_manifest)):
         raise ValueError("runtime matrix manifest does not bind report and inventory")
     return stored, files[_REPORT_NAME], inventory_raw
@@ -817,7 +873,7 @@ def build_runtime_fault_companion(
     """Semantically revalidate and package one immutable matrix payload snapshot."""
     snapshot = capture_payload_snapshot(Path(experiment_root) / "payload")
     stored, report_raw, inventory_raw = _validate_payload_snapshot(snapshot, report)
-    _trusted, contract_raw = core._trusted_p0a_contract(_CONTRACT_VERSION)
+    _trusted, contract_raw = core.trusted_p0a_contract(_CONTRACT_VERSION)
     metadata = {
         "campaign_id": campaign_id,
         "role": "fault_runtime_matrix",
@@ -858,7 +914,7 @@ def validate_runtime_fault_companion(
             raise ValueError("runtime companion object hash is invalid")
         report = _strict_object(snapshot.files[_REPORT_NAME], "runtime matrix report")
         stored, report_raw, inventory_raw = _validate_payload_snapshot(snapshot, report)
-        _trusted, contract_raw = core._trusted_p0a_contract(_CONTRACT_VERSION)
+        _trusted, contract_raw = core.trusted_p0a_contract(_CONTRACT_VERSION)
         bindings = {
             "role": "fault_runtime_matrix",
             "run_id": stored["matrix_id"],
@@ -872,16 +928,18 @@ def validate_runtime_fault_companion(
             raise ValueError("runtime companion descriptor bindings are invalid")
         case_ids = [item.get("case_id") for item in stored.get("cases", [])]
         observations = [item.get("injected_observation") for item in stored.get("cases", [])]
-        if (case_ids != list(CASE_IDS) or len(set(case_ids)) != len(CASE_IDS)
-                or len(observations) != len(CASE_IDS)
-                or stored.get("campaign_classification") != {
-                    "classification": "candidate", "metric_availability": "unsupported",
-                    "valid_for_comparison": False, "failure_code": "P0A_ARTIFACT"}
-                or stored.get("production_build_identity_sha256") ==
-                   stored.get("fault_build_identity_sha256")):
+        runtime_matrix_acceptance_invariants_invalid = (
+            case_ids != list(CASE_IDS) or len(set(case_ids)) != len(CASE_IDS)
+            or len(observations) != len(CASE_IDS)
+            or stored.get("campaign_classification") != {
+                "classification": "candidate", "metric_availability": "unsupported",
+                "valid_for_comparison": False, "failure_code": "P0A_ARTIFACT"}
+            or stored.get("production_build_identity_sha256") ==
+            stored.get("fault_build_identity_sha256")
+        )
+        if runtime_matrix_acceptance_invariants_invalid:
             raise ValueError("runtime matrix acceptance invariants are invalid")
-    except (KeyError, OSError, tarfile.TarError, EOFError, ValueError, TypeError,
-            json.JSONDecodeError, UnicodeError):
+    except (KeyError, OSError, tarfile.TarError, EOFError, ValueError, TypeError):
         codes.add("RUNTIME_FAULT_PAYLOAD")
         return {"valid": False, "failure_codes": sorted(codes), "descriptor": descriptor}
     return {

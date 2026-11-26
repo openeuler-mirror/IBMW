@@ -1,6 +1,17 @@
 #!/usr/bin/env bash
-# Copyright (c) 2025-2026, IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
+# Copyright (c) 2025-2026 IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
 #
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
 # check_red_lines.sh — IBMW transport-decoupling R1-R12 red-line auto checker.
 #
 # 来源/依据：
@@ -115,9 +126,9 @@ fi
 # 2. user-facing 文件集合（R1/R2/R3/R4/R9 共用）
 #─────────────────────────────────────────────
 # user-facing 定义（skill §R1）：
-#   - samples/cpp/**/managed/**/*.{h,cc,hpp,cpp}
-#   - samples/cpp/**/<sample>_gen/src/**/*_module.{h,cc}
-#   - samples/cpp/**/standalone/**/main.cc
+#   - samples/cpp/**/managed/**/*.{h,hpp,cpp}
+#   - samples/cpp/**/<sample>_gen/src/**/*_module.{h,cpp}
+#   - samples/cpp/**/standalone/**/main.cpp
 #
 # 用临时文件存路径列表，避免 xargs 在文件名含空格时崩
 USER_FACING_LIST="$(mktemp)"
@@ -135,28 +146,28 @@ cleanup() {
 }
 trap cleanup EXIT
 
-# managed 目录下所有 .h/.cc/.hpp/.cpp
+# managed 目录下所有 .h/.hpp/.cpp
 find "$SAMPLES_DIR" -type d -name 'managed' -print0 \
-  | xargs -0 -I{} find {} -type f \( -name '*.h' -o -name '*.cc' -o -name '*.hpp' -o -name '*.cpp' \) \
+  | xargs -0 -I{} find {} -type f \( -name '*.h' -o -name '*.hpp' -o -name '*.cpp' \) \
   >> "$USER_FACING_LIST"
 st=("${PIPESTATUS[@]}"); [[ ${st[0]} -eq 0 && ${st[1]} -eq 0 ]] || scan_failed "managed file list (${st[*]})"
 
-# *_gen/src 下的 *_module.{h,cc}
+# *_gen/src 下的 *_module.{h,cpp}
 find "$SAMPLES_DIR" -type d -name '*_gen' -print0 \
-  | xargs -0 -I{} find {}/src -type f \( -name '*_module.h' -o -name '*_module.cc' \) 2>/dev/null \
+  | xargs -0 -I{} find {}/src -type f \( -name '*_module.h' -o -name '*_module.cpp' \) 2>/dev/null \
   >> "$USER_FACING_LIST"
 # 不是每个 *_gen 都有 src/，内层 find 的失败是预期的，只检查外层。
 [[ ${PIPESTATUS[0]} -eq 0 ]] || scan_failed "*_gen directory list"
 
-# standalone main.cc
+# standalone main.cpp
 find "$SAMPLES_DIR" -type d -name 'standalone' -print0 \
-  | xargs -0 -I{} find {} -type f -name 'main.cc' \
+  | xargs -0 -I{} find {} -type f -name 'main.cpp' \
   >> "$USER_FACING_LIST"
 st=("${PIPESTATUS[@]}"); [[ ${st[0]} -eq 0 && ${st[1]} -eq 0 ]] || scan_failed "standalone file list (${st[*]})"
 
 # ibmw-template/ user-facing tree (non-overridden, production scan only).
 # The starter project is a peer of src/ for refactor + red-line purposes
-# (see docs/contributing/architecture-rules.md). Sweep all .h/.cc/.hpp/.cpp under:
+# (see docs/contributing/architecture-rules.md). Sweep all .h/.hpp/.cpp under:
 #   ibmw-template/src/**                            # primary template variants
 #   ibmw-template/my_ibmw_project/src/**            # nested example project
 # Excluding: snapshots/ (build artifacts), any */build/ trees, *.md, cfg/.
@@ -166,7 +177,7 @@ if [[ -z "$SCAN_PATH_OVERRIDE" ]]; then
                    "$IBMW_ROOT/ibmw-template/my_ibmw_project/src"; do
     if [[ -d "$tmpl_root" ]]; then
       find "$tmpl_root" -type f \
-          \( -name '*.h' -o -name '*.cc' -o -name '*.hpp' -o -name '*.cpp' \) \
+          \( -name '*.h' -o -name '*.hpp' -o -name '*.cpp' \) \
           -not -path '*/build/*' -not -path '*/snapshots/*' \
           >> "$USER_FACING_LIST" || scan_failed "template file list: $tmpl_root"
     fi
@@ -174,11 +185,11 @@ if [[ -z "$SCAN_PATH_OVERRIDE" ]]; then
 fi
 
 # --scan-path test mode: synthetic dirs lack the managed/_gen/standalone
-# layout, so fall back to scanning all .h/.cc in the override directory directly.
+# layout, so fall back to scanning all .h/.cpp in the override directory directly.
 # This branch is taken only by the synthetic R8/R12 harness; production runs
 # always populate via the three structural finds above.
 if [[ -n "$SCAN_PATH_OVERRIDE" && ! -s "$USER_FACING_LIST" ]]; then
-  find "$SAMPLES_DIR" -type f \( -name '*.h' -o -name '*.cc' -o -name '*.hpp' -o -name '*.cpp' \) \
+  find "$SAMPLES_DIR" -type f \( -name '*.h' -o -name '*.hpp' -o -name '*.cpp' \) \
     >> "$USER_FACING_LIST" || scan_failed "scan-path file list"
 fi
 
@@ -209,7 +220,7 @@ emit_rule() {
 #
 # 注意：
 #   - 锚点本身（包含 "EXEMPT_BEGIN/END" 字面量的行）仍会出现在文件中；为防止
-#     注释行本身命中其他规则的正则，本函数同时跳过任何含 "IBMW_R*_EXEMPT_*"
+#     注释行本身命中其余规则的正则，本函数同时跳过任何含 "IBMW_R*_EXEMPT_*"
 #     字样的行（视为元数据行）。
 #   - 锚点是 *规则范围豁免*，不是全局豁免。R1 锚点不影响 R2/R3 的检测。
 grep_user_facing() {
@@ -343,7 +354,7 @@ grep_pkg_with_exempt() {
   local st=("${PIPESTATUS[@]}")
   [[ ${st[0]} -eq 0 && ${st[1]} -le 1 ]] || scan_failed "$rule: $file (${st[*]})"
 }
-for f in "$API_DIR/pkg/"*.h "$API_DIR/pkg/"*.cc "$API_DIR/c/"*.h; do
+for f in "$API_DIR/pkg/"*.h "$API_DIR/pkg/"*.cpp "$API_DIR/c/"*.h; do
   [[ "$f" == "$PKG_MAIN" ]] && continue
   grep_pkg_with_exempt "R7" "$f" 'driver_name'
 done
@@ -413,7 +424,7 @@ if [[ "$USER_FACING_COUNT" -gt 0 ]]; then
     has_loaned=$(echo "$stripped" | grep -cE 'LoanedSample[[:space:]]*<' 2>/dev/null || true)
     has_send=$(echo "$stripped"   | grep -cE 'SenderAccess[[:space:]]*<[^>]*>[[:space:]]*::[[:space:]]*Send[[:space:]]*\(' 2>/dev/null || true)
     if [[ "$has_loaned" -gt 0 && "$has_send" -gt 0 ]]; then
-      # 同一文件命中两个 pattern 才视为违规；行号取首个 LoanedSample 命中
+      # 同一文件命中两个 pattern 才视为违规；行号取第一个 LoanedSample 命中
       first_loaned_line=$(echo "$stripped" | grep -nE 'LoanedSample[[:space:]]*<' 2>/dev/null | head -1 | cut -d: -f1)
       first_loaned_content=$(echo "$stripped" | grep -E 'LoanedSample[[:space:]]*<' 2>/dev/null | head -1)
       echo "R8: $f:${first_loaned_line:-?}: (file mixes LoanedSample<> + SenderAccess<>::Send( outside IBMW_HAS_*)" \

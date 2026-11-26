@@ -1,7 +1,17 @@
 #!/usr/bin/env python3
-# Copyright (c) 2026, IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
-# All rights reserved.
+# Copyright (c) 2025-2026 IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
 #
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
 # TOOL-045: the project CMake and configs list every module, so a module the
 # generator cannot emit fails the generation instead of leaving a project that
 # names missing sources. A ROS2 RPC module needs its service.
@@ -35,8 +45,8 @@ class ModuleWithoutGeneratorTest(unittest.TestCase):
     def test_ros2_rpc_with_service_generates_its_sources(self):
         result, generated = self._generate(ROS2_RPC_YAML.read_text())
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("src/rpc_server_module/rpc_server_module.cc", generated)
-        self.assertIn("src/rpc_client_module/rpc_client_module.cc", generated)
+        self.assertIn("src/rpc_server_module/rpc_server_module.cpp", generated)
+        self.assertIn("src/rpc_client_module/rpc_client_module.cpp", generated)
 
     def test_ros2_rpc_without_service_is_refused(self):
         source = ROS2_RPC_YAML.read_text()

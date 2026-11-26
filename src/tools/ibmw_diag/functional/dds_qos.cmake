@@ -1,8 +1,20 @@
-# Copyright (c) 2025-2026, IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
+# Copyright (c) 2025-2026 IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
 if(NOT IBMW_BUILD_DDS_EXTENSION OR NOT IBMW_BUILD_PROTOCOLS)
   message(FATAL_ERROR "Native DDS QoS acceptance requires DDS and protocol types")
 endif()
-add_executable(ibmw_diag_dds_qos_peer ../fixtures/dds_qos_peer.cc)
+add_executable(ibmw_diag_dds_qos_peer ../fixtures/dds_qos_peer.cpp)
 target_link_libraries(ibmw_diag_dds_qos_peer PRIVATE ibmw::api::dds_type_support
   ibmw_schema_common_idl_gencode ${IBMW_FASTDDS_PROVIDER_TARGET})
 add_werror(ibmw_diag_dds_qos_peer)

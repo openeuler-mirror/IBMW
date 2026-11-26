@@ -58,18 +58,18 @@ Time schedule loop iteration 1...
 本 demo 也可以通过 `ibmw-gen` 从
 [`executor_demo.ibmw.yaml`](./executor_demo.ibmw.yaml) 定义生成。
 
-### ibmw-gen 生成 vs 你自己写
+### ibmw-gen 生成 vs 手写
 
-| 生成（自动） | 你自己写 |
+| 生成（自动） | 手写 |
 |-------------------|-----------|
-| `CMakeLists.txt` —— 构建系统 | `executor_module.cc` —— dispatch/strand/timed 逻辑 |
-| `cfg/executor_app.yaml` —— 3 个 executor（thread_pool + strand） | `executor_co_module.cc` —— coroutine 逻辑 |
-| `cfg/executor_co_app.yaml` —— coroutine executor 配置 | `executor_co_loop_module.cc` —— 周期性 loop |
-| `cfg/executor_co_loop_app.yaml` —— 单 executor | `timer_module.cc` —— CreateTimer/Reset/Cancel |
-| `cfg/executor_timer_app.yaml` —— timer executor 配置 | `real_time_module.cc` —— SCHED_FIFO/RR 设置 |
+| `CMakeLists.txt` —— 构建系统 | `executor_module.cpp` —— dispatch/strand/timed 逻辑 |
+| `cfg/executor_app.yaml` —— 3 个 executor（thread_pool + strand） | `executor_co_module.cpp` —— coroutine 逻辑 |
+| `cfg/executor_co_app.yaml` —— coroutine executor 配置 | `executor_co_loop_module.cpp` —— 周期性 loop |
+| `cfg/executor_co_loop_app.yaml` —— 单 executor | `timer_module.cpp` —— CreateTimer/Reset/Cancel |
+| `cfg/executor_timer_app.yaml` —— timer executor 配置 | `real_time_module.cpp` —— SCHED_FIFO/RR 设置 |
 | `cfg/executor_real_time_app.yaml` —— 带 CPU 亲和性的 RT executor | Module `.h` 头文件 |
 | `cfg/*_pkg.yaml` —— 5 份 Pkg 模式配置 | |
-| `src/*/main.cc`、`src/*_pkg/pkg_main.cc` —— 5 个 app + 5 个 pkg 加载器 | |
+| `src/*/main.cpp`、`src/*_pkg/pkg_main.cpp` —— 5 个 app + 5 个 pkg 加载器 | |
 
 ### 生成、构建、运行
 

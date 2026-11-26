@@ -1,17 +1,27 @@
-# Copyright (c) 2025-2026, IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
-# All rights reserved.
+# Copyright (c) 2025-2026 IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
 
 from pathlib import Path
 
 from setuptools import find_packages, setup
 
-package_name = 'ibmw_cli'
-project_root = Path(__file__).resolve().parents[3]
-version = (project_root / 'VERSION').read_text(encoding='utf-8').strip()
+PACKAGE_NAME = 'ibmw_cli'
+PROJECT_ROOT = Path(__file__).resolve().parents[3]
+VERSION = (PROJECT_ROOT / 'VERSION').read_text(encoding='utf-8').strip()
 
 setup(
-    name=package_name,
-    version=version,
+    name=PACKAGE_NAME,
+    version=VERSION,
     packages=find_packages(exclude=['test']),
     install_requires=[
         'PyYAML>=5.4.1',

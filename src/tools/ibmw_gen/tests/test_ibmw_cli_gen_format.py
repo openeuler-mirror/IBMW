@@ -1,7 +1,17 @@
 #!/usr/bin/env python3
-# Copyright (c) 2026, IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
-# All rights reserved.
+# Copyright (c) 2025-2026 IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
 #
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
 # GEN-002: the generated format.sh is a bash script (pipefail) and was run with
 # sh, so `ibmw_cli gen` failed where sh is dash; a missing formatter also failed
 # the whole generation. Both cases now generate the workspace and exit 0.
@@ -47,6 +57,9 @@ def test_generation_succeeds_without_formatters(tmp_path):
     for tool in ("clang-format", "cmake-format", "autopep8"):
         assert f"{tool} not found, skipped" in result.stdout
     assert (out / "CMakeLists.txt").is_file() and (out / "format.sh").is_file()
+    clang_format = (out / ".clang-format").read_text()
+    assert "ColumnLimit: 120" in clang_format and "IndentWidth: 4" in clang_format
+    assert "AfterFunction: true" in clang_format
 
 
 def test_installed_formatters_are_run(tmp_path):

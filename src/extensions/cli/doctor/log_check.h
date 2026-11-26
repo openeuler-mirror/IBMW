@@ -1,4 +1,18 @@
-// Copyright (c) 2025-2026, IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
+/*
+ * Copyright (c) 2025-2026 IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
 #pragma once
 
 #include <map>
@@ -9,15 +23,16 @@
 
 namespace ibmw::cli::doctor {
 struct LogCheckResult {
-  std::string module, actual, expected;
-  CheckStatus status = CheckStatus::kSkipped;
-  std::string message;
+    std::string module;
+    std::string actual;
+    std::string expected;
+    CheckStatus status = CheckStatus::kSkipped;
+    std::string message;
 };
 
 // Compare runtime thresholds with explicit requirements; no assumed default.
 // Requested/expected loggers absent from the response remain UNKNOWN.
-std::vector<LogCheckResult> CheckLogLevels(
-    const std::map<std::string, std::string>& actual,
-    const std::map<std::string, std::string>& expected,
-    const std::vector<std::string>& requested = {});
-}  // namespace ibmw::cli::doctor
+std::vector<LogCheckResult> CheckLogLevels(const std::map<std::string, std::string>& actual,
+                                           const std::map<std::string, std::string>& expected,
+                                           const std::vector<std::string>& requested = {});
+} // namespace ibmw::cli::doctor

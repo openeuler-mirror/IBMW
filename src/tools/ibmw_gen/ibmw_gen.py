@@ -1,7 +1,17 @@
 #!/usr/bin/env python3
-# Copyright (c) 2025-2026, IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
-# All rights reserved.
+# Copyright (c) 2025-2026 IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
 #
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
 # ibmw-gen: IBMW project code generator.
 # Generates a complete, buildable IBMW project from a single .ibmw.yaml file.
 
@@ -10,7 +20,6 @@
 import argparse
 import os
 import sys
-import textwrap
 
 # When installed, generators live in lib/ibmw/ibmw_gen/; when run from source,
 # they live in the same directory as this script.
@@ -23,25 +32,26 @@ if os.path.isdir(os.path.join(_INSTALLED_LIB, "generators")):
 else:
     sys.path.insert(0, _SCRIPT_DIR)
 
-from schema import load_and_validate
-from generators.json_types_gen import (
+from generators.json_types_gen import (  # noqa: E402
     generate_json_type_support_package,
     generate_json_types,
     has_generated_json_types,
     needs_json_custom_types_header,
 )
-from generators.dds_idl_gen import generate_dds_idl_files
-from generators.dds_types_gen import generate_dds_type_bridges
-from generators.dds_rpc_yaml_gen import generate_dds_rpc_yamls
-from generators.module_gen import ModuleGenError, generate_modules
-from generators.user_code import UserCodeError
-from generators.app_gen import generate_app_mains
-from generators.pkg_gen import generate_pkg_mains
-from generators.type_support_pkg_gen import generate_type_support_package_sources
-from generators.config_gen import generate_configs
-from generators.cmake_gen import generate_cmake
-from generators._common import output_file_path
-from generators.action_gen import generate_experimental_actions
+from generators.dds_idl_gen import generate_dds_idl_files  # noqa: E402
+from generators.dds_types_gen import generate_dds_type_bridges  # noqa: E402
+from generators.dds_rpc_yaml_gen import generate_dds_rpc_yamls  # noqa: E402
+from generators.module_gen import ModuleGenError, generate_modules  # noqa: E402
+from generators.user_code import UserCodeError  # noqa: E402
+from generators.app_gen import generate_app_mains  # noqa: E402
+from generators.pkg_gen import generate_pkg_mains  # noqa: E402
+from generators.type_support_pkg_gen import generate_type_support_package_sources  # noqa: E402
+from generators.config_gen import generate_configs  # noqa: E402
+from generators.cmake_gen import generate_cmake  # noqa: E402
+from generators._common import (  # noqa: E402
+    legacy_source_path, legacy_source_references, output_file_path, src_ext, with_license_header)
+from generators.action_gen import generate_experimental_actions  # noqa: E402
+from schema import load_and_validate  # noqa: E402
 
 # Kept equal to the repository VERSION file by tests/test_version_consistency.py.
 __version__ = "0.1.0"
@@ -65,6 +75,7 @@ def _is_always_overwrite(rel_path: str) -> bool:
         "CMakeLists.txt",
         "src/json_types.h",
         "src/json_custom_types.h",
+        "src/json_type_support_pkg_main.cpp",
         "src/json_type_support_pkg_main.cc",
     ):
         return True
@@ -72,12 +83,13 @@ def _is_always_overwrite(rel_path: str) -> bool:
         return True
     if rel_path.startswith("src/experimental_actions/"):
         return True
-    # *_dds_types.h, *_cdr_impl.cc
+    # *_dds_types.h, *_cdr_impl.cpp (or .cc in a project generated before)
     base = os.path.basename(rel_path)
-    if base.endswith("_dds_types.h") or base.endswith("_cdr_impl.cc"):
+    stem, ext = os.path.splitext(base)
+    if base.endswith("_dds_types.h") or (ext in (".cpp", ".cc") and stem.endswith("_cdr_impl")):
         return True
-    # main.cc, pkg_main.cc
-    if base in ("main.cc", "pkg_main.cc", "type_support_pkg_main.cc"):
+    # main.cpp, pkg_main.cpp, type_support_pkg_main.cpp
+    if ext in (".cpp", ".cc") and stem in ("main", "pkg_main", "type_support_pkg_main"):
         return True
     return False
 
@@ -85,7 +97,7 @@ def _is_always_overwrite(rel_path: str) -> bool:
 def _is_user_file(rel_path: str) -> bool:
     """Return True if the file contains user business logic (skip unless --force)."""
     base = os.path.basename(rel_path)
-    return base.endswith(".h") or base.endswith(".cc")
+    return base.endswith((".h", ".cpp", ".cc"))
 
 
 def write_file(output_dir: str, rel_path: str, content: str,
@@ -112,7 +124,7 @@ def write_file(output_dir: str, rel_path: str, content: str,
 
     os.makedirs(os.path.dirname(abs_path), exist_ok=True)
     with open(abs_path, "w", encoding="utf-8") as f:
-        f.write(content)
+        f.write(with_license_header(rel_path, content))
 
     if verbose:
         print(f"  [{action:9s}] {rel_path}")
@@ -131,10 +143,14 @@ def parse_categories(only_str: str | None) -> set[str]:
     parts = {s.strip().lower() for s in only_str.split(",")}
     unknown = parts - ALL_CATEGORIES
     if unknown:
-        print(f"Error: unknown categories: {unknown}", file=sys.stderr)
-        print(f"Valid categories: {sorted(ALL_CATEGORIES)}", file=sys.stderr)
-        sys.exit(1)
+        raise ValueError(f"unknown categories: {unknown}\nValid categories: {sorted(ALL_CATEGORIES)}")
     return parts
+
+
+def _has_target_audit_options(import_args) -> bool:
+    """True when any target artifact audit option of `ibmw-gen import` is set."""
+    return any((import_args.target_artifact, import_args.forbid_prefix, import_args.expected_target_arch,
+                import_args.require_target_audit_pass))
 
 
 # ── Main ─────────────────────────────────────────────────────────────────────
@@ -207,7 +223,8 @@ def main():
         diag_parser.add_argument(
             "--require-known-good",
             action="store_true",
-            help="Fail if collected ROS2/FastDDS/FastCDR versions do not match the known-good matrix (default when a complete combo is collected)",
+            help="Fail if collected ROS2/FastDDS/FastCDR versions do not match the known-good matrix (default when a "
+                 "complete combo is collected)",
         )
         diag_parser.add_argument(
             "--allow-unknown-ros2-dds-combo",
@@ -267,10 +284,9 @@ def main():
                 compatibility["status"] == "complete"
                 and compatibility["matrix_status"] == "unknown_combo"
             )
-            if (
-                (diag_args.require_known_good and compatibility["known_good"] != "yes")
-                or (unknown_complete_combo and not diag_args.allow_unknown_ros2_dds_combo)
-            ):
+            not_known_good = diag_args.require_known_good and compatibility["known_good"] != "yes"
+            unknown_combo_rejected = unknown_complete_combo and not diag_args.allow_unknown_ros2_dds_combo
+            if not_known_good or unknown_combo_rejected:
                 raise InterfaceParseError(
                     "ROS2 compatibility combo is not known-good: "
                     + "; ".join(compatibility["reasons"])
@@ -365,23 +381,27 @@ def main():
             "--ros2-type",
             action="append",
             default=[],
-            help="Installed interface type selector for reference_existing mode; repeatable. Accepts Type, msg/Type, srv/Type, action/Type, or <package>/<kind>/<Type>",
+            help="Installed interface type selector for reference_existing mode; repeatable. Accepts Type, msg/Type, "
+                 "srv/Type, action/Type, or <package>/<kind>/<Type>",
         )
         import_parser.add_argument(
             "--host-tools-prefix",
             default=None,
-            help="Host ROS 2 prefix used only for generator-side discovery/version reporting in reference_existing mode",
+            help="Host ROS 2 prefix used only for generator-side discovery/version reporting in reference_existing "
+                 "mode",
         )
         import_parser.add_argument(
             "--target-runtime-prefix",
             default=None,
-            help="Target runtime/sysroot ROS 2 prefix to record for cross-compile audits; never used for host discovery",
+            help="Target runtime/sysroot ROS 2 prefix to record for cross-compile audits; never used for host "
+                 "discovery",
         )
         import_parser.add_argument(
             "--target-artifact",
             action="append",
             default=[],
-            help="Target artifact to audit for host-prefix leaks and ELF architecture in reference_existing reports; repeatable",
+            help="Target artifact to audit for host-prefix leaks and ELF architecture in reference_existing reports; "
+                 "repeatable",
         )
         import_parser.add_argument(
             "--forbid-prefix",
@@ -398,7 +418,8 @@ def main():
         import_parser.add_argument(
             "--require-target-audit-pass",
             action="store_true",
-            help="Fail reference_existing import if --target-artifact audit finds forbidden prefixes or architecture mismatches",
+            help="Fail reference_existing import if --target-artifact audit finds forbidden prefixes or architecture "
+                 "mismatches",
         )
         import_parser.add_argument(
             "--artifact-only",
@@ -435,16 +456,19 @@ def main():
                 if import_args.ros2_src:
                     raise InterfaceParseError("--list-ros2-interfaces cannot be combined with --ros2-src")
                 if import_args.ros2_workspace and import_args.ros2_prefix:
-                    raise InterfaceParseError("choose either --ros2-prefix installed discovery or --ros2-workspace source discovery, not both")
+                    raise InterfaceParseError("choose either --ros2-prefix installed discovery or --ros2-workspace "
+                                              "source discovery, not both")
                 if import_args.artifact_only:
                     raise InterfaceParseError("--list-ros2-interfaces does not emit artifacts; remove --artifact-only")
                 if import_args.ros2_type:
-                    raise InterfaceParseError("--ros2-type is only valid for artifact imports, not --list-ros2-interfaces")
+                    raise InterfaceParseError("--ros2-type is only valid for artifact imports, not "
+                                              "--list-ros2-interfaces")
                 if import_args.output_dir:
                     raise InterfaceParseError("--output-dir is not used with --list-ros2-interfaces")
                 if import_args.package_name:
-                    raise InterfaceParseError("--package-name is only valid with --ros2-src; use --ros2-package to filter discovery")
-                if import_args.target or import_args.target_artifact or import_args.forbid_prefix or import_args.expected_target_arch or import_args.require_target_audit_pass:
+                    raise InterfaceParseError("--package-name is only valid with --ros2-src; use --ros2-package to "
+                                              "filter discovery")
+                if import_args.target or _has_target_audit_options(import_args):
                     raise InterfaceParseError("artifact target/audit options are not used with --list-ros2-interfaces")
                 if import_args.ros2_workspace:
                     report = emit_workspace_interface_discovery_report(
@@ -465,7 +489,8 @@ def main():
                 ros2_prefix_source = "explicit"
                 if not ros2_prefix:
                     if not import_args.ros2_package:
-                        raise InterfaceParseError("--list-ros2-interfaces requires --ros2-prefix unless --ros2-package can be resolved from sourced ROS2 prefix environment")
+                        raise InterfaceParseError("--list-ros2-interfaces requires --ros2-prefix unless "
+                                                  "--ros2-package can be resolved from sourced ROS2 prefix environment")
                     resolved = resolve_reference_existing_prefix_from_environment(import_args.ros2_package)
                     ros2_prefix = resolved["prefix"]
                     ros2_prefix_source = resolved["source"]
@@ -494,9 +519,11 @@ def main():
                 if not import_args.ros2_package:
                     raise InterfaceParseError("--ros2-workspace artifact import requires --ros2-package")
                 if import_args.ros2_type:
-                    raise InterfaceParseError("--ros2-type is only valid with reference_existing installed package imports")
-                if import_args.target_artifact or import_args.forbid_prefix or import_args.expected_target_arch or import_args.require_target_audit_pass:
-                    raise InterfaceParseError("target artifact audit options are only valid with --ros2-prefix/--ros2-package reference_existing")
+                    raise InterfaceParseError("--ros2-type is only valid with reference_existing installed package "
+                                              "imports")
+                if _has_target_audit_options(import_args):
+                    raise InterfaceParseError("target artifact audit options are only valid with "
+                                              "--ros2-prefix/--ros2-package reference_existing")
                 report = emit_workspace_interface_artifact_package(
                     import_args.ros2_workspace,
                     import_args.ros2_package,
@@ -506,9 +533,11 @@ def main():
                 )
             elif import_args.ros2_prefix or import_args.ros2_package:
                 if import_args.ros2_src:
-                    raise InterfaceParseError("choose either --ros2-src generate_package or --ros2-prefix/--ros2-package reference_existing, not both")
+                    raise InterfaceParseError("choose either --ros2-src generate_package or "
+                                              "--ros2-prefix/--ros2-package reference_existing, not both")
                 if import_args.package_name:
-                    raise InterfaceParseError("--package-name is only valid with --ros2-src; use --ros2-package for reference_existing")
+                    raise InterfaceParseError("--package-name is only valid with --ros2-src; use --ros2-package for "
+                                              "reference_existing")
                 if not import_args.ros2_package:
                     raise InterfaceParseError("reference_existing import requires --ros2-package")
                 ros2_prefix = import_args.ros2_prefix
@@ -533,9 +562,11 @@ def main():
                 )
             else:
                 if import_args.ros2_type:
-                    raise InterfaceParseError("--ros2-type is only valid with --ros2-prefix/--ros2-package reference_existing")
-                if import_args.target_artifact or import_args.forbid_prefix or import_args.expected_target_arch or import_args.require_target_audit_pass:
-                    raise InterfaceParseError("target artifact audit options are only valid with --ros2-prefix/--ros2-package reference_existing")
+                    raise InterfaceParseError("--ros2-type is only valid with --ros2-prefix/--ros2-package "
+                                              "reference_existing")
+                if _has_target_audit_options(import_args):
+                    raise InterfaceParseError("target artifact audit options are only valid with "
+                                              "--ros2-prefix/--ros2-package reference_existing")
                 if not import_args.ros2_src:
                     raise InterfaceParseError("ibmw-gen import requires --ros2-src or --ros2-prefix/--ros2-package")
                 report = emit_rosidl_artifact_package(
@@ -590,7 +621,11 @@ def main():
     output_dir = args.output_dir or os.path.join(".", project["project"]["name"])
     output_dir = os.path.abspath(output_dir)
 
-    categories = parse_categories(args.only)
+    try:
+        categories = parse_categories(args.only)
+    except ValueError as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        sys.exit(1)
 
     if args.verbose or args.dry_run:
         print(f"ibmw-gen v{__version__}")
@@ -602,6 +637,8 @@ def main():
     stats = {"new": 0, "overwrite": 0, "skip": 0}
 
     def emit(rel_path: str, content: str):
+        rel_path = legacy_source_path(output_dir, rel_path)
+        content = legacy_source_references(output_dir, content)
         action = write_file(output_dir, rel_path, content,
                             force=args.force, dry_run=args.dry_run,
                             verbose=args.verbose)
@@ -623,7 +660,7 @@ def main():
             emit("src/json_custom_types.h", content)
         if has_generated_json_types(project):
             content = generate_json_type_support_package(project)
-            emit("src/json_type_support_pkg_main.cc", content)
+            emit(f"src/json_type_support_pkg_main{src_ext()}", content)
 
         # DDS IDL files
         if project.get("dds_types"):

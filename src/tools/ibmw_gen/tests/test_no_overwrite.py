@@ -1,12 +1,22 @@
 #!/usr/bin/env python3
-# Copyright (c) 2025-2026, IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
-# All rights reserved.
+# Copyright (c) 2025-2026 IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
 #
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
 # Smoke test for ibmw-gen "generate once, don't overwrite" behaviour.
 #
 # Scenario:
 #   1. Run ibmw-gen on the quickstart yaml → all files created.
-#   2. Inject a SENTINEL into each user-editable file (.h/.cc under src/<module>/).
+#   2. Inject a SENTINEL into each user-editable file (.h/.cpp under src/<module>/).
 #   3. Re-run ibmw-gen (no --force) → user files keep the sentinel; auto files are fresh.
 #   4. Re-run ibmw-gen --force → all files overwritten, sentinels gone.
 #
@@ -41,7 +51,7 @@ def run_gen(yaml_path: pathlib.Path, output_dir: pathlib.Path,
 
 
 def _find_user_files(output_dir: pathlib.Path) -> list[pathlib.Path]:
-    """Return module .h/.cc files that should be protected from overwrite."""
+    """Return module .h/.cpp files that should be protected from overwrite."""
     user_files = []
     src = output_dir / "src"
     if not src.exists():
@@ -51,12 +61,12 @@ def _find_user_files(output_dir: pathlib.Path) -> list[pathlib.Path]:
             continue
         rel = str(f.relative_to(output_dir))
         basename = f.name
-        # Exclude auto-overwrite files: main.cc, pkg_main.cc, json_*.h
-        if basename in ("main.cc", "pkg_main.cc", "json_types.h", "json_custom_types.h"):
+        # Exclude auto-overwrite files: main.cpp, pkg_main.cpp, json_*.h
+        if basename in ("main.cpp", "pkg_main.cpp", "json_types.h", "json_custom_types.h"):
             continue
-        if basename.endswith("_dds_types.h") or basename.endswith("_cdr_impl.cc"):
+        if basename.endswith("_dds_types.h") or basename.endswith("_cdr_impl.cpp"):
             continue
-        if basename.endswith(".h") or basename.endswith(".cc"):
+        if basename.endswith(".h") or basename.endswith(".cpp"):
             user_files.append(f)
     return sorted(user_files)
 
@@ -76,12 +86,12 @@ def _find_auto_files(output_dir: pathlib.Path) -> list[pathlib.Path]:
     proto = output_dir / "protocol"
     if proto.exists():
         auto.extend(sorted(proto.rglob("*.h")))
-    # main.cc, pkg_main.cc (anywhere under src/)
+    # main.cpp, pkg_main.cpp (anywhere under src/)
     src = output_dir / "src"
     if src.exists():
-        for f in src.rglob("main.cc"):
+        for f in src.rglob("main.cpp"):
             auto.append(f)
-        for f in src.rglob("pkg_main.cc"):
+        for f in src.rglob("pkg_main.cpp"):
             auto.append(f)
     return sorted(set(auto))
 

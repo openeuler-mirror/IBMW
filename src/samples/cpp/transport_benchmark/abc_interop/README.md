@@ -163,7 +163,7 @@ and `IBMW_BUILD_DDS_EXTENSION`, C requires `IBMW_BUILD_ICEORYX_EXTENSION`, and S
 `IBMW_BUILD_SHM_EXTENSION`.
 `cmake --build <build> --target ibmw_abc_smoke` checks target wiring without
 starting middleware; `ibmw_abc_shm_endpoint` is the S part of it.
-`extension_v2_fixture.cc` is untouched.
+`extension_v2_fixture.cpp` is untouched.
 
 `ibmw_abc_matrix` needs A, B, and one ordinary `Send()` lane. With iceoryx built
 it requires A, B, C, and RouDi, whether or not shm is also built. With iceoryx off

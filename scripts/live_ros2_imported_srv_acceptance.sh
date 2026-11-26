@@ -1,5 +1,17 @@
 #!/usr/bin/env bash
-# Copyright (c) 2025-2026, IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
+# Copyright (c) 2025-2026 IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
 # Live bidirectional ROS2 <-> IBMW acceptance for a custom imported .srv package.
 
 set -euo pipefail
@@ -553,14 +565,14 @@ python3 "${ROOT_DIR}/src/tools/ibmw_gen/ibmw_gen.py" \
   -o "${WORK_DIR}/runtime_project" \
   --force
 
-handler_file="${WORK_DIR}/runtime_project/src/set_mode_rpc_server_module/set_mode_rpc_server_module_typesupport.inc.cc"
-client_file="${WORK_DIR}/runtime_project/src/set_mode_rpc_client_module/set_mode_rpc_client_module_typesupport.inc.cc"
-blob_handler_file="${WORK_DIR}/runtime_project/src/blob_echo_rpc_server_module/blob_echo_rpc_server_module_typesupport.inc.cc"
-blob_client_file="${WORK_DIR}/runtime_project/src/blob_echo_rpc_client_module/blob_echo_rpc_client_module_typesupport.inc.cc"
-nested_handler_file="${WORK_DIR}/runtime_project/src/nested_echo_rpc_server_module/nested_echo_rpc_server_module_typesupport.inc.cc"
-nested_client_file="${WORK_DIR}/runtime_project/src/nested_echo_rpc_client_module/nested_echo_rpc_client_module_typesupport.inc.cc"
-batch_handler_file="${WORK_DIR}/runtime_project/src/batch_echo_rpc_server_module/batch_echo_rpc_server_module_typesupport.inc.cc"
-batch_client_file="${WORK_DIR}/runtime_project/src/batch_echo_rpc_client_module/batch_echo_rpc_client_module_typesupport.inc.cc"
+handler_file="${WORK_DIR}/runtime_project/src/set_mode_rpc_server_module/set_mode_rpc_server_module_typesupport.inc.cpp"
+client_file="${WORK_DIR}/runtime_project/src/set_mode_rpc_client_module/set_mode_rpc_client_module_typesupport.inc.cpp"
+blob_handler_file="${WORK_DIR}/runtime_project/src/blob_echo_rpc_server_module/blob_echo_rpc_server_module_typesupport.inc.cpp"
+blob_client_file="${WORK_DIR}/runtime_project/src/blob_echo_rpc_client_module/blob_echo_rpc_client_module_typesupport.inc.cpp"
+nested_handler_file="${WORK_DIR}/runtime_project/src/nested_echo_rpc_server_module/nested_echo_rpc_server_module_typesupport.inc.cpp"
+nested_client_file="${WORK_DIR}/runtime_project/src/nested_echo_rpc_client_module/nested_echo_rpc_client_module_typesupport.inc.cpp"
+batch_handler_file="${WORK_DIR}/runtime_project/src/batch_echo_rpc_server_module/batch_echo_rpc_server_module_typesupport.inc.cpp"
+batch_client_file="${WORK_DIR}/runtime_project/src/batch_echo_rpc_client_module/batch_echo_rpc_client_module_typesupport.inc.cpp"
 require_file "${handler_file}"
 require_file "${client_file}"
 require_file "${blob_handler_file}"

@@ -1,5 +1,17 @@
-// Copyright (c) 2025-2026, IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
-// All rights reserved.
+/*
+ * Copyright (c) 2025-2026 IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 
 #pragma once
 
@@ -15,155 +27,166 @@
 
 namespace ibmw::extensions::ros2_extension {
 
-class Ros2RpcDriver : public runtime::core::service::ServiceDriver,
-                      public ibmw::extension::ServiceClientReadinessV1 {
- public:
-  struct Options {
-    struct QosOptions {
-      /**
-       * @brief history options
-       * @param keep_last: Keep the most recent records (cache up to N records, which can be configured through the queue length option)
-       * @param keep_all: Keep all records (caches all records, but is limited to the maximum resource that can be configured by the underlying middleware)
-       * @param default: System default
-       */
-      std::string history = "default";
+class Ros2RpcDriver : public runtime::core::service::ServiceDriver, public ibmw::extension::ServiceClientReadinessV1 {
+public:
+    struct Options {
+        struct QosOptions {
+            /**
+             * @brief history options
+             * @param keep_last: Keep the most recent records (cache up to N records, which can be configured through
+             * the queue length option)
+             * @param keep_all: Keep all records (caches all records, but is limited to the maximum resource that can be
+             * configured by the underlying middleware)
+             * @param default: System default
+             */
+            std::string history = "default";
 
-      /**
-       * @brief queue depth option (only used with Keep_last)
-       */
-      int32_t depth = 10;
+            /**
+             * @brief queue depth option (only used with Keep_last)
+             */
+            int32_t depth = 10;
 
-      /**
-       * @brief Reliability Options
-       * @param reliable: Reliable (when the message is lost, it will be resent and retransmitted repeatedly to ensure the successful data transmission)
-       * @param best_effort: Try to transfer data but do not guarantee successful transmission, data may be lost when the network is unstable
-       * @param default: System default
-       */
-      std::string reliability = "default";
+            /**
+             * @brief Reliability Options
+             * @param reliable: Reliable (when the message is lost, it will be resent and retransmitted repeatedly to
+             * ensure the successful data transmission)
+             * @param best_effort: Try to transfer data but do not guarantee successful transmission, data may be lost
+             * when the network is unstable
+             * @param default: System default
+             */
+            std::string reliability = "default";
 
-      /**
-       * @brief queue depth option (only used with Keep_last)
-       * @param transient_local: the publisher retains data for late-joining subscribers
-       * @param volatile: no data is retained
-       * @param default: System default
-       */
-      std::string durability = "default";
+            /**
+             * @brief queue depth option (only used with Keep_last)
+             * @param transient_local: the publisher retains data for late-joining subscribers
+             * @param volatile: no data is retained
+             * @param default: System default
+             */
+            std::string durability = "default";
 
-      /**
-       * @brief The maximum amount of time expected between subsequent messages posted to the topic
-       * @param ms Millisecond timestamp. -1 indicates that this parameter is disabled
-       */
-      int64_t deadline = -1;
+            /**
+             * @brief The maximum amount of time expected between subsequent messages posted to the topic
+             * @param ms Millisecond timestamp. -1 indicates that this parameter is disabled
+             */
+            int64_t deadline = -1;
 
-      /**
-       * @brief The maximum amount of time between message being published and received without treating the message as stale or expired (expired messages are silently discarded and never actually received).
-       * @param ms Millisecond timestamp. -1 indicates that this parameter is disabled
-       */
-      int64_t lifespan = -1;
+            /**
+             * @brief The maximum amount of time between message being published and received without treating the
+             * message as stale or expired (expired messages are silently discarded and never actually received).
+             * @param ms Millisecond timestamp. -1 indicates that this parameter is disabled
+             */
+            int64_t lifespan = -1;
 
-      /**
-       * @brief How to determine if the publisher is active
-       * @param automatic: Automatic (ROS2 will judge based on the time interval between message publishing and receiving)
-       * @param manual_by_topic: Publisher needs to declare regularly
-       * @param default: System default
-       */
-      std::string liveliness = "default";
+            /**
+             * @brief How to determine if the publisher is active
+             * @param automatic: Automatic (ROS2 will judge based on the time interval between message publishing and
+             * receiving)
+             * @param manual_by_topic: Publisher needs to declare regularly
+             * @param default: System default
+             */
+            std::string liveliness = "default";
 
-      /**
-       * @brief The duration of the active lease period, if the publisher does not declare active beyond this time, it is considered inactive.
-       * @param ms Millisecond timestamp. -1 indicates that this parameter is disabled
-       */
-      int64_t liveliness_lease_duration = -1;
+            /**
+             * @brief The duration of the active lease period, if the publisher does not declare active beyond this
+             * time, it is considered inactive.
+             * @param ms Millisecond timestamp. -1 indicates that this parameter is disabled
+             */
+            int64_t liveliness_lease_duration = -1;
+        };
+
+        std::string timeout_executor;
+
+        struct ClientOptions {
+            std::string func_name;
+            QosOptions qos;
+            std::string remapping_rule;
+        };
+        std::vector<ClientOptions> clients_options;
+
+        struct ServerOptions {
+            std::string func_name;
+            QosOptions qos;
+            std::string remapping_rule;
+        };
+        std::vector<ServerOptions> servers_options;
     };
 
-    std::string timeout_executor;
+public:
+    Ros2RpcDriver() = default;
+    ~Ros2RpcDriver() override = default;
 
-    struct ClientOptions {
-      std::string func_name;
-      QosOptions qos;
-      std::string remapping_rule;
+    std::string_view Name() const noexcept override { return "ros2"; }
+
+    void Initialize(YAML::Node optionsNode) override;
+    void Start() override;
+    void Shutdown() override;
+    bool IsClientReady(std::string_view module, std::string_view function) const noexcept override;
+
+    std::list<std::pair<std::string, std::string>> GenInitializationReport() const noexcept override;
+
+    void SetServiceCatalog(const runtime::core::service::ServiceCatalog* serviceCatalogPtr) noexcept override
+    {
+        service_catalog_ptr_ = serviceCatalogPtr;
+    }
+
+    bool RegisterServiceFunc(const runtime::core::service::ServiceFuncWrapper& serviceFuncWrapper) noexcept override;
+    bool RegisterClientFunc(const runtime::core::service::ClientFuncWrapper& clientFuncWrapper) noexcept override;
+    void Call(
+        const std::shared_ptr<runtime::core::service::ServiceMessageFrame>& clientCallWrapperPtr) noexcept override;
+
+    void RegisterGetExecutorFunc(const std::function<executor::ExecutorHandle(std::string_view)>& getExecutorFunc);
+
+    void SetNodePtr(const std::shared_ptr<rclcpp::Node>& ros2NodePtr) { ros2_node_ptr_ = ros2NodePtr; }
+
+    static std::string GetRemappedFuncName(const std::string& inputString, const std::string& matchingRule,
+                                           const std::string& remappingRule);
+
+private:
+    static bool CheckRosFunc(std::string_view funcName) { return funcName.starts_with("ros2:"); }
+
+    std::string GetRealRosFuncName(std::string_view funcName, bool encodeName = true)
+    {
+        auto findItr = funcName.find(':');
+        MW_REQUIRE(findItr != std::string::npos, "Input string does not contain delimiter: ':' ");
+        auto rawRosFuncName = funcName.substr(findItr + 1);
+        std::string rosFuncName = encodeName ? Ros2NameEncode(rawRosFuncName) : std::string(rawRosFuncName);
+        return rclcpp::extend_name_with_sub_namespace(rosFuncName, ros2_node_ptr_->get_sub_namespace());
+    }
+
+private:
+    rclcpp::QoS GetQos(const Options::QosOptions& qosOption);
+    template <typename Server, typename ServerMap>
+    bool AddServer(ServerMap& serverMap, const runtime::core::service::ServiceFuncWrapper& serviceFuncWrapper,
+                   const std::string& serverKey, const std::string& remappedFuncName, bool encodeName,
+                   const rclcpp::QoS& qos);
+    template <typename Client, typename ClientMap>
+    bool AddClient(ClientMap& clientMap, const runtime::core::service::ClientFuncWrapper& clientFuncWrapper,
+                   const std::string& clientKey, const std::string& remappedFuncName, bool encodeName,
+                   const rclcpp::QoS& qos);
+
+private:
+    enum class State : uint32_t {
+        kPreInit,
+        kInit,
+        kStart,
+        kShutdown,
     };
-    std::vector<ClientOptions> clients_options;
 
-    struct ServerOptions {
-      std::string func_name;
-      QosOptions qos;
-      std::string remapping_rule;
-    };
-    std::vector<ServerOptions> servers_options;
-  };
+    Options options_;
+    std::atomic<State> state_ = State::kPreInit;
 
- public:
-  Ros2RpcDriver() = default;
-  ~Ros2RpcDriver() override = default;
+    const runtime::core::service::ServiceCatalog* service_catalog_ptr_ = nullptr;
 
-  std::string_view Name() const noexcept override { return "ros2"; }
+    std::function<executor::ExecutorHandle(std::string_view)> get_executor_func_;
+    executor::ExecutorHandle timeout_executor_;
 
-  void Initialize(YAML::Node options_node) override;
-  void Start() override;
-  void Shutdown() override;
-  bool IsClientReady(std::string_view module, std::string_view function) const noexcept override;
+    std::shared_ptr<rclcpp::Node> ros2_node_ptr_;
 
-  std::list<std::pair<std::string, std::string>> GenInitializationReport() const noexcept override;
+    std::unordered_map<std::string, std::shared_ptr<Ros2AdapterServer>> ros2_adapter_server_map_;
+    std::unordered_map<std::string, std::shared_ptr<Ros2AdapterClient>> ros2_adapter_client_map_;
 
-  void SetServiceCatalog(const runtime::core::service::ServiceCatalog* service_catalog_ptr) noexcept override {
-    service_catalog_ptr_ = service_catalog_ptr;
-  }
-
-  bool RegisterServiceFunc(
-      const runtime::core::service::ServiceFuncWrapper& service_func_wrapper) noexcept override;
-  bool RegisterClientFunc(
-      const runtime::core::service::ClientFuncWrapper& client_func_wrapper) noexcept override;
-  void Call(
-      const std::shared_ptr<runtime::core::service::ServiceMessageFrame>& client_call_wrapper_ptr) noexcept override;
-
-  void RegisterGetExecutorFunc(const std::function<executor::ExecutorHandle(std::string_view)>& get_executor_func);
-
-  void SetNodePtr(const std::shared_ptr<rclcpp::Node>& ros2_node_ptr) {
-    ros2_node_ptr_ = ros2_node_ptr;
-  }
-
-  static std::string GetRemappedFuncName(const std::string& input_string, const std::string& matching_rule, const std::string& remapping_rule);
-
- private:
-  static bool CheckRosFunc(std::string_view func_name) {
-    return (func_name.substr(0, 5) == "ros2:");
-  }
-
-  std::string GetRealRosFuncName(std::string_view func_name, bool encode_name = true) {
-    auto find_itr = func_name.find(':');
-    MW_REQUIRE(find_itr != std::string::npos, "Input string does not contain delimiter: ':' ");
-    auto raw_ros_func_name = func_name.substr(find_itr + 1);
-    std::string ros_func_name = encode_name ? Ros2NameEncode(raw_ros_func_name) : std::string(raw_ros_func_name);
-    return rclcpp::extend_name_with_sub_namespace(ros_func_name, ros2_node_ptr_->get_sub_namespace());
-  }
-
- private:
-  rclcpp::QoS GetQos(const Options::QosOptions& qos_option);
-
- private:
-  enum class State : uint32_t {
-    kPreInit,
-    kInit,
-    kStart,
-    kShutdown,
-  };
-
-  Options options_;
-  std::atomic<State> state_ = State::kPreInit;
-
-  const runtime::core::service::ServiceCatalog* service_catalog_ptr_ = nullptr;
-
-  std::function<executor::ExecutorHandle(std::string_view)> get_executor_func_;
-  executor::ExecutorHandle timeout_executor_;
-
-  std::shared_ptr<rclcpp::Node> ros2_node_ptr_;
-
-  std::unordered_map<std::string, std::shared_ptr<Ros2AdapterServer>> ros2_adapter_server_map_;
-  std::unordered_map<std::string, std::shared_ptr<Ros2AdapterClient>> ros2_adapter_client_map_;
-
-  std::unordered_map<std::string, std::shared_ptr<Ros2AdapterWrapperServer>> ros2_adapter_wrapper_server_map_;
-  std::unordered_map<std::string, std::shared_ptr<Ros2AdapterWrapperClient>> ros2_adapter_wrapper_client_map_;
+    std::unordered_map<std::string, std::shared_ptr<Ros2AdapterWrapperServer>> ros2_adapter_wrapper_server_map_;
+    std::unordered_map<std::string, std::shared_ptr<Ros2AdapterWrapperClient>> ros2_adapter_wrapper_client_map_;
 };
 
-}  // namespace ibmw::extensions::ros2_extension
+} // namespace ibmw::extensions::ros2_extension

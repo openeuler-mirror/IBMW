@@ -1,10 +1,20 @@
-# Copyright (c) 2026, IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
-# All rights reserved.
+# Copyright (c) 2025-2026 IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
 
 """Optional per-module `user_code:` snippets spliced into user-code regions.
 
 A module may carry ``user_code: {<region>: <C++ snippet>}``. Each snippet
-replaces the default body (TODO placeholder and stub statements) of the
+replaces the default body (placeholder comment and stub statements) of the
 matching user-code region in the generated module files. Modules without
 ``user_code`` are emitted unchanged.
 """
@@ -45,9 +55,11 @@ _PER_METHOD_REGIONS = {
 }
 # direct_* templates carry a bare placeholder line instead of a marked
 # region; user code replaces that line and is wrapped in region markers.
+# The second text of each entry is the wording of older generator
+# versions; it is still recognised so existing sources keep merging.
 _DIRECT_PLACEHOLDERS = {
-    "publish_body": "// TODO: populate msg fields here",
-    "on_message_body": "// TODO: process msg fields here",
+    "publish_body": ("// Fill in the msg fields here.", "// TODO: populate msg fields here"),
+    "on_message_body": ("// Handle the msg fields here.", "// TODO: process msg fields here"),
 }
 # Regions emitted inside a backslash-continued macro definition.
 _MACRO_REGIONS = {"populate_loaned_message"}
@@ -77,36 +89,34 @@ def validate_user_code(mod: dict) -> None:
     user_code = mod["user_code"]
     if not isinstance(user_code, dict):
         raise UserCodeError(f"Module '{name}': 'user_code' must be a mapping of "
-                         f"region name -> C++ code")
+                            f"region name -> C++ code")
     if mod_type not in ALLOWED_REGIONS:
         raise UserCodeError(f"Module '{name}': 'user_code' is not supported for "
-                         f"module type '{mod_type}'. Supported types: "
-                         f"{sorted(ALLOWED_REGIONS)}")
+                            f"module type '{mod_type}'. Supported types: "
+                            f"{sorted(ALLOWED_REGIONS)}")
     for region, code in user_code.items():
         region_s = str(region)
         base, _, method = region_s.partition(".")
         per_method = base in _PER_METHOD_REGIONS
-        if (base not in ALLOWED_REGIONS[mod_type]
-                or per_method != bool(method)
-                or (method and not _METHOD.match(method))):
+        method_ok = per_method == bool(method) and (not method or _METHOD.match(method))
+        if base not in ALLOWED_REGIONS[mod_type] or not method_ok:
             raise UserCodeError(
                 f"Module '{name}' (type={mod_type}): unknown user_code region "
                 f"'{region_s}'. Allowed regions: {_region_list(mod_type)}")
         if not isinstance(code, str) or not code.strip():
             raise UserCodeError(f"Module '{name}': user_code '{region_s}' must be "
-                             f"a non-empty string of C++ code")
+                                f"a non-empty string of C++ code")
         if _BAD_CHARS.search(code) or "\r" in code:
             raise UserCodeError(f"Module '{name}': user_code '{region_s}' must not "
-                             f"contain control characters")
+                                f"contain control characters")
         for line in code.splitlines():
             stripped = line.strip()
             if _ANCHOR_LINE.match(stripped):
                 raise UserCodeError(
                     f"Module '{name}': user_code '{region_s}' must not contain "
                     f"IBMW marker anchor lines: {stripped!r}")
-            if base in _MACRO_REGIONS and (
-                    "//" in stripped or stripped.startswith("#")
-                    or stripped.endswith("\\")):
+            breaks_macro = "//" in stripped or stripped.startswith("#") or stripped.endswith("\\")
+            if base in _MACRO_REGIONS and breaks_macro:
                 raise UserCodeError(
                     f"Module '{name}': user_code '{region_s}' is emitted inside "
                     f"a macro body; use /* */ comments and no preprocessor "
@@ -149,8 +159,12 @@ def apply_user_code(mod: dict, files: list[tuple[str, str]]) -> list[tuple[str, 
         base, _, method = str(region).partition(".")
         if method:
             stem = f"IBMW_{base.upper()}_{_snake(method).upper()}"
-            begin = lambda line, s=stem: line.strip() == f"// {s}_BEGIN"
-            end = lambda line, s=stem: line.strip() == f"// {s}_END"
+
+            def begin(line, s=stem):
+                return line.strip() == f"// {s}_BEGIN"
+
+            def end(line, s=stem):
+                return line.strip() == f"// {s}_END"
         else:
             pat_b = re.compile(rf"^\s*(?://|/\*) IBMW: user code begin \({base}\)")
             pat_e = re.compile(rf"^\s*(?://|/\*) IBMW: user code end \({base}\)")
@@ -166,9 +180,9 @@ def apply_user_code(mod: dict, files: list[tuple[str, str]]) -> list[tuple[str, 
                 macro_col = len(first.rstrip()) - 1
             texts[fi][bi + 1:ei] = _snippet_lines(code, indent, macro_col)
             continue
-        placeholder = _DIRECT_PLACEHOLDERS.get(base)
-        if str(mod.get("type", "")).startswith("direct_") and placeholder:
-            hit = _find_region(texts, lambda line: line.strip() == placeholder,
+        placeholders = _DIRECT_PLACEHOLDERS.get(base)
+        if str(mod.get("type", "")).startswith("direct_") and placeholders:
+            hit = _find_region(texts, lambda line: line.strip() in placeholders,
                                lambda line: True, label)
             if hit is not None:
                 fi, bi, _ = hit

@@ -1,7 +1,17 @@
 #!/usr/bin/env python3
-# Copyright (c) 2025-2026, IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
-# All rights reserved.
+# Copyright (c) 2025-2026 IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
 #
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
 # Experimental private ROS2 Action proof generator for ibmw-gen.
 
 """Generate private DDS-only Fibonacci Action proof sources."""
@@ -10,7 +20,7 @@ import pathlib
 from collections.abc import Mapping
 from typing import TypedDict, cast
 
-from generators._common import _snake
+from generators._common import _snake, wrap_assign, wrap_call
 
 
 class _ExperimentalAction(TypedDict):
@@ -105,9 +115,9 @@ def _action_specs(project: Mapping[str, object]) -> list[_ExperimentalAction]:
         action_name = action.get("action")
         roles = action.get("roles")
         typed_roles = cast(list[object], roles) if isinstance(roles, list) else []
-        if (isinstance(name, str) and isinstance(action_name, str)
-                and isinstance(transport, str) and isinstance(roles, list)
-                and all(isinstance(role, str) for role in typed_roles)):
+        text_fields_ok = all(isinstance(value, str) for value in (name, action_name, transport))
+        roles_ok = isinstance(roles, list) and all(isinstance(role, str) for role in typed_roles)
+        if text_fields_ok and roles_ok:
             specs.append({
                 "name": name,
                 "action": action_name,
@@ -154,21 +164,23 @@ def _render_typesupport_specialization(meta: _ActionMeta,
     cpp_type = f"{meta['name']}::{impl_path}"
     dds_name = f"{meta['pkg']}::action::dds_::{meta['name']}_{suffix}_"
     ts_ns = meta["ts_ns"]
-    return (
-        f"template <>\n"
-        f"struct Ros2FastTypeTraits<{cpp_type}> {{\n"
-        f'  static constexpr const char* kName = "{dds_name}";\n'
-        f"  static bool Serialize(const {cpp_type}& msg, eprosima::fastcdr::Cdr& cdr) {{\n"
-        f"    return {ts_ns}::cdr_serialize(msg, cdr);\n"
-        f"  }}\n"
-        f"  static bool Deserialize(eprosima::fastcdr::Cdr& cdr, {cpp_type}& msg) {{\n"
-        f"    return {ts_ns}::cdr_deserialize(cdr, msg);\n"
-        f"  }}\n"
-        f"  static size_t Size(const {cpp_type}& msg) {{\n"
-        f"    return {ts_ns}::get_serialized_size(msg, 0);\n"
-        f"  }}\n"
-        f"}};\n"
+    lines = [
+        "template <>",
+        f"struct Ros2FastTypeTraits<{cpp_type}> {{",
+        wrap_assign("    ", "static constexpr const char* kName", f'"{dds_name}"'),
+    ]
+    methods = (
+        ("bool Serialize", [f"const {cpp_type}& msg", "eprosima::fastcdr::Cdr& cdr"], "cdr_serialize", ["msg", "cdr"]),
+        ("bool Deserialize", ["eprosima::fastcdr::Cdr& cdr", f"{cpp_type}& msg"], "cdr_deserialize", ["cdr", "msg"]),
+        ("size_t Size", [f"const {cpp_type}& msg"], "get_serialized_size", ["msg", "0"]),
     )
+    for signature, params, function, args in methods:
+        lines.append(wrap_call("    ", f"static {signature}", params, align=True))
+        lines.append("    {")
+        lines.append(wrap_call("        ", f"return {ts_ns}::{function}", args, ";", align=True))
+        lines.append("    }")
+    lines.append("};")
+    return "\n".join(lines) + "\n"
 
 
 def _render_typesupport_header(meta: _ActionMeta) -> str:
@@ -189,8 +201,20 @@ def _render_typesupport_header(meta: _ActionMeta) -> str:
         for impl_path, suffix in _ACTION_SUBTYPES
     )
     return (
-        "// Copyright (c) 2025-2026, IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.\n"
-        "// All rights reserved.\n"
+        "/*\n"
+        " * Copyright (c) 2025-2026 IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.\n"
+        " * Licensed under the Apache License, Version 2.0 (the \"License\");\n"
+        " * you may not use this file except in compliance with the License.\n"
+        " * You may obtain a copy of the License at\n"
+        " *\n"
+        " *     http://www.apache.org/licenses/LICENSE-2.0\n"
+        " *\n"
+        " * Unless required by applicable law or agreed to in writing, software\n"
+        " * distributed under the License is distributed on an \"AS IS\" BASIS,\n"
+        " * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.\n"
+        " * See the License for the specific language governing permissions and\n"
+        " * limitations under the License.\n"
+        " */\n"
         "\n"
         f"#ifndef {guard}\n"
         f"#define {guard}\n"
@@ -209,7 +233,7 @@ def _render_typesupport_header(meta: _ActionMeta) -> str:
         "\n"
         f"{specializations}"
         "\n"
-        "}  // namespace ibmw::internal::ros2_action_dds\n"
+        "} // namespace ibmw::internal::ros2_action_dds\n"
         "\n"
         f"namespace {meta['sample_ns']} {{\n"
         "\n"
@@ -221,9 +245,9 @@ def _render_typesupport_header(meta: _ActionMeta) -> str:
         "using ibmw::internal::ros2_action_dds::Ros2FastTopicDataType;\n"
         "using ibmw::internal::ros2_action_dds::Ros2FastTypeTraits;\n"
         "\n"
-        f"}}  // namespace {meta['sample_ns']}\n"
+        f"}} // namespace {meta['sample_ns']}\n"
         "\n"
-        f"#endif  // {guard}\n"
+        f"#endif // {guard}\n"
     )
 
 

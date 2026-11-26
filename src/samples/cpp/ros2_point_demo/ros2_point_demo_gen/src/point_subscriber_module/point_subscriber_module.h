@@ -1,7 +1,18 @@
-// Copyright (c) 2025-2026, IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
-// All rights reserved.
+/*
+ * Copyright (c) 2025-2026 IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 
-//
 // IBMW: NOT TRANSPORT-DECOUPLED — direct ros2 API.
 // R10 escape-hatch template (direct_ros2_subscriber):
 // generated code uses ibmw::ros2::transport API directly for ROS2 DDS
@@ -18,27 +29,26 @@
 namespace ros2_point_demo {
 
 class PointSubscriberModule : public ibmw::Module {
- public:
-  PointSubscriberModule() = default;
-  ~PointSubscriberModule() override = default;
+public:
+    PointSubscriberModule() = default;
+    ~PointSubscriberModule() override = default;
 
-  ibmw::ModuleDescriptor Info() const override {
-    return ibmw::ModuleDescriptor{.module_name = "PointSubscriberModule"};
-  }
+    ibmw::ModuleDescriptor Info() const override
+    {
+        return ibmw::ModuleDescriptor{.module_name = "PointSubscriberModule"};
+    }
 
-  bool Setup(ibmw::Runtime core) override;
-  bool Run() override { return true; }
-  void Stop() override;
+    bool Setup(ibmw::Runtime core) override;
+    bool Run() override { return true; }
+    void Stop() override;
 
- private:
-  void OnMessage(
-      ibmw::transport::ContextRef ctx,
-      const std::shared_ptr<const geometry_msgs::msg::Point>& msg);
+private:
+    void OnMessage(ibmw::transport::ContextRef ctx, const std::shared_ptr<const geometry_msgs::msg::Point>& msg);
 
-  auto GetLogger() { return core_.GetLogger(); }
+    auto GetLogger() { return core_.GetLogger(); }
 
-  ibmw::Runtime core_;
-  uint32_t receive_count_{0};
+    ibmw::Runtime core_;
+    uint32_t receive_count_{0};
 };
 
-}  // namespace ros2_point_demo
+} // namespace ros2_point_demo

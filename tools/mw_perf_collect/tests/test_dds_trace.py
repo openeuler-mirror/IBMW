@@ -1,18 +1,34 @@
+# Copyright (c) 2025-2026 IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
 import hashlib
 import json
 import os
 import struct
 import sys
 from pathlib import Path
+from typing import Any, NamedTuple
 
 import pytest
 
 import mw_perf_collect.core as core
 import mw_perf_collect.dds_trace as dds_trace
 from mw_perf_collect.dds_trace import (binary_record_count, confirm_directory_unchanged, parse_binary,
-    derive_communication_delivery, derive_communication_latency, derive_hook_callgraph, derive_identity_trace,
-    derive_normalized_results, derive_trace_quality, scan_directory_fd, validate_directory_files,
-    write_directory_finalization)
+                                       derive_communication_delivery, derive_communication_latency,
+                                       derive_hook_callgraph, derive_identity_trace,
+                                       derive_normalized_results, derive_trace_quality, scan_directory_fd,
+                                       validate_directory_files,
+                                       write_directory_finalization)
 
 
 IDENTITY = {"run_id": "run", "capability_id":
@@ -23,9 +39,9 @@ STREAM = "11" * 16
 
 def _meta(stream=STREAM, pid=123, ticks=456):
     return {"schema": "mw_perf.dds_comm_trace.meta.v1", **IDENTITY, "finalized": True,
-        "stream_id": stream, "producer_pid": pid, "producer_start_time_ticks": ticks,
-        "topology_generation": "generation-1", "topology_sha256": "22" * 32,
-        "trace_mode": "full", "sampling_algorithm": 0, "sampling_permyriad": 10000}
+            "stream_id": stream, "producer_pid": pid, "producer_start_time_ticks": ticks,
+            "topology_generation": "generation-1", "topology_sha256": "22" * 32,
+            "trace_mode": "full", "sampling_algorithm": 0, "sampling_permyriad": 10000}
 
 
 def _record(sequence=1, kind=1, reader=None, status=0, *, writer="33" * 16,
@@ -67,13 +83,13 @@ def _files(*, dropped=0, second=False, records=None):
             meta_raw, segment=1, ordinal=1, records=[_record(2)], dropped=dropped)
         count = 2
     seal = {"schema": "mw_perf.dds_comm_trace.seal.v1", **IDENTITY,
-        "finalized": True, "stream_id": STREAM, "producer_pid": 123,
-        "producer_start_time_ticks": 456, "trace_mode": "full",
-        "sampling_algorithm": 0, "sampling_permyriad": 10000,
-        "segment_count": 2 if second else 1, "record_count": count, "exported": count,
-        "dropped": dropped, "invalid_identity": 0, "unsupported_async": 0,
-        "export_discarded": 0, "io_error": False, "pending": 0,
-        "active_producers": 0, "sealed": True}
+            "finalized": True, "stream_id": STREAM, "producer_pid": 123,
+            "producer_start_time_ticks": 456, "trace_mode": "full",
+            "sampling_algorithm": 0, "sampling_permyriad": 10000,
+            "segment_count": 2 if second else 1, "record_count": count, "exported": count,
+            "dropped": dropped, "invalid_identity": 0, "unsupported_async": 0,
+            "export_discarded": 0, "io_error": False, "pending": 0,
+            "active_producers": 0, "sealed": True}
     binaries["stream.seal.json"] = json.dumps(seal, separators=(",", ":")).encode()
     return binaries
 
@@ -115,9 +131,9 @@ def _exact_files(*, stage_records=None, exact_records=None, stage_segments=None,
         files["stream.seal.json"] = json.dumps(seal, separators=(",", ":")).encode()
     payload = b"".join(exact_records)
     meta = {"schema": "mw_perf.dds_exact_callback.meta.v1", **IDENTITY,
-        "finalized": True, "stream_id": exact_stream, "producer_pid": 123,
-        "producer_start_time_ticks": 456, "topology_generation": "generation-1",
-        "topology_sha256": "22" * 32, "trace_mode": "full", "record_size": 72}
+            "finalized": True, "stream_id": exact_stream, "producer_pid": 123,
+            "producer_start_time_ticks": 456, "topology_generation": "generation-1",
+            "topology_sha256": "22" * 32, "trace_mode": "full", "record_size": 72}
     meta_raw = json.dumps(meta, separators=(",", ":")).encode()
     header = bytearray(160)
     header[:8] = b"IBMWDCE\0"
@@ -129,12 +145,12 @@ def _exact_files(*, stage_records=None, exact_records=None, stage_segments=None,
     struct.pack_into("<Q", header, 80, len(exact_records))
     header[128:160] = hashlib.sha256(payload).digest()
     seal = {"schema": "mw_perf.dds_exact_callback.seal.v1", **IDENTITY,
-        "finalized": True, "stream_id": exact_stream, "producer_pid": 123,
-        "producer_start_time_ticks": 456, "trace_mode": "full",
-        "record_count": len(exact_records), "dropped": 0, "invalid_identity": 0,
-        "missing_registration": 0, "unsupported_async": 0,
-        "unsupported_multi_handler": 0, "pending": 0, "io_error": False,
-        "sealed": True}
+            "finalized": True, "stream_id": exact_stream, "producer_pid": 123,
+            "producer_start_time_ticks": 456, "trace_mode": "full",
+            "record_count": len(exact_records), "dropped": 0, "invalid_identity": 0,
+            "missing_registration": 0, "unsupported_async": 0,
+            "unsupported_multi_handler": 0, "pending": 0, "io_error": False,
+            "sealed": True}
     files.update({"trace.exact.meta.json": meta_raw,
                   "trace.ibce": bytes(header) + payload,
                   "trace.exact.seal.json": json.dumps(seal, separators=(",", ":")).encode()})
@@ -142,27 +158,28 @@ def _exact_files(*, stage_records=None, exact_records=None, stage_segments=None,
 
 
 def _validate(files, **kwargs):
-    contract, _ = core._trusted_p0a_contract("mw_perf.p0a_contract.v2")
+    contract, _ = core.trusted_p0a_contract("mw_perf.p0a_contract.v2")
     return validate_directory_files(files, contract["artifact_schemas"],
-        core._schema_errors, IDENTITY, run_type="stage_run", measurement_kind="stage_only",
-        producer_pid=123, producer_start_time_ticks=456,
-        topology_generation="generation-1", topology_sha256="22" * 32, **kwargs)
+                                    core.json_schema_errors, IDENTITY, run_type="stage_run",
+                                    measurement_kind="stage_only",
+                                    producer_pid=123, producer_start_time_ticks=456,
+                                    topology_generation="generation-1", topology_sha256="22" * 32, **kwargs)
 
 
 def _validate_exact(files):
-    contract, _ = core._trusted_p0a_contract("mw_perf.p0a_contract.v2")
+    contract, _ = core.trusted_p0a_contract("mw_perf.p0a_contract.v2")
     return validate_directory_files(files, contract["artifact_schemas"],
-        core._schema_errors, IDENTITY, run_type="exact_run",
-        measurement_kind="exact_correlated", producer_pid=123,
-        producer_start_time_ticks=456, topology_generation="generation-1",
-        topology_sha256="22" * 32)
+                                    core.json_schema_errors, IDENTITY, run_type="exact_run",
+                                    measurement_kind="exact_correlated", producer_pid=123,
+                                    producer_start_time_ticks=456, topology_generation="generation-1",
+                                    topology_sha256="22" * 32)
 
 
 def _derive_identity(files):
-    contract, _ = core._trusted_p0a_contract("mw_perf.p0a_contract.v4")
-    return derive_identity_trace(files, contract["artifact_schemas"], core._schema_errors,
-        IDENTITY, producer_pid=123, producer_start_time_ticks=456,
-        topology_generation="generation-1", topology_sha256="22" * 32)
+    contract, _ = core.trusted_p0a_contract("mw_perf.p0a_contract.v4")
+    return derive_identity_trace(files, contract["artifact_schemas"], core.json_schema_errors,
+                                 IDENTITY, producer_pid=123, producer_start_time_ticks=456,
+                                 topology_generation="generation-1", topology_sha256="22" * 32)
 
 
 def _normalized_inputs(files):
@@ -176,15 +193,15 @@ def _normalized_inputs(files):
          "expected_device": 1, "expected_inode": 3, "expected_size": 4},
     ]
     resolution = {"schema": "mw_perf.p0a.resolution.v2", **IDENTITY,
-        "declaration_sha256": hashlib.sha256(dds_trace._canonical_bytes(
-            declarations)).hexdigest(), "declarations": declarations,
-        "matches": [
-            {"role": item["role"], "name": item["name"], "source": item["source"],
-             "expected_path": item["expected_path"], "expected_sha256": item["sha256"],
-             "expected_device": item["expected_device"],
-             "expected_inode": item["expected_inode"], "expected_size": item["expected_size"],
-             "observed": [("cc" if item["role"] == "sut" else "dd") * 32]}
-            for item in declarations]}
+                  "declaration_sha256": hashlib.sha256(dds_trace._canonical_bytes(
+                      declarations)).hexdigest(), "declarations": declarations,
+                  "matches": [
+                      {"role": item["role"], "name": item["name"], "source": item["source"],
+                       "expected_path": item["expected_path"], "expected_sha256": item["sha256"],
+                       "expected_device": item["expected_device"],
+                       "expected_inode": item["expected_inode"], "expected_size": item["expected_size"],
+                       "observed": [("cc" if item["role"] == "sut" else "dd") * 32]}
+                      for item in declarations]}
     resolution_bytes = dds_trace._canonical_bytes(resolution, newline=True)
     hook = derive_hook_callgraph(identity, resolution, resolution_bytes,
                                  registration_contract_sha256="ee" * 32)
@@ -192,11 +209,13 @@ def _normalized_inputs(files):
 
 
 def test_binary_parser_validates_header_payload_and_events():
-    files = _files(); raw = files["stream.000000.ibct"]
+    files = _files()
+    raw = files["stream.000000.ibct"]
     assert binary_record_count(raw) == 1
     assert parse_binary(raw)["events"][0]["kind"] == "publish"
     for offset in (0, 8, 10, 12, 14, 16, 17, 136):
-        changed = bytearray(raw); changed[offset] ^= 1
+        changed = bytearray(raw)
+        changed[offset] ^= 1
         with pytest.raises(ValueError):
             parse_binary(bytes(changed))
     with pytest.raises(ValueError):
@@ -204,16 +223,23 @@ def test_binary_parser_validates_header_payload_and_events():
 
 
 def test_binary_parser_rejects_count_timestamp_guid_and_duplicate_stage():
-    files = _files(); raw = files["stream.000000.ibct"]
-    changed = bytearray(raw); struct.pack_into("<Q", changed, 96, 2)
-    with pytest.raises(ValueError): parse_binary(bytes(changed))
+    files = _files()
+    raw = files["stream.000000.ibct"]
+    changed = bytearray(raw)
+    struct.pack_into("<Q", changed, 96, 2)
+    with pytest.raises(ValueError):
+        parse_binary(bytes(changed))
     meta_raw = files["stream.meta.json"]
     with pytest.raises(ValueError):
         parse_binary(_binary(meta_raw, records=[_record(), _record()]))
-    bad = bytearray(_record()); struct.pack_into("<Q", bad, 8, 9)
-    with pytest.raises(ValueError): parse_binary(_binary(meta_raw, records=[bytes(bad)]))
-    bad = bytearray(_record()); bad[16:32] = b"\0" * 16
-    with pytest.raises(ValueError): parse_binary(_binary(meta_raw, records=[bytes(bad)]))
+    bad = bytearray(_record())
+    struct.pack_into("<Q", bad, 8, 9)
+    with pytest.raises(ValueError):
+        parse_binary(_binary(meta_raw, records=[bytes(bad)]))
+    bad = bytearray(_record())
+    bad[16:32] = b"\0" * 16
+    with pytest.raises(ValueError):
+        parse_binary(_binary(meta_raw, records=[bytes(bad)]))
 
 
 def test_binary_parser_accepts_failure_status_and_rejects_unknown_status():
@@ -229,11 +255,13 @@ def test_binary_parser_requires_frozen_sampling_algorithm_and_rate():
     raw = bytearray(_files()["stream.000000.ibct"])
     raw[168] = 1
     for algorithm, permyriad in ((2, 625), (1, 624), (1, 626)):
-        changed = bytearray(raw); changed[169] = algorithm
+        changed = bytearray(raw)
+        changed[169] = algorithm
         struct.pack_into("<H", changed, 170, permyriad)
         with pytest.raises(ValueError, match="sampling"):
             parse_binary(bytes(changed))
-    raw[169] = 1; struct.pack_into("<H", raw, 170, 625)
+    raw[169] = 1
+    struct.pack_into("<H", raw, 170, 625)
     assert parse_binary(bytes(raw))["mode"] == "sampled"
 
 
@@ -241,36 +269,49 @@ def test_directory_validation_reconciles_segments_meta_seal_and_loss():
     result = _validate(_files(second=True))
     assert result["record_count"] == 2 and result["segment_count"] == 2
     files = _files(second=True)
-    changed = bytearray(files["stream.000001.ibct"]); struct.pack_into("<Q", changed, 88, 9)
-    payload = changed[256:]; changed[136:168] = hashlib.sha256(payload).digest()
+    changed = bytearray(files["stream.000001.ibct"])
+    struct.pack_into("<Q", changed, 88, 9)
+    payload = changed[256:]
+    changed[136:168] = hashlib.sha256(payload).digest()
     files["stream.000001.ibct"] = bytes(changed)
-    with pytest.raises(ValueError, match="ordinal"): _validate(files)
-    with pytest.raises(ValueError, match="zero-loss"): _validate(_files(dropped=1))
+    with pytest.raises(ValueError, match="ordinal"):
+        _validate(files)
+    with pytest.raises(ValueError, match="zero-loss"):
+        _validate(_files(dropped=1))
     files = _files(second=True)
-    changed = bytearray(files["stream.000001.ibct"]); struct.pack_into("<Q", changed, 104, 1)
+    changed = bytearray(files["stream.000001.ibct"])
+    struct.pack_into("<Q", changed, 104, 1)
     files["stream.000001.ibct"] = bytes(changed)
-    with pytest.raises(ValueError, match="counters"): _validate(files)
+    with pytest.raises(ValueError, match="counters"):
+        _validate(files)
 
 
 def test_directory_validation_rejects_meta_swap_seal_mismatch_and_exact_claims():
-    files = _files(); swapped = dict(files)
+    files = _files()
+    swapped = dict(files)
     swapped["stream.meta.json"] = json.dumps(_meta(pid=999), separators=(",", ":")).encode()
-    with pytest.raises(ValueError): _validate(swapped)
-    mismatch = _files(); seal = json.loads(mismatch["stream.seal.json"])
-    seal["exported"] = 2; mismatch["stream.seal.json"] = json.dumps(seal).encode()
-    with pytest.raises(ValueError, match="seal/header"): _validate(mismatch)
-    contract, _ = core._trusted_p0a_contract("mw_perf.p0a_contract.v2")
+    with pytest.raises(ValueError):
+        _validate(swapped)
+    mismatch = _files()
+    seal = json.loads(mismatch["stream.seal.json"])
+    seal["exported"] = 2
+    mismatch["stream.seal.json"] = json.dumps(seal).encode()
+    with pytest.raises(ValueError, match="seal/header"):
+        _validate(mismatch)
+    contract, _ = core.trusted_p0a_contract("mw_perf.p0a_contract.v2")
     with pytest.raises(ValueError, match="required exact"):
-        validate_directory_files(_files(), contract["artifact_schemas"], core._schema_errors,
-            IDENTITY, run_type="exact_run", measurement_kind="exact_correlated")
+        validate_directory_files(_files(), contract["artifact_schemas"], core.json_schema_errors,
+                                 IDENTITY, run_type="exact_run", measurement_kind="exact_correlated")
     with pytest.raises(ValueError, match="stage_only"):
-        validate_directory_files(_files(), contract["artifact_schemas"], core._schema_errors,
-            IDENTITY, run_type="stage_run", measurement_kind="exact_correlated")
+        validate_directory_files(_files(), contract["artifact_schemas"], core.json_schema_errors,
+                                 IDENTITY, run_type="stage_run", measurement_kind="exact_correlated")
     with pytest.raises(ValueError, match="stage_only"):
-        validate_directory_files(_files(), contract["artifact_schemas"], core._schema_errors,
-            IDENTITY, run_type="stage_run", measurement_kind="arbitrary")
-    ordinal = _files(); changed = bytearray(ordinal["stream.000000.ibct"])
-    struct.pack_into("<Q", changed, 88, 1); ordinal["stream.000000.ibct"] = bytes(changed)
+        validate_directory_files(_files(), contract["artifact_schemas"], core.json_schema_errors,
+                                 IDENTITY, run_type="stage_run", measurement_kind="arbitrary")
+    ordinal = _files()
+    changed = bytearray(ordinal["stream.000000.ibct"])
+    struct.pack_into("<Q", changed, 88, 1)
+    ordinal["stream.000000.ibct"] = bytes(changed)
     with pytest.raises(ValueError, match="not zero"):
         _validate(ordinal)
 
@@ -402,23 +443,23 @@ def test_identity_v2_fanout_has_canonical_delivery_order():
 def test_hook_callgraph_v2_derivation_is_deterministic_and_semantic_only():
     identity = _derive_identity(_exact_files(exact_records=[_exact_record(registration=73)]))
     declaration = {"role": "sut", "name": "candidate", "source": "exe",
-        "expected_path": "/offline/candidate", "sha256": "aa" * 32,
-        "expected_device": 1, "expected_inode": 2, "expected_size": 3}
+                   "expected_path": "/offline/candidate", "sha256": "aa" * 32,
+                   "expected_device": 1, "expected_inode": 2, "expected_size": 3}
     extension = {"role": "extension", "name": "ibmw_dds_extension", "source": "maps",
-        "expected_path": "/offline/extension.so", "sha256": "dd" * 32,
-        "expected_device": 1, "expected_inode": 3, "expected_size": 4}
+                 "expected_path": "/offline/extension.so", "sha256": "dd" * 32,
+                 "expected_device": 1, "expected_inode": 3, "expected_size": 4}
     declarations = [declaration, extension]
     resolution = {"schema": "mw_perf.p0a.resolution.v2", **IDENTITY,
-        "declaration_sha256": hashlib.sha256(dds_trace._canonical_bytes(
-            declarations)).hexdigest(), "declarations": declarations,
-        "matches": [{"role": "sut", "name": "candidate", "source": "exe",
-            "expected_path": "/offline/candidate", "expected_sha256": "aa" * 32,
-            "expected_device": 1, "expected_inode": 2, "expected_size": 3,
-            "observed": ["bb" * 32]},
-            {"role": "extension", "name": "ibmw_dds_extension", "source": "maps",
-             "expected_path": "/offline/extension.so", "expected_sha256": "dd" * 32,
-             "expected_device": 1, "expected_inode": 3, "expected_size": 4,
-             "observed": ["ee" * 32]}]}
+                  "declaration_sha256": hashlib.sha256(dds_trace._canonical_bytes(
+                      declarations)).hexdigest(), "declarations": declarations,
+                  "matches": [{"role": "sut", "name": "candidate", "source": "exe",
+                               "expected_path": "/offline/candidate", "expected_sha256": "aa" * 32,
+                               "expected_device": 1, "expected_inode": 2, "expected_size": 3,
+                               "observed": ["bb" * 32]},
+                              {"role": "extension", "name": "ibmw_dds_extension", "source": "maps",
+                               "expected_path": "/offline/extension.so", "expected_sha256": "dd" * 32,
+                               "expected_device": 1, "expected_inode": 3, "expected_size": 4,
+                               "observed": ["ee" * 32]}]}
     resolution_bytes = dds_trace._canonical_bytes(resolution, newline=True)
     first = derive_hook_callgraph(identity, resolution, resolution_bytes,
                                   registration_contract_sha256="cc" * 32)
@@ -427,8 +468,8 @@ def test_hook_callgraph_v2_derivation_is_deterministic_and_semantic_only():
     assert first["bytes"] == second["bytes"]
     assert first["bytes"].endswith(b"\n")
     value = first["value"]
-    contract, _ = core._trusted_p0a_contract("mw_perf.p0a_contract.v5")
-    assert not core._schema_errors(
+    contract, _ = core.trusted_p0a_contract("mw_perf.p0a_contract.v5")
+    assert not core.json_schema_errors(
         value, contract["artifact_schemas"]["mw_perf.p0a.hook_callgraph.v2"])
     assert value["claim"] == {
         "kind": "semantic_boundary_chain", "threat_model": "cooperative_sut",
@@ -447,15 +488,15 @@ def test_hook_callgraph_v2_derivation_is_deterministic_and_semantic_only():
 def test_hook_callgraph_v2_requires_sut_and_extension_runtime_bindings():
     identity = _derive_identity(_exact_files())
     declaration = {"role": "sut", "name": "candidate", "source": "exe",
-        "expected_path": "/offline/candidate", "sha256": "aa" * 32,
-        "expected_device": 1, "expected_inode": 2, "expected_size": 3}
+                   "expected_path": "/offline/candidate", "sha256": "aa" * 32,
+                   "expected_device": 1, "expected_inode": 2, "expected_size": 3}
     resolution = {"schema": "mw_perf.p0a.resolution.v2", **IDENTITY,
-        "declaration_sha256": hashlib.sha256(dds_trace._canonical_bytes(
-            [declaration])).hexdigest(), "declarations": [declaration],
-        "matches": [{"role": "sut", "name": "candidate", "source": "exe",
-            "expected_path": "/offline/candidate", "expected_sha256": "aa" * 32,
-            "expected_device": 1, "expected_inode": 2, "expected_size": 3,
-            "observed": ["bb" * 32]}]}
+                  "declaration_sha256": hashlib.sha256(dds_trace._canonical_bytes(
+                      [declaration])).hexdigest(), "declarations": [declaration],
+                  "matches": [{"role": "sut", "name": "candidate", "source": "exe",
+                               "expected_path": "/offline/candidate", "expected_sha256": "aa" * 32,
+                               "expected_device": 1, "expected_inode": 2, "expected_size": 3,
+                               "observed": ["bb" * 32]}]}
     with pytest.raises(ValueError, match="resolved sut and extension"):
         derive_hook_callgraph(identity, resolution,
                               dds_trace._canonical_bytes(resolution, newline=True),
@@ -471,15 +512,16 @@ def test_normalized_v2_single_delivery_is_deterministic_closed_and_allows_overla
     first = derive_normalized_results(*inputs, inputs[3]["bytes"])
     second = derive_normalized_results(*inputs, inputs[3]["bytes"])
     assert first == second
-    comm = first["comm_events"]; latency = first["latency_samples"]
+    comm = first["comm_events"]
+    latency = first["latency_samples"]
     assert comm["record_count"] == 4 and latency["record_count"] == 1
     assert [item["event_kind"] for item in comm["records"]] == [
         "publish", "receive", "dispatch", "callback"]
     assert comm["records"][0]["end_ns"] > comm["records"][1]["start_ns"]
     assert latency["records"][0]["latency_ns"] == 40
     assert latency["records"][0]["measurement"] == "publish_start_to_callback_start"
-    contract, _ = core._trusted_p0a_contract("mw_perf.p0a_contract.v6")
-    assert all(not core._schema_errors(item, contract["artifact_schemas"][item["schema"]])
+    contract, _ = core.trusted_p0a_contract("mw_perf.p0a_contract.v6")
+    assert all(not core.json_schema_errors(item, contract["artifact_schemas"][item["schema"]])
                for item in comm["records"] + latency["records"])
     assert set(latency["records"][0]) == set(
         contract["artifact_schemas"]["mw_perf.latency_sample.v2"]["properties"])
@@ -515,7 +557,7 @@ def test_normalized_v2_rejects_unrelated_hook_and_non_uint64_values():
     changed = {**identity, "records": [dict(item) for item in identity["records"]]}
     changed["records"][0]["publish_start_ns"] = True
     changed["bytes"] = b"".join(dds_trace._canonical_bytes(item, newline=True)
-                                 for item in changed["records"])
+                                for item in changed["records"])
     changed["content_sha256"] = hashlib.sha256(changed["bytes"]).hexdigest()
     changed_hook = derive_hook_callgraph(changed, resolution, resolution_bytes,
                                          registration_contract_sha256="ee" * 32)
@@ -537,7 +579,7 @@ def test_normalized_v2_rejects_numeric_boundaries(field, value, error):
     changed = {**identity, "records": [dict(item) for item in identity["records"]]}
     changed["records"][0][field] = value
     changed["bytes"] = b"".join(dds_trace._canonical_bytes(item, newline=True)
-                                 for item in changed["records"])
+                                for item in changed["records"])
     changed["content_sha256"] = hashlib.sha256(changed["bytes"]).hexdigest()
     changed_hook = derive_hook_callgraph(changed, resolution, resolution_bytes,
                                          registration_contract_sha256="ee" * 32)
@@ -569,9 +611,9 @@ def test_communication_latency_v2_is_deterministic_closed_and_matches_hook(fanou
         registration_contract_sha256="ee" * 32)
     assert first == second and first["bytes"].endswith(b"\n")
     value = first["value"]
-    contract, _ = core._trusted_p0a_contract("mw_perf.p0a_contract.v7")
+    contract, _ = core.trusted_p0a_contract("mw_perf.p0a_contract.v7")
     schema = contract["artifact_schemas"]["mw_perf.communication_latency.v2"]
-    assert not core._schema_errors(value, schema)
+    assert not core.json_schema_errors(value, schema)
     assert set(value) == set(schema["properties"])
     assert "stats" not in json.dumps(value)
     assert value["sample_set"]["sha256"] == hook["delivery_set_sha256"]
@@ -591,17 +633,26 @@ def test_communication_latency_v2_rejects_tamper_and_sample_mismatch():
         b'"latency_ns":40', b'"latency_ns":41')
     with pytest.raises(ValueError, match="normalized bytes mismatch"):
         derive_communication_latency(identity, resolution, resolution_bytes, hook,
-            hook["bytes"], changed, registration_contract_sha256="ee" * 32)
+                                     hook["bytes"], changed, registration_contract_sha256="ee" * 32)
     wrong_hook = json.loads(json.dumps(hook["value"]))
     wrong_hook["delivery_set"]["sha256"] = "00" * 32
     wrong_bytes = dds_trace._canonical_bytes(wrong_hook, newline=True)
     wrong_derivation = {**hook, "value": wrong_hook, "bytes": wrong_bytes,
-        "content_sha256": hashlib.sha256(wrong_bytes).hexdigest(),
-        "delivery_set_sha256": "00" * 32}
+                        "content_sha256": hashlib.sha256(wrong_bytes).hexdigest(),
+                        "delivery_set_sha256": "00" * 32}
     with pytest.raises(ValueError, match="mismatch"):
         derive_communication_latency(identity, resolution, resolution_bytes,
-            wrong_derivation, wrong_bytes, normalized,
-            registration_contract_sha256="ee" * 32)
+                                     wrong_derivation, wrong_bytes, normalized,
+                                     registration_contract_sha256="ee" * 32)
+
+
+class _DeliveryInputs(NamedTuple):
+    identity: Any
+    resolution: Any
+    resolution_bytes: bytes
+    hook: Any
+    normalized: Any
+    latency: Any
 
 
 def _delivery_inputs(count=1000):
@@ -623,11 +674,11 @@ def _delivery_inputs(count=1000):
     latency = derive_communication_latency(
         identity, resolution, resolution_bytes, hook, hook["bytes"], normalized,
         registration_contract_sha256="ee" * 32)
-    return identity, resolution, resolution_bytes, hook, normalized, latency
+    return _DeliveryInputs(identity, resolution, resolution_bytes, hook, normalized, latency)
 
 
 DELIVERY_EXPECTATIONS = {"publish_count": 1000, "readers_per_sample": 1,
-    "ordering_policy": "dds_identity_monotonic_stage_and_callback_completion_records"}
+                         "ordering_policy": "dds_identity_monotonic_stage_and_callback_completion_records"}
 
 
 def test_communication_delivery_v2_derives_1000_and_is_schema_closed():
@@ -637,9 +688,9 @@ def test_communication_delivery_v2_derives_1000_and_is_schema_closed():
         identity, resolution, resolution_bytes, hook, hook["bytes"], normalized,
         latency, registration_contract_sha256="ee" * 32,
         expectations=DELIVERY_EXPECTATIONS)
-    contract, _ = core._trusted_p0a_contract("mw_perf.p0a_contract.v8")
+    contract, _ = core.trusted_p0a_contract("mw_perf.p0a_contract.v8")
     schema = contract["artifact_schemas"]["mw_perf.communication_delivery.v2"]
-    assert not core._schema_errors(derived["value"], schema)
+    assert not core.json_schema_errors(derived["value"], schema)
     assert set(derived["value"]) == set(schema["properties"])
     assert derived["observed_publish_count"] == 1000
     assert derived["value"]["observed"]["delivery_set"]["sha256"] == \
@@ -655,25 +706,25 @@ def test_communication_delivery_rejects_order_permutation_count_and_fanout():
     changed["trace_result"]["raw_stage_events"] = stages
     with pytest.raises(ValueError, match="order is not monotonic"):
         derive_communication_delivery(changed, resolution, resolution_bytes, hook,
-            hook["bytes"], normalized, latency,
-            registration_contract_sha256="ee" * 32,
-            expectations=DELIVERY_EXPECTATIONS)
+                                      hook["bytes"], normalized, latency,
+                                      registration_contract_sha256="ee" * 32,
+                                      expectations=DELIVERY_EXPECTATIONS)
 
     changed = {**identity, "trace_result": dict(identity["trace_result"])}
     changed["trace_result"]["raw_callback_events"] = \
         list(changed["trace_result"]["raw_callback_events"][:-1])
     with pytest.raises(ValueError, match="event count mismatch"):
         derive_communication_delivery(changed, resolution, resolution_bytes, hook,
-            hook["bytes"], normalized, latency,
-            registration_contract_sha256="ee" * 32,
-            expectations=DELIVERY_EXPECTATIONS)
+                                      hook["bytes"], normalized, latency,
+                                      registration_contract_sha256="ee" * 32,
+                                      expectations=DELIVERY_EXPECTATIONS)
 
     changed_expectations = dict(DELIVERY_EXPECTATIONS, readers_per_sample=2)
     with pytest.raises(ValueError, match="frozen v8 values"):
         derive_communication_delivery(identity, resolution, resolution_bytes, hook,
-            hook["bytes"], normalized, latency,
-            registration_contract_sha256="ee" * 32,
-            expectations=changed_expectations)
+                                      hook["bytes"], normalized, latency,
+                                      registration_contract_sha256="ee" * 32,
+                                      expectations=changed_expectations)
 
 
 def test_trace_quality_v1_is_canonical_closed_and_candidate_only():
@@ -683,11 +734,11 @@ def test_trace_quality_v1_is_canonical_closed_and_candidate_only():
         latency, registration_contract_sha256="ee" * 32,
         expectations=DELIVERY_EXPECTATIONS)
     derived = derive_trace_quality(identity, delivery,
-        registration_contract_version="mw_perf.p0a_contract.v8",
-        registration_contract_sha256="ee" * 32)
-    contract, _ = core._trusted_p0a_contract("mw_perf.p0a_contract.v8")
+                                   registration_contract_version="mw_perf.p0a_contract.v8",
+                                   registration_contract_sha256="ee" * 32)
+    contract, _ = core.trusted_p0a_contract("mw_perf.p0a_contract.v8")
     schema = contract["artifact_schemas"]["mw_perf.trace_quality.v1"]
-    assert not core._schema_errors(derived["value"], schema)
+    assert not core.json_schema_errors(derived["value"], schema)
     assert derived["bytes"] == dds_trace._canonical_bytes(derived["value"], newline=True)
     assert derived["value"]["loss_accounting"] == {
         "sampling_exclusion_count": 0, "trace_loss_count": 0,
@@ -707,13 +758,13 @@ def test_trace_quality_rejects_stale_delivery_hash_and_nonzero_counter():
     stale = dict(delivery, content_sha256="00" * 32)
     with pytest.raises(ValueError, match="delivery artifact binding is stale"):
         derive_trace_quality(identity, stale,
-            registration_contract_version="mw_perf.p0a_contract.v8",
-            registration_contract_sha256="ee" * 32)
+                             registration_contract_version="mw_perf.p0a_contract.v8",
+                             registration_contract_sha256="ee" * 32)
     stale = dict(delivery, record_count=2)
     with pytest.raises(ValueError, match="delivery artifact binding is stale"):
         derive_trace_quality(identity, stale,
-            registration_contract_version="mw_perf.p0a_contract.v8",
-            registration_contract_sha256="ee" * 32)
+                             registration_contract_version="mw_perf.p0a_contract.v8",
+                             registration_contract_sha256="ee" * 32)
 
     changed = dict(identity)
     changed["trace_result"] = dict(identity["trace_result"])
@@ -723,8 +774,8 @@ def test_trace_quality_rejects_stale_delivery_hash_and_nonzero_counter():
         identity["trace_result"]["trace_quality_facts"]["stage"], dropped_after=1)
     with pytest.raises(ValueError, match="loss, counter, or correlation"):
         derive_trace_quality(changed, delivery,
-            registration_contract_version="mw_perf.p0a_contract.v8",
-            registration_contract_sha256="ee" * 32)
+                             registration_contract_version="mw_perf.p0a_contract.v8",
+                             registration_contract_sha256="ee" * 32)
 
 
 def test_raw_stage_events_follow_segment_index_not_filename_or_mapping_order():
@@ -735,8 +786,8 @@ def test_raw_stage_events_follow_segment_index_not_filename_or_mapping_order():
                  _record(2, kind=2, start=120, end=130),
                  _record(2, kind=3, start=140, end=170)]]
     files = _exact_files(stage_segments=segments,
-        exact_records=[_exact_record(sequence=1, start=50, end=60),
-                       _exact_record(sequence=2, start=150, end=160)])
+                         exact_records=[_exact_record(sequence=1, start=50, end=60),
+                                        _exact_record(sequence=2, start=150, end=160)])
     reordered = dict(reversed(list(files.items())))
     result = _validate_exact(reordered)
     assert [item["sequence_low"] for item in result["raw_stage_events"]] == \
@@ -778,7 +829,7 @@ def test_exact_correlation_rejects_nonzero_status(stage_status, exact_status):
     ]
     with pytest.raises(ValueError, match="zero status"):
         _validate_exact(_exact_files(stage_records=stages,
-            exact_records=[_exact_record(status=exact_status)]))
+                                     exact_records=[_exact_record(status=exact_status)]))
 
 
 @pytest.mark.parametrize("stages,exact", [
@@ -809,38 +860,48 @@ def test_exact_correlation_rejects_timestamp_inversion(stages, exact):
 
 
 def test_directory_scan_and_atomic_finalization_reject_unsafe_entries(tmp_path):
-    trace = tmp_path / "trace"; trace.mkdir(mode=0o700)
-    for name, data in _files().items(): (trace / name).write_bytes(data)
+    trace = tmp_path / "trace"
+    trace.mkdir(mode=0o700)
+    for name, data in _files().items():
+        (trace / name).write_bytes(data)
     fd = os.open(trace, os.O_RDONLY | os.O_DIRECTORY)
     try:
         files = scan_directory_fd(fd)
         raw = write_directory_finalization(fd, IDENTITY,
-            [f"raw/comm_trace/{name}" for name in files])
+                                           [f"raw/comm_trace/{name}" for name in files])
         assert json.loads(raw)["finalized"] is True
         assert json.loads(raw)["files"] == sorted(json.loads(raw)["files"], key=lambda x: x.encode())
-    finally: os.close(fd)
+    finally:
+        os.close(fd)
     for name, setup in (
         ("unknown", lambda: (trace / "unknown.txt").write_text("x")),
         ("part", lambda: (trace / "pending.part").write_text("x")),
         ("symlink", lambda: (trace / "link.ibct").symlink_to(trace / "stream.000000.ibct")),
         ("hardlink", lambda: os.link(trace / "stream.000000.ibct", trace / "hard.ibct")),
     ):
-        setup(); fd = os.open(trace, os.O_RDONLY | os.O_DIRECTORY)
+        setup()
+        fd = os.open(trace, os.O_RDONLY | os.O_DIRECTORY)
         try:
-            with pytest.raises((ValueError, OSError)): scan_directory_fd(fd)
-        finally: os.close(fd)
+            with pytest.raises((ValueError, OSError)):
+                scan_directory_fd(fd)
+        finally:
+            os.close(fd)
         for child in trace.iterdir():
             if child.name in ("unknown.txt", "pending.part", "link.ibct", "hard.ibct"):
                 child.unlink()
 
 
 def test_directory_scan_rejects_inode_substitution_between_stat_and_open(tmp_path, monkeypatch):
-    trace = tmp_path / "trace"; trace.mkdir(mode=0o700)
-    target = trace / "stream.meta.json"; target.write_bytes(b"old")
-    replacement = tmp_path / "replacement"; replacement.write_bytes(b"new")
+    trace = tmp_path / "trace"
+    trace.mkdir(mode=0o700)
+    target = trace / "stream.meta.json"
+    target.write_bytes(b"old")
+    replacement = tmp_path / "replacement"
+    replacement.write_bytes(b"new")
     fd = os.open(trace, os.O_RDONLY | os.O_DIRECTORY)
     real_open = os.open
     replaced = False
+
     def swapping_open(path, flags, *args, **kwargs):
         nonlocal replaced
         if path == "stream.meta.json" and not replaced:
@@ -856,8 +917,10 @@ def test_directory_scan_rejects_inode_substitution_between_stat_and_open(tmp_pat
 
 
 def test_finalization_confirmation_rejects_changes_between_scans(tmp_path):
-    trace = tmp_path / "trace"; trace.mkdir(mode=0o700)
-    for name, data in _files().items(): (trace / name).write_bytes(data)
+    trace = tmp_path / "trace"
+    trace.mkdir(mode=0o700)
+    for name, data in _files().items():
+        (trace / name).write_bytes(data)
     fd = os.open(trace, os.O_RDONLY | os.O_DIRECTORY)
     try:
         producer_files = scan_directory_fd(fd)
@@ -870,8 +933,8 @@ def test_finalization_confirmation_rejects_changes_between_scans(tmp_path):
 
 
 def test_trusted_contract_loader_supports_v1_and_pattern_v2():
-    v1, _ = core._trusted_p0a_contract("mw_perf.p0a_contract.v1")
-    v2, _ = core._trusted_p0a_contract("mw_perf.p0a_contract.v2")
+    v1, _ = core.trusted_p0a_contract("mw_perf.p0a_contract.v1")
+    v2, _ = core.trusted_p0a_contract("mw_perf.p0a_contract.v2")
     assert v1["registration_contract_version"].endswith("v1")
     directory = next(item for item in v2["artifacts"]
                      if item["relative_path"] == "raw/comm_trace/")
@@ -882,7 +945,7 @@ def test_trusted_contract_loader_supports_v1_and_pattern_v2():
 
 @pytest.mark.parametrize("exit_code, expect_supported", [(0, True), (7, False)])
 def test_managed_p0a_requires_zero_exit_before_finalization(tmp_path, exit_code, expect_supported):
-    script = r'''
+    script = (r'''
 import hashlib,json,os,signal,struct,time
 fd=int(os.environ["MW_PERF_COMM_TRACE_DIR_FD"])
 def ticks():
@@ -893,17 +956,32 @@ def put(name,data):
     finally: os.close(out)
 def stop(*_):
     signal.signal(signal.SIGTERM,signal.SIG_IGN)
-    identity={"run_id":os.environ["MW_PERF_RUN_ID"],"capability_id":os.environ["MW_PERF_CAPABILITY_ID"],"path_id":os.environ["MW_PERF_PATH_ID"],"deployment_mode":os.environ["MW_PERF_DEPLOYMENT_MODE"]}
+    identity={"run_id":os.environ["MW_PERF_RUN_ID"],"capability_id":os.environ["MW_PERF_CAPABILITY_ID"],'''
+              r'''"path_id":os.environ["MW_PERF_PATH_ID"],"deployment_mode":os.environ["MW_PERF_DEPLOYMENT_MODE"]}
     stream="11"*16
-    meta={"schema":"mw_perf.dds_comm_trace.meta.v1",**identity,"finalized":True,"stream_id":stream,"producer_pid":os.getpid(),"producer_start_time_ticks":ticks(),"topology_generation":os.environ["MW_PERF_TOPOLOGY_GENERATION"],"topology_sha256":os.environ["MW_PERF_TOPOLOGY_SHA256"],"trace_mode":os.environ["IBMW_COMM_TRACE"],"sampling_algorithm":0,"sampling_permyriad":10000}
+    meta={"schema":"mw_perf.dds_comm_trace.meta.v1",**identity,"finalized":True,"stream_id":stream,'''
+              r'''"producer_pid":os.getpid(),"producer_start_time_ticks":ticks(),'''
+              r'''"topology_generation":os.environ["MW_PERF_TOPOLOGY_GENERATION"],'''
+              r'''"topology_sha256":os.environ["MW_PERF_TOPOLOGY_SHA256"],'''
+              r'''"trace_mode":os.environ["IBMW_COMM_TRACE"],"sampling_algorithm":0,"sampling_permyriad":10000}
     meta_raw=json.dumps(meta,separators=(",",":")).encode(); put("stream.meta.json",meta_raw)
-    record=bytearray(64); struct.pack_into("<QQ",record,0,10,20); record[16:32]=bytes.fromhex("33"*16); struct.pack_into("<iI",record,32,0,1); struct.pack_into("<I",record,56,7); record[60:64]=bytes((1,0,1,0))
-    header=bytearray(256); header[:8]=b"IBMWDCT\0"; struct.pack_into("<HHHHB",header,8,1,256,1,64,1); header[24:40]=bytes.fromhex(stream); header[40:72]=hashlib.sha256(meta_raw).digest(); struct.pack_into("<IIQQQQQQ",header,72,os.getpid(),0,ticks(),0,1,0,0,0); struct.pack_into("<Q",header,128,0); header[136:168]=hashlib.sha256(record).digest(); header[168]=2; struct.pack_into("<H",header,170,10000); put("stream.000000.ibct",bytes(header)+record)
-    seal={"schema":"mw_perf.dds_comm_trace.seal.v1",**identity,"finalized":True,"stream_id":stream,"producer_pid":os.getpid(),"producer_start_time_ticks":ticks(),"trace_mode":"full","sampling_algorithm":0,"sampling_permyriad":10000,"segment_count":1,"record_count":1,"exported":1,"dropped":0,"invalid_identity":0,"unsupported_async":0,"export_discarded":0,"io_error":False,"pending":0,"active_producers":0,"sealed":True}
+    record=bytearray(64); struct.pack_into("<QQ",record,0,10,20); record[16:32]=bytes.fromhex("33"*16); '''
+              r'''struct.pack_into("<iI",record,32,0,1); struct.pack_into("<I",record,56,7); '''
+              r'''record[60:64]=bytes((1,0,1,0))
+    header=bytearray(256); header[:8]=b"IBMWDCT\0"; struct.pack_into("<HHHHB",header,8,1,256,1,64,1); '''
+              r'''header[24:40]=bytes.fromhex(stream); header[40:72]=hashlib.sha256(meta_raw).digest(); '''
+              r'''struct.pack_into("<IIQQQQQQ",header,72,os.getpid(),0,ticks(),0,1,0,0,0); struct.pack_into("<Q",'''
+              r'''header,128,0); header[136:168]=hashlib.sha256(record).digest(); header[168]=2; '''
+              r'''struct.pack_into("<H",header,170,10000); put("stream.000000.ibct",bytes(header)+record)
+    seal={"schema":"mw_perf.dds_comm_trace.seal.v1",**identity,"finalized":True,"stream_id":stream,'''
+              r'''"producer_pid":os.getpid(),"producer_start_time_ticks":ticks(),"trace_mode":"full",'''
+              r'''"sampling_algorithm":0,"sampling_permyriad":10000,"segment_count":1,"record_count":1,'''
+              r'''"exported":1,"dropped":0,"invalid_identity":0,"unsupported_async":0,"export_discarded":0,'''
+              r'''"io_error":False,"pending":0,"active_producers":0,"sealed":True}
     put("stream.seal.json",json.dumps(seal,separators=(",",":")).encode()); os.fsync(fd); raise SystemExit(EXIT_CODE)
 signal.signal(signal.SIGTERM,stop)
 while True: time.sleep(.01)
-'''.replace("EXIT_CODE", str(exit_code))
+''').replace("EXIT_CODE", str(exit_code))
     config = tmp_path / "config.json"
     config.write_text(json.dumps({
         "validation_profile": "p0a",
@@ -939,24 +1017,28 @@ while True: time.sleep(.01)
     meta = json.loads((run_dir / "raw/comm_trace/stream.meta.json").read_text())
     assert manifest["dds_comm_trace"]["topology_sha256"] == meta["topology_sha256"]
     assert meta["run_id"] == run_dir.name and meta["trace_mode"] == "full"
-    assert {key: meta[key] for key in ("capability_id", "path_id", "deployment_mode",
-        "topology_generation")} == {"capability_id": "cap", "path_id": "path",
-        "deployment_mode": "managed", "topology_generation": "generation-1"}
+    identity_fields = ("capability_id", "path_id", "deployment_mode", "topology_generation")
+    assert {key: meta[key] for key in identity_fields} == {"capability_id": "cap", "path_id": "path",
+                                                           "deployment_mode": "managed",
+                                                           "topology_generation": "generation-1"}
     assert meta["topology_sha256"] != "0" * 64
     open_targets = []
     for name in os.listdir("/proc/self/fd"):
-        try: open_targets.append(os.readlink(f"/proc/self/fd/{name}"))
-        except OSError: pass
+        try:
+            open_targets.append(os.readlink(f"/proc/self/fd/{name}"))
+        except OSError:
+            pass
     assert str(run_dir / "raw/comm_trace") not in open_targets
 
 
 def test_managed_exact_run_publishes_and_offline_validates_v4_identity(tmp_path):
-    script = r'''
+    script = (r'''
 import hashlib,json,os,signal,struct,time
 fd=int(os.environ["MW_PERF_COMM_TRACE_DIR_FD"])
 trace_root=os.readlink(f"/proc/self/fd/{fd}")
 run_root=os.path.dirname(os.path.dirname(trace_root))
-identity={"run_id":os.environ["MW_PERF_RUN_ID"],"capability_id":os.environ["MW_PERF_CAPABILITY_ID"],"path_id":os.environ["MW_PERF_PATH_ID"],"deployment_mode":os.environ["MW_PERF_DEPLOYMENT_MODE"]}
+identity={"run_id":os.environ["MW_PERF_RUN_ID"],"capability_id":os.environ["MW_PERF_CAPABILITY_ID"],'''
+              r'''"path_id":os.environ["MW_PERF_PATH_ID"],"deployment_mode":os.environ["MW_PERF_DEPLOYMENT_MODE"]}
 def ticks():
     raw=open("/proc/self/stat").read(); return int(raw[raw.rfind(")")+1:].split()[19])
 start_ticks=ticks()
@@ -968,38 +1050,69 @@ def artifact(relative,schema,**fields):
     value={"schema":schema,**identity,"finalized":True,**fields}
     target=os.path.join(run_root,relative)
     with open(target,"x") as out:
-        json.dump(value,out,separators=(",",":")); out.write("\n" if relative.endswith(".jsonl") else ""); out.flush(); os.fsync(out.fileno())
+        json.dump(value,out,separators=(",",":")); out.write("\n" if relative.endswith(".jsonl") else ""); '''
+              r'''out.flush(); os.fsync(out.fileno())
 def stop(*_):
     signal.signal(signal.SIGTERM,signal.SIG_IGN)
     artifact("capability/hook_callgraph.json","mw_perf.p0a.hook_callgraph.v1",hooks_verified=True,conclusion="pass")
     artifact("validation/fault_injection.json","mw_perf.p0a.fault_injection.v1",fault_detected=True,conclusion="pass")
-    artifact("validation/rollback.json","mw_perf.p0a.rollback.v1",rollback_succeeded=True,health_check_passed=True,conclusion="pass")
+    artifact("validation/rollback.json","mw_perf.p0a.rollback.v1",rollback_succeeded=True,'''
+              r'''health_check_passed=True,conclusion="pass")
     artifact("normalized/comm_events.jsonl","mw_perf.comm_event.v1")
     artifact("normalized/latency_samples.jsonl","mw_perf.latency_sample.v1")
     artifact("capability/communication_latency.json","mw_perf.communication_latency.v1",conclusion="pass")
     artifact("validation/communication_delivery.json","mw_perf.communication_delivery.v1",conclusion="pass")
     stream="11"*16
-    controls={"producer_pid":os.getpid(),"producer_start_time_ticks":start_ticks,"topology_generation":os.environ["MW_PERF_TOPOLOGY_GENERATION"],"topology_sha256":os.environ["MW_PERF_TOPOLOGY_SHA256"],"trace_mode":os.environ["IBMW_COMM_TRACE"]}
-    meta={"schema":"mw_perf.dds_comm_trace.meta.v1",**identity,"finalized":True,"stream_id":stream,**controls,"sampling_algorithm":0,"sampling_permyriad":10000}
+    controls={"producer_pid":os.getpid(),"producer_start_time_ticks":start_ticks,'''
+              r'''"topology_generation":os.environ["MW_PERF_TOPOLOGY_GENERATION"],'''
+              r'''"topology_sha256":os.environ["MW_PERF_TOPOLOGY_SHA256"],"trace_mode":os.environ["IBMW_COMM_TRACE"]}
+    meta={"schema":"mw_perf.dds_comm_trace.meta.v1",**identity,"finalized":True,"stream_id":stream,**controls,'''
+              r'''"sampling_algorithm":0,"sampling_permyriad":10000}
     meta_raw=json.dumps(meta,separators=(",",":")).encode(); trace_put("stream.meta.json",meta_raw)
     records=[]
     for kind,start,end in ((1,10,20),(2,20,30),(3,40,70)):
-        record=bytearray(64); struct.pack_into("<QQ",record,0,start,end); record[16:32]=bytes.fromhex("33"*16); struct.pack_into("<iI",record,32,0,1); record[40:56]=bytes.fromhex(("00" if kind==1 else "44")*16); struct.pack_into("<I",record,56,7); record[60:64]=bytes((kind,0,1,0)); records.append(record)
+        record=bytearray(64); struct.pack_into("<QQ",record,0,start,end); record[16:32]=bytes.fromhex("33"*16); '''
+              r'''struct.pack_into("<iI",record,32,0,1); record[40:56]=bytes.fromhex(("00" if kind==1 else '''
+              r'''"44")*16); struct.pack_into("<I",record,56,7); record[60:64]=bytes((kind,0,1,0)); '''
+              r'''records.append(record)
     payload=b"".join(records)
-    header=bytearray(256); header[:8]=b"IBMWDCT\0"; struct.pack_into("<HHHHB",header,8,1,256,1,64,1); header[24:40]=bytes.fromhex(stream); header[40:72]=hashlib.sha256(meta_raw).digest(); struct.pack_into("<IIQQQQQQ",header,72,os.getpid(),0,start_ticks,0,3,0,0,0); struct.pack_into("<Q",header,128,0); header[136:168]=hashlib.sha256(payload).digest(); header[168]=2; struct.pack_into("<H",header,170,10000); trace_put("stream.000000.ibct",bytes(header)+payload)
-    seal={"schema":"mw_perf.dds_comm_trace.seal.v1",**identity,"finalized":True,"stream_id":stream,"producer_pid":os.getpid(),"producer_start_time_ticks":start_ticks,"trace_mode":"full","sampling_algorithm":0,"sampling_permyriad":10000,"segment_count":1,"record_count":3,"exported":3,"dropped":0,"invalid_identity":0,"unsupported_async":0,"export_discarded":0,"io_error":False,"pending":0,"active_producers":0,"sealed":True}
+    header=bytearray(256); header[:8]=b"IBMWDCT\0"; struct.pack_into("<HHHHB",header,8,1,256,1,64,1); '''
+              r'''header[24:40]=bytes.fromhex(stream); header[40:72]=hashlib.sha256(meta_raw).digest(); '''
+              r'''struct.pack_into("<IIQQQQQQ",header,72,os.getpid(),0,start_ticks,0,3,0,0,0); '''
+              r'''struct.pack_into("<Q",header,128,0); header[136:168]=hashlib.sha256(payload).digest(); '''
+              r'''header[168]=2; struct.pack_into("<H",header,170,10000); trace_put("stream.000000.ibct",'''
+              r'''bytes(header)+payload)
+    seal={"schema":"mw_perf.dds_comm_trace.seal.v1",**identity,"finalized":True,"stream_id":stream,'''
+              r'''"producer_pid":os.getpid(),"producer_start_time_ticks":start_ticks,"trace_mode":"full",'''
+              r'''"sampling_algorithm":0,"sampling_permyriad":10000,"segment_count":1,"record_count":3,'''
+              r'''"exported":3,"dropped":0,"invalid_identity":0,"unsupported_async":0,"export_discarded":0,'''
+              r'''"io_error":False,"pending":0,"active_producers":0,"sealed":True}
     trace_put("stream.seal.json",json.dumps(seal,separators=(",",":")).encode())
     exact_stream=stream
-    exact_meta={"schema":"mw_perf.dds_exact_callback.meta.v1",**identity,"finalized":True,"stream_id":exact_stream,**controls,"record_size":72}
-    exact_meta_raw=json.dumps(exact_meta,separators=(",",":")).encode(); trace_put("trace.exact.meta.json",exact_meta_raw)
-    exact_record=bytearray(72); struct.pack_into("<QQ",exact_record,0,50,60); exact_record[16:32]=bytes.fromhex("33"*16); struct.pack_into("<iI",exact_record,32,0,1); exact_record[40:56]=bytes.fromhex("44"*16); struct.pack_into("<Q",exact_record,56,73); exact_record[64:67]=bytes((1,0,1))
-    exact_header=bytearray(160); exact_header[:8]=b"IBMWDCE\0"; struct.pack_into("<HHHB",exact_header,8,1,160,72,1); exact_header[16:32]=bytes.fromhex(exact_stream); exact_header[32:64]=hashlib.sha256(exact_meta_raw).digest(); struct.pack_into("<I",exact_header,64,os.getpid()); struct.pack_into("<Q",exact_header,72,start_ticks); struct.pack_into("<Q",exact_header,80,1); exact_header[128:160]=hashlib.sha256(exact_record).digest(); trace_put("trace.ibce",bytes(exact_header)+exact_record)
-    exact_seal={"schema":"mw_perf.dds_exact_callback.seal.v1",**identity,"finalized":True,"stream_id":exact_stream,"producer_pid":os.getpid(),"producer_start_time_ticks":start_ticks,"trace_mode":"full","record_count":1,"dropped":0,"invalid_identity":0,"missing_registration":0,"unsupported_async":0,"unsupported_multi_handler":0,"pending":0,"io_error":False,"sealed":True}
+    exact_meta={"schema":"mw_perf.dds_exact_callback.meta.v1",**identity,"finalized":True,'''
+              r'''"stream_id":exact_stream,**controls,"record_size":72}
+    exact_meta_raw=json.dumps(exact_meta,separators=(",",":")).encode(); trace_put("trace.exact.meta.json",'''
+              r'''exact_meta_raw)
+    exact_record=bytearray(72); struct.pack_into("<QQ",exact_record,0,50,60); '''
+              r'''exact_record[16:32]=bytes.fromhex("33"*16); struct.pack_into("<iI",exact_record,32,0,1); '''
+              r'''exact_record[40:56]=bytes.fromhex("44"*16); struct.pack_into("<Q",exact_record,56,73); '''
+              r'''exact_record[64:67]=bytes((1,0,1))
+    exact_header=bytearray(160); exact_header[:8]=b"IBMWDCE\0"; struct.pack_into("<HHHB",exact_header,8,1,160,72,'''
+              r'''1); exact_header[16:32]=bytes.fromhex(exact_stream); '''
+              r'''exact_header[32:64]=hashlib.sha256(exact_meta_raw).digest(); struct.pack_into("<I",'''
+              r'''exact_header,64,os.getpid()); struct.pack_into("<Q",exact_header,72,start_ticks); '''
+              r'''struct.pack_into("<Q",exact_header,80,1); '''
+              r'''exact_header[128:160]=hashlib.sha256(exact_record).digest(); trace_put("trace.ibce",'''
+              r'''bytes(exact_header)+exact_record)
+    exact_seal={"schema":"mw_perf.dds_exact_callback.seal.v1",**identity,"finalized":True,'''
+              r'''"stream_id":exact_stream,"producer_pid":os.getpid(),"producer_start_time_ticks":start_ticks,'''
+              r'''"trace_mode":"full","record_count":1,"dropped":0,"invalid_identity":0,"missing_registration":0,'''
+              r'''"unsupported_async":0,"unsupported_multi_handler":0,"pending":0,"io_error":False,"sealed":True}
     trace_put("trace.exact.seal.json",json.dumps(exact_seal,separators=(",",":")).encode()); os.fsync(fd)
     raise SystemExit(0)
 signal.signal(signal.SIGTERM,stop)
 while True: time.sleep(.01)
-'''
+''')
     config = tmp_path / "config.json"
     config.write_text(json.dumps({
         "validation_profile": "p0a",
@@ -1031,8 +1144,9 @@ while True: time.sleep(.01)
     assert trace["status"] == "exact_correlated"
     assert trace["record_count"] == 3
     assert trace["exact_record_count"] == 1
-    assert {trace[key] for key in ("dropped", "invalid_identity", "missing_registration",
-        "unsupported_async", "unsupported_multi_handler")} == {0}
+    loss_fields = ("dropped", "invalid_identity", "missing_registration", "unsupported_async",
+                   "unsupported_multi_handler")
+    assert {trace[key] for key in loss_fields} == {0}
     assert (run_dir / "raw/comm_trace/directory_finalization.json").is_file()
     evidence = json.loads((run_dir / "capability/p0a_evidence_manifest.json").read_text())
     assert evidence["registration_contract_version"] == "mw_perf.p0a_contract.v4"
@@ -1071,7 +1185,8 @@ while True: time.sleep(.01)
         "source_hash": lambda value: value.update(source_set_sha256="aa" * 32),
     }
     for name, mutate in mutations.items():
-        changed_record = dict(original_record); mutate(changed_record)
+        changed_record = dict(original_record)
+        mutate(changed_record)
         changed_raw = json.dumps(changed_record, sort_keys=True, separators=(",", ":")).encode() + b"\n"
         identity_path.write_bytes(changed_raw)
         changed_evidence = json.loads(json.dumps(evidence))
@@ -1085,10 +1200,10 @@ while True: time.sleep(.01)
             content_sha256=digest, source_set_sha256=changed_record["source_set_sha256"])
         (run_dir / "manifest.json").write_text(json.dumps(changed_root))
         rejected = core.validate_p0a_evidence_manifest(run_dir, changed_evidence,
-            producer_pid=manifest["pid"],
-            producer_start_time_ticks=manifest["pid_start_time_ticks"],
-            topology_generation=trace["topology_generation"],
-            topology_sha256=trace["topology_sha256"])
+                                                       producer_pid=manifest["pid"],
+                                                       producer_start_time_ticks=manifest["pid_start_time_ticks"],
+                                                       topology_generation=trace["topology_generation"],
+                                                       topology_sha256=trace["topology_sha256"])
         assert "P0A_IDENTITY_TRACE" in rejected["failure_codes"], name
     for name, changed_raw in {
             "duplicate_line": identity_raw + identity_raw,
@@ -1096,7 +1211,7 @@ while True: time.sleep(.01)
             "extra_line": identity_raw + json.dumps(
                 {**original_record, "reader_guid": "55" * 16}, sort_keys=True,
                 separators=(",", ":")).encode() + b"\n",
-            }.items():
+    }.items():
         identity_path.write_bytes(changed_raw)
         changed_evidence = json.loads(json.dumps(evidence))
         digest = hashlib.sha256(changed_raw).hexdigest()
@@ -1109,18 +1224,20 @@ while True: time.sleep(.01)
         changed_root["p0a_identity_trace"].update(content_sha256=digest, record_count=count)
         (run_dir / "manifest.json").write_text(json.dumps(changed_root))
         rejected = core.validate_p0a_evidence_manifest(run_dir, changed_evidence,
-            producer_pid=manifest["pid"],
-            producer_start_time_ticks=manifest["pid_start_time_ticks"],
-            topology_generation=trace["topology_generation"],
-            topology_sha256=trace["topology_sha256"])
+                                                       producer_pid=manifest["pid"],
+                                                       producer_start_time_ticks=manifest["pid_start_time_ticks"],
+                                                       topology_generation=trace["topology_generation"],
+                                                       topology_sha256=trace["topology_sha256"])
         assert {"P0A_ARTIFACT", "P0A_IDENTITY_TRACE"} & set(rejected["failure_codes"]), name
     identity_path.write_bytes(identity_raw)
     (run_dir / "manifest.json").write_text(json.dumps(original_root))
     segment_path = run_dir / "raw/comm_trace/stream.000000.ibct"
     segment_raw = segment_path.read_bytes()
-    changed_segment = bytearray(segment_raw); changed_segment[-1] ^= 1
+    changed_segment = bytearray(segment_raw)
+    changed_segment[-1] ^= 1
     segment_path.write_bytes(changed_segment)
-    changed_record = dict(original_record); changed_record["source_set_sha256"] = "aa" * 32
+    changed_record = dict(original_record)
+    changed_record["source_set_sha256"] = "aa" * 32
     changed_identity = json.dumps(changed_record, sort_keys=True,
                                   separators=(",", ":")).encode() + b"\n"
     identity_path.write_bytes(changed_identity)
@@ -1138,8 +1255,10 @@ while True: time.sleep(.01)
         source_set_sha256=changed_record["source_set_sha256"])
     (run_dir / "manifest.json").write_text(json.dumps(changed_root))
     rejected = core.validate_p0a_evidence_manifest(run_dir, changed_evidence,
-        producer_pid=manifest["pid"], producer_start_time_ticks=manifest["pid_start_time_ticks"],
-        topology_generation=trace["topology_generation"], topology_sha256=trace["topology_sha256"])
+                                                   producer_pid=manifest["pid"],
+                                                   producer_start_time_ticks=manifest["pid_start_time_ticks"],
+                                                   topology_generation=trace["topology_generation"],
+                                                   topology_sha256=trace["topology_sha256"])
     assert {"P0A_ARTIFACT", "P0A_DDS_COMM_TRACE"} & set(rejected["failure_codes"])
     assert "P0A_IDENTITY_TRACE" in rejected["failure_codes"]
 
@@ -1147,9 +1266,9 @@ while True: time.sleep(.01)
 def test_attached_p0a_binary_trace_is_required_stop_unsupported(tmp_path):
     config = tmp_path / "config.json"
     config.write_text(json.dumps({"validation_profile": "p0a",
-        "sut": {"mode": "attached", "pid": os.getpid()},
-        "p0a_evidence": {"run_type": "stage_run", "observer": False,
-                         "measurement_kind": "stage_only", "trace_mode": "full"}}))
+                                  "sut": {"mode": "attached", "pid": os.getpid()},
+                                  "p0a_evidence": {"run_type": "stage_run", "observer": False,
+                                                   "measurement_kind": "stage_only", "trace_mode": "full"}}))
     args = core.argparse.Namespace(config=str(config), adapter="generic", command=[],
                                    override_command=False, output=str(tmp_path / "runs"))
     assert core.run(args) != core.EXIT_OK
@@ -1162,12 +1281,14 @@ def test_attached_p0a_binary_trace_is_required_stop_unsupported(tmp_path):
 
 def test_sigkill_does_not_generate_directory_finalization(tmp_path):
     config = tmp_path / "config.json"
-    config.write_text(json.dumps({"validation_profile": "p0a",
-        "run": {"sample_seconds": .01, "stop_timeout_seconds": .01},
-        "sut": {"mode": "managed", "command": [sys.executable, "-c",
-            "import signal,time;signal.signal(signal.SIGTERM,signal.SIG_IGN);time.sleep(10)"]},
-        "p0a_evidence": {"run_type": "stage_run", "observer": False, "trace_mode": "full",
-                         "measurement_kind": "stage_only"}}))
+    config.write_text(
+        json.dumps({"validation_profile": "p0a", "run": {"sample_seconds": .01, "stop_timeout_seconds": .01},
+                    "sut": {"mode": "managed",
+                            "command": [
+                                sys.executable, "-c",
+                                "import signal,time;signal.signal(signal.SIGTERM,signal.SIG_IGN);time.sleep(10)"]},
+                    "p0a_evidence": {"run_type": "stage_run", "observer": False, "trace_mode": "full",
+                                     "measurement_kind": "stage_only"}}))
     args = core.argparse.Namespace(config=str(config), adapter="generic", command=[],
                                    override_command=False, output=str(tmp_path / "runs"))
     assert core.run(args) != core.EXIT_OK

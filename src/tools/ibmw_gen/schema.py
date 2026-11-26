@@ -1,7 +1,17 @@
 #!/usr/bin/env python3
-# Copyright (c) 2025-2026, IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
-# All rights reserved.
+# Copyright (c) 2025-2026 IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
 #
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
 # YAML schema parser and validator for .ibmw.yaml project definitions.
 
 """Parse and validate .ibmw.yaml project definitions."""
@@ -10,6 +20,12 @@ import os
 import re
 import sys
 from typing import Any
+
+# Validation queries the open transport plugin registry (see
+# tools/ibmw_gen/transports/__init__.py), so adding a new transport does not
+# require editing this file.
+import transports as _transports
+from generators.user_code import UserCodeError, validate_user_code
 
 try:
     import yaml
@@ -346,6 +362,7 @@ def _normalize_module_type_alias(mod: dict) -> None:
         mod["_orig_type"] = t
         mod["type"] = new_t
 
+
 # loaned_subscriber API style — controls which user-facing pattern the
 # generated module exposes. See docs/contributing/testing.md.
 #   callback : user overrides OnMessage(const T&) virtual; framework drives
@@ -374,12 +391,6 @@ VALID_ZERO_COPY_CONFIG = {"auto", "strict", "compat"}
 # absolute rule, so validation reports those combinations as errors.
 _SHM_CAPABLE_TRANSPORTS = {"iceoryx", "shm", "dds"}
 
-# The VALID_TRANSPORTS closed enum was removed. Validation
-# now queries the open transport plugin registry — see
-# tools/ibmw_gen/transports/__init__.py. Adding a new transport no
-# longer requires editing this file.
-import transports as _transports  # noqa: E402  (after constants)
-from generators.user_code import UserCodeError, validate_user_code  # noqa: E402
 VALID_APP_TYPES = {"pubsub", "rpc", "bare"}
 
 EXPERIMENTAL_ACTION_FIBONACCI = "example_interfaces/action/Fibonacci"
@@ -519,8 +530,8 @@ def _validate_json_types(data: dict):
 
 
 def _validate_custom_dds_field_type(field_type: str, enum_names: set,
-                                      msg_names: set, msg_name: str,
-                                      field_name: str):
+                                    msg_names: set, msg_name: str,
+                                    field_name: str):
     """Validate a single field type in custom_dds_types.
 
     Accepts: primitives, enums, other message names (nested types),
@@ -548,7 +559,7 @@ def _validate_custom_dds_field_type(field_type: str, enum_names: set,
                    f"array type must have a size")
         # Recursively validate inner type
         _validate_custom_dds_field_type(inner_type, enum_names, msg_names,
-                                         msg_name, field_name)
+                                        msg_name, field_name)
         return
     if field_type.startswith("vector<"):
         if not field_type.endswith(">"):
@@ -556,7 +567,7 @@ def _validate_custom_dds_field_type(field_type: str, enum_names: set,
                    f"malformed vector type '{field_type}' (missing '>')")
         inner_type = field_type[7:-1].strip()
         _validate_custom_dds_field_type(inner_type, enum_names, msg_names,
-                                         msg_name, field_name)
+                                        msg_name, field_name)
         return
     _error(f"custom_dds_types message '{msg_name}' field '{field_name}': "
            f"unknown type '{field_type}'. Valid types: "
@@ -700,7 +711,7 @@ def _validate_custom_dds_types(data: dict):
                 _error(f"Duplicate field name '{f['name']}' in message '{msg['name']}'")
             field_names.add(f["name"])
             _validate_custom_dds_field_type(f["type"], enum_names, msg_names,
-                                             msg["name"], f["name"])
+                                            msg["name"], f["name"])
 
     # Detect circular references among messages
     _detect_circular_message_refs(messages, msg_names)
@@ -1203,7 +1214,6 @@ def _validate_modules(data: dict):
                 mod["ros2_packages"] = [mod["ros2_package"]]
 
 
-
 def _validate_apps(data: dict):
     """Validate the apps section."""
     if "apps" not in data:
@@ -1418,7 +1428,6 @@ def _enrich(data: dict):
             for pkg in m.get("ros2_packages", []):
                 direct_shm_packages.add(pkg)
     data["_direct_shm_packages"] = sorted(direct_shm_packages)
-
 
     # App enrichment
     for app in data.get("apps", []):

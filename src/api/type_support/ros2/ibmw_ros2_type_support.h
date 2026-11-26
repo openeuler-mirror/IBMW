@@ -1,5 +1,17 @@
-// Copyright (c) 2025-2026, IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
-// All rights reserved.
+/*
+ * Copyright (c) 2025-2026 IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 
 #pragma once
 
@@ -41,7 +53,7 @@ namespace ibmw::ros2 {
  * @brief Create an ibmw TypeSupport for a ROS2 message type
  *
  * @tparam ROS2MsgType ROS2 message type
- * @param ros2_type_name ROS2 type name (e.g., "std_msgs/msg/String")
+ * @param ros2TypeName ROS2 type name (e.g., "std_msgs/msg/String")
  * @return const ibmw_type_support_base_t* ibmw TypeSupport pointer
  *
  * NOTE: This function is declared here but its body requires the full
@@ -51,9 +63,9 @@ namespace ibmw::ros2 {
  * ros2_type_support_factory.h (which defines the factory class).
  */
 template <typename ROS2MsgType>
-const ibmw_type_support_base_t* GetIbmwTypeSupport(const std::string& ros2_type_name);
+const ibmw_type_support_base_t* GetIbmwTypeSupport(const std::string& ros2TypeName);
 
-}  // namespace ibmw::ros2
+} // namespace ibmw::ros2
 
 #ifdef IBMW_ROS2_MEMBER_ID_INVALID_DEFINED
 #undef MEMBER_ID_INVALID

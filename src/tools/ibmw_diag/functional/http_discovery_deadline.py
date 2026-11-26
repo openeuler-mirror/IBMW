@@ -1,4 +1,17 @@
 #!/usr/bin/env python3
+# Copyright (c) 2025-2026 IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
 """Actual provider/CLI deadline, unload and helper ownership regressions."""
 import argparse
 import contextlib
@@ -57,10 +70,11 @@ def ready_registry(directory):
         address.chmod(0o600)
         start_ticks = int(Path('/proc/self/stat').read_text().rsplit(') ', 1)[1].split()[19])
         record = dict(protocol_version=2, runtime_id='ready', pid=os.getpid(),
-            process_start_time_ticks=start_ticks, control_socket=str(address), topics=[], services=[dict(
-                endpoint_id='ready-service', service_name='registry-regression', request_type='json:request',
-                response_type='json:response', module_name='test', package_path='', available_drivers=['http'],
-                server=True, hidden=False)])
+                      process_start_time_ticks=start_ticks, control_socket=str(address), topics=[], services=[dict(
+                          endpoint_id='ready-service', service_name='registry-regression', request_type='json:request',
+                          response_type='json:response', module_name='test', package_path='',
+                          available_drivers=['http'],
+                          server=True, hidden=False)])
         registration = registry / 'ready.json'
         registration.write_text(json.dumps(record))
         registration.chmod(0o600)
@@ -78,8 +92,8 @@ def main():
     with tempfile.TemporaryDirectory(prefix='ibmw-http-deadline-') as directory, ready_registry(directory):
         def probe(label, endpoint, timeout, count, success):
             result = subprocess.run([args.probe, plugin_dir, directory, endpoint,
-                str(timeout), str(count), 'success' if success else 'timeout'],
-                capture_output=True, text=True, env=env, timeout=20, cwd=directory)
+                                     str(timeout), str(count), 'success' if success else 'timeout'],
+                                    capture_output=True, text=True, env=env, timeout=20, cwd=directory)
             assert result.returncode == 0, (label, result.stdout, result.stderr)
             value = json.loads(result.stdout)
             if not success:
@@ -90,8 +104,9 @@ def main():
         for combined in [False, True]:
             start = time.monotonic()
             result = subprocess.run([args.cli, 'service', 'list', '--http', 'slow-pr12.invalid:12345',
-                '--timeout', '0.1', *(['--registry', '--registry-path', directory] if combined else [])],
-                capture_output=True, text=True, env=env, timeout=3, cwd=directory)
+                                     '--timeout', '0.1',
+                                     *(['--registry', '--registry-path', directory] if combined else [])],
+                                    capture_output=True, text=True, env=env, timeout=3, cwd=directory)
             elapsed = time.monotonic() - start
             assert result.returncode != 0 and 'timed out' in result.stderr, result
             assert result.stdout == ('registry-regression\n' if combined else ''), result
@@ -106,9 +121,11 @@ def main():
             isolated.mkdir()
             shutil.copy2(Path(plugin_dir) / 'libibmw_service_discovery_http.so', isolated)
             isolated_env = {**env, 'IBMW_DISCOVERY_PLUGIN_DIR': str(isolated), 'PATH': '/nonexistent'}
+
             def isolated_query(host):
                 return subprocess.run([args.cli, 'service', 'list', '--http', f'{host}:{port}',
-                    '--timeout', '1'], env=isolated_env, capture_output=True, text=True, timeout=3, cwd=directory)
+                                       '--timeout',
+                                       '1'], env=isolated_env, capture_output=True, text=True, timeout=3, cwd=directory)
             result = isolated_query('localhost')
             assert result.returncode != 0 and 'DNS helper spawn' in result.stderr, result
             result = isolated_query('127.0.0.1')

@@ -1,4 +1,4 @@
-<!-- Copyright (c) 2025-2026, IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame. -->
+<!-- Copyright (c) 2025-2026 IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame. -->
 
 # ROS 2 与 IBMW 性能采集指南
 
@@ -10,7 +10,7 @@
 - IBMW 业务的外部环境、构建/Transport 信息、进程资源与 Core Metrics artifact；
 - 已分别完成 A、B、C 运行后，对结果目录做一致性检查和最小聚合。
 
-工具不会替你选择公平场景，也不会自动把非等价 Transport 变成 DDS 等价方案。正式结论应先阅读[设计基线](../architecture/performance-observability-design.zh.md)。
+工具不会代为选择公平场景，也不会自动把非等价 Transport 变成 DDS 等价方案。正式结论应先阅读[设计基线](../architecture/performance-observability-design.zh.md)。
 
 ## 2. 前置条件：构建、安装与关闭
 
@@ -101,7 +101,7 @@ attached 会校验 PID start ticks，目标在采样期退出则运行无效。�
 
 ## 6. 完整 JSON 配置
 
-下面是一份包含当前公共字段、ROS2 Adapter 和 IBMW Adapter 的完整参考。单次运行只选择一个 `--adapter`，未选 Adapter 的配置不会执行。路径相对于仓库根目录；按你的构建产物修改。
+下面是一份包含当前公共字段、ROS2 Adapter 和 IBMW Adapter 的完整参考。单次运行只选择一个 `--adapter`，未选 Adapter 的配置不会执行。路径相对于仓库根目录；按实际的构建产物修改。
 
 ```json
 {
@@ -264,7 +264,7 @@ $COLLECTOR doctor --adapter ibmw --config ibmw-external.json
 $COLLECTOR run --adapter ibmw --config ibmw-external.json --output runs/ibmw
 ```
 
-你仍会得到 source/build/Transport 摘要、进程资源、网络和 capability。Core Metrics 显示 `unsupported` 不代表 External P0 失败。
+仍会得到 source/build/Transport 摘要、进程资源、网络和 capability。Core Metrics 显示 `unsupported` 不代表 External P0 失败。
 
 ### 8.2 开启 Core Metrics
 
@@ -322,7 +322,7 @@ python3 scripts/core_metrics_shm_perf.py --output <空目录-验收> --jobs 10 \
 - 绑定 CPU 25、26、27；每次试验使用私有 `/tmp/ishm*` 根并在结束后删除，不写 `/dev/shm`。
 - 结果只在 shm 协议内比较 off/out/counters，不要与 iceoryx 门禁的数值对比（进程数与冻结负载不同）。
 
-**干扰核算（shm 门禁）。** 本机常有他人负载。`scripts/core_metrics_shm_perf.py` 只判定运行本门禁进程的 CPU：E2E 为 26（订阅）和 27（发布），micro 为 27。CPU 25 和共享 L2 的 24 只作为上下文记录。
+**干扰核算（shm 门禁）。** 本机常有其余使用者的负载。`scripts/core_metrics_shm_perf.py` 只判定运行本门禁进程的 CPU：E2E 为 26（订阅）和 27（发布），micro 为 27。CPU 25 和共享 L2 的 24 只作为上下文记录。
 
 E2E 在门禁自己的 CPU 采样窗口内（不含预热与冷却）约每秒取一个原始样本。每 CPU 的 foreign = max(`/proc/schedstat` 运行时间 − 本门禁进程在该 CPU 上的 utime+stime, 逐任务扫描归因的外来时间)。样本按原始计数封存，加载时重新推导并校验首尾相接。不用 `/proc/stat` 作被减数，因为它的忙时是 tick 采样：本通道 5750 批/秒恰为每 tick 23 批，读数会在 0.06–2.04 核之间混叠。
 
@@ -421,7 +421,7 @@ $COLLECTOR compare --plan comparison-plan.json \
   --valid-blocks 1 --order balanced --output comparison
 ```
 
-当前 `compare` 只重校验已有运行并生成 `comparison.json` MVP；不会替你启动三条 lane、补齐比较元数据，也不计算完整 latency ratio、置信区间或正式 pass/fail。
+当前 `compare` 只重校验已有运行并生成 `comparison.json` MVP；不会代为启动三条 lane、补齐比较元数据，也不计算完整 latency ratio、置信区间或正式 pass/fail。
 
 ### 10.2 独立 runner 原型
 
@@ -649,7 +649,7 @@ $COLLECTOR report runs/ibmw-core/<run-id>
 
 ### 15.1 shm 版（`shm_retained_loan_e2e`）
 
-自研 shm 传输有同样的 E2E 验证器。`shm_retained_loan_e2e` 编译同一份 `retained_loan_e2e.cc`（定义 `IBMW_RETAINED_E2E_SHM`），负载与 iceoryx 版相同。它直接链接 shm_ext（`libibmw_shm_transport.so`），不需要 RouDi。Reporter V1 的 kind 为 `direct_shm_loan`、`retained_shm_receive`，driver 标签为 `shm`。iceoryx 版目标、helper 与 `assert_metrics.py` 不变。构建：
+自研 shm 传输有同样的 E2E 验证器。`shm_retained_loan_e2e` 编译同一份 `retained_loan_e2e.cpp`（定义 `IBMW_RETAINED_E2E_SHM`），负载与 iceoryx 版相同。它直接链接 shm_ext（`libibmw_shm_transport.so`），不需要 RouDi。Reporter V1 的 kind 为 `direct_shm_loan`、`retained_shm_receive`，driver 标签为 `shm`。iceoryx 版目标、helper 与 `assert_metrics.py` 不变。构建：
 
 ```bash
 cmake -S . -B <build-dir> \
@@ -666,7 +666,7 @@ helper 的退出码：
 
 - 正常停止时为 0。子进程以 0 或 129/130/143（停止请求造成）结束都算正常。
 - publisher 非零退出时，helper 立即以同一退出码退出。
-- direct 或 subscriber 以其他退出码结束时，helper 在停止时把失败写到 stderr，并以第一个失败的退出码退出。
+- direct 或 subscriber 以其余退出码结束时，helper 在停止时把失败写到 stderr，并以第一个失败的退出码退出。
 - 创建私有目录期间被停止时为 2。
 
 配置与上例相比只有以下不同：
@@ -731,7 +731,7 @@ python3 src/samples/cpp/retained_loan_e2e/assert_shm_metrics.py retained \
 - `--check-run` 用于 `check_shm_metrics.sh`：订阅端在第一次恢复回调后就退出，因此额外要求 receive_delivered = callback_entered = 2，且 limit_drop < 120。实测为 23–24；归还延迟到 7 s 超时的竞争曾得到 229。managed 运行的订阅端一直存活到 TERM，完整运行实测 delivered 为 216，不能加 `--check-run`。
 - 该 kind 的每条记录的 driver 标签都必须是 `shm`；shm 以 `driver_name: iceoryx` 原位替换时，用 `--driver iceoryx` 指定。
 - 每条记录的 value 必须是非负的普通 int，布尔值、浮点数、字符串都被拒绝。有 `cumulative.value` 时它必须等于 value。该 kind 的记录只能属于一个 topic/type。
-- 真实文件每个 metric 只有一条记录。同一 metric 有多条记录时，只当作累计序列接受：snapshot_seq 互不相同，值不下降（计量值 `outstanding_current` 除外），检查最后一个快照的值。其他重复一律拒绝。
+- 真实文件每个 metric 只有一条记录。同一 metric 有多条记录时，只当作累计序列接受：snapshot_seq 互不相同，值不下降（计量值 `outstanding_current` 除外），检查最后一个快照的值。其余重复一律拒绝。
 - 失败时以 `SystemExit` 返回非零，不依赖 `assert`，所以在 `python -O` 下依然有效。
 
 场景契约见 `direct.shm.metrics.json`、`retained.shm.metrics.json`。

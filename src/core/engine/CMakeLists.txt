@@ -1,5 +1,15 @@
-# Copyright (c) 2025-2026, IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
-# All rights reserved.
+# Copyright (c) 2025-2026 IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
 
 # Get the current folder name
 string(REGEX REPLACE ".*/\(.*\)" "\\1" CUR_DIR ${CMAKE_CURRENT_SOURCE_DIR})
@@ -14,30 +24,30 @@ set(CUR_TARGET_ALIAS_NAME ${CUR_SUPERIOR_NAMESPACE}::${CUR_DIR})
 
 # Set file collection
 file(GLOB_RECURSE head_files ${CMAKE_CURRENT_SOURCE_DIR}/*.h)
-file(GLOB_RECURSE src ${CMAKE_CURRENT_SOURCE_DIR}/*.cc)
-file(GLOB_RECURSE test_files ${CMAKE_CURRENT_SOURCE_DIR}/*_test.cc)
+file(GLOB_RECURSE src ${CMAKE_CURRENT_SOURCE_DIR}/*.cpp)
+file(GLOB_RECURSE test_files ${CMAKE_CURRENT_SOURCE_DIR}/*_test.cpp)
 list(REMOVE_ITEM src ${test_files})
-set(discovery_test_src ${CMAKE_CURRENT_SOURCE_DIR}/discovery/discovery_provider_test.cc)
+set(discovery_test_src ${CMAKE_CURRENT_SOURCE_DIR}/discovery/discovery_provider_test.cpp)
 list(REMOVE_ITEM test_files ${discovery_test_src})
 
 # Shared discovery and serialized payload code has no Engine dependency.
 set(shared_runtime_src
-    ${CMAKE_CURRENT_SOURCE_DIR}/discovery/discovery_provider.cc
-    ${CMAKE_CURRENT_SOURCE_DIR}/discovery/registry_discovery_provider.cc
-    ${CMAKE_CURRENT_SOURCE_DIR}/discovery/service_discovery.cc
-    ${CMAKE_CURRENT_SOURCE_DIR}/discovery/service_discovery_protocol.cc
-    ${CMAKE_CURRENT_SOURCE_DIR}/runtime_graph/module_lifecycle.cc
-    ${CMAKE_CURRENT_SOURCE_DIR}/runtime_graph/runtime_graph_agent.cc
-    ${CMAKE_CURRENT_SOURCE_DIR}/runtime_graph/runtime_graph_client.cc
-    ${CMAKE_CURRENT_SOURCE_DIR}/runtime_graph/runtime_registration.cc
-    ${CMAKE_CURRENT_SOURCE_DIR}/runtime_graph/runtime_registry.cc
-    ${CMAKE_CURRENT_SOURCE_DIR}/runtime_graph/topic_advertisement.cc
-    ${CMAKE_CURRENT_SOURCE_DIR}/runtime_graph/topic_graph.cc
-    ${CMAKE_CURRENT_SOURCE_DIR}/runtime_graph/type_support_registry.cc
-    ${CMAKE_CURRENT_SOURCE_DIR}/topic_io/registry_subscription.cc
-    ${CMAKE_CURRENT_SOURCE_DIR}/topic_io/runtime_tap_source.cc
-    ${CMAKE_CURRENT_SOURCE_DIR}/topic_io/runtime_tap_stream.cc
-    ${CMAKE_CURRENT_SOURCE_DIR}/topic_io/serialized_payload.cc)
+    ${CMAKE_CURRENT_SOURCE_DIR}/discovery/discovery_provider.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/discovery/registry_discovery_provider.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/discovery/service_discovery.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/discovery/service_discovery_protocol.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/runtime_graph/module_lifecycle.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/runtime_graph/runtime_graph_agent.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/runtime_graph/runtime_graph_client.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/runtime_graph/runtime_registration.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/runtime_graph/runtime_registry.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/runtime_graph/topic_advertisement.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/runtime_graph/topic_graph.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/runtime_graph/type_support_registry.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/topic_io/registry_subscription.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/topic_io/runtime_tap_source.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/topic_io/runtime_tap_stream.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/topic_io/serialized_payload.cpp)
 list(REMOVE_ITEM src ${shared_runtime_src})
 target_sources(ibmw_extension_support PRIVATE ${shared_runtime_src})
 target_include_directories(ibmw_extension_support
@@ -45,18 +55,18 @@ target_include_directories(ibmw_extension_support
          $<INSTALL_INTERFACE:include>)
 target_link_libraries(ibmw_extension_support PRIVATE ibmw::base yaml-cpp::yaml-cpp)
 set(EXTENSION_V2_FIXTURE_SRC
-    ${CMAKE_CURRENT_SOURCE_DIR}/extension/test/extension_v2_fixture.cc)
+    ${CMAKE_CURRENT_SOURCE_DIR}/extension/test/extension_v2_fixture.cpp)
 set(TYPE_SUPPORT_V1_FIXTURE_SRC
-    ${CMAKE_CURRENT_SOURCE_DIR}/type_support/test/type_support_pkg_v1_fixture.cc)
-set(PKG_FIXTURE_SRC ${CMAKE_CURRENT_SOURCE_DIR}/module/test/package_fixture.cc)
+    ${CMAKE_CURRENT_SOURCE_DIR}/type_support/test/type_support_pkg_v1_fixture.cpp)
+set(PKG_FIXTURE_SRC ${CMAKE_CURRENT_SOURCE_DIR}/module/test/package_fixture.cpp)
 list(REMOVE_ITEM src ${EXTENSION_V2_FIXTURE_SRC}
                      ${TYPE_SUPPORT_V1_FIXTURE_SRC}
                      ${PKG_FIXTURE_SRC})
-list(REMOVE_ITEM src ${CMAKE_CURRENT_SOURCE_DIR}/reporter_query.cc)
-set(SELFDEV_E2E_BENCH_SRC ${CMAKE_CURRENT_SOURCE_DIR}/executor/selfdev_e2e_bench.cc)
+list(REMOVE_ITEM src ${CMAKE_CURRENT_SOURCE_DIR}/reporter_query.cpp)
+set(SELFDEV_E2E_BENCH_SRC ${CMAKE_CURRENT_SOURCE_DIR}/executor/selfdev_e2e_bench.cpp)
 list(REMOVE_ITEM src ${SELFDEV_E2E_BENCH_SRC})
 if(NOT IBMW_ENABLE_CORE_METRICS)
-  list(REMOVE_ITEM test_files ${CMAKE_CURRENT_SOURCE_DIR}/core_metrics_test.cc)
+  list(REMOVE_ITEM test_files ${CMAKE_CURRENT_SOURCE_DIR}/core_metrics_test.cpp)
 endif()
 
 # Add target
@@ -66,14 +76,14 @@ add_library(${CUR_TARGET_ALIAS_NAME} ALIAS ${CUR_TARGET_NAME})
 # Stable Reporter ABI belongs to an extension-capable host, not the static
 # engine archive (which plugins also link). Hosts explicitly consume this
 # object, guaranteeing extraction without giving plugins a private copy.
-add_library(ibmw_reporter_host_abi_object OBJECT reporter_query.cc)
+add_library(ibmw_reporter_host_abi_object OBJECT reporter_query.cpp)
 target_link_libraries(ibmw_reporter_host_abi_object PRIVATE ibmw::core::extension_api)
 add_library(ibmw_reporter_host_abi_archive STATIC
             $<TARGET_OBJECTS:ibmw_reporter_host_abi_object>)
 add_library(ibmw_reporter_host_abi INTERFACE)
 add_library(ibmw::core::reporter_host_abi ALIAS ibmw_reporter_host_abi)
 # Consumers commonly discover the ABI with dlsym, so no ordinary undefined
-# reference exists to extract reporter_query.cc from a static archive.
+# reference exists to extract reporter_query.cpp from a static archive.
 target_link_libraries(ibmw_reporter_host_abi INTERFACE
   "$<LINK_LIBRARY:WHOLE_ARCHIVE,ibmw_reporter_host_abi_archive>"
   ibmw::core::extension_api)
@@ -85,17 +95,17 @@ endif()
 # Set source file of target
 target_sources(${CUR_TARGET_NAME} PRIVATE ${src})
 if(IBMW_ENABLE_CORE_METRICS)
-  target_sources(${CUR_TARGET_NAME} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../observability/core_metrics.cc)
+  target_sources(${CUR_TARGET_NAME} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../observability/core_metrics.cpp)
   target_compile_definitions(${CUR_TARGET_NAME} PUBLIC IBMW_ENABLE_CORE_METRICS=1)
   if(IBMW_ENABLE_REPORTER_V1)
-    target_sources(${CUR_TARGET_NAME} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../observability/core_metrics_reporter.cc)
+    target_sources(${CUR_TARGET_NAME} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../observability/core_metrics_reporter.cpp)
     target_compile_definitions(${CUR_TARGET_NAME} PUBLIC IBMW_ENABLE_REPORTER_V1=1)
   else()
-    target_sources(${CUR_TARGET_NAME} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../observability/core_metrics_reporter_stub.cc)
+    target_sources(${CUR_TARGET_NAME} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../observability/core_metrics_reporter_stub.cpp)
   endif()
 endif()
 if(IBMW_ENABLE_COMM_TRACE)
-  target_sources(${CUR_TARGET_NAME} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../observability/comm_trace.cc)
+  target_sources(${CUR_TARGET_NAME} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../observability/comm_trace.cpp)
   target_compile_definitions(${CUR_TARGET_NAME} PUBLIC IBMW_ENABLE_COMM_TRACE=1)
 endif()
 
@@ -319,7 +329,7 @@ if(IBMW_BUILD_TESTS AND test_files)
       ${CUR_TARGET_NAME}_comm_trace_compile_out_test)
   add_executable(
     ${COMM_TRACE_COMPILE_OUT_TEST_TARGET}
-    ${CMAKE_CURRENT_SOURCE_DIR}/../observability/comm_trace_compile_out_test.cc)
+    ${CMAKE_CURRENT_SOURCE_DIR}/../observability/comm_trace_compile_out_test.cpp)
   target_link_libraries(${COMM_TRACE_COMPILE_OUT_TEST_TARGET}
                         PRIVATE GTest::gtest_main)
   target_include_directories(
@@ -332,7 +342,7 @@ if(IBMW_BUILD_TESTS AND test_files)
     set(COMM_TRACE_TEST_TARGET ${CUR_TARGET_NAME}_comm_trace_test)
     add_executable(
       ${COMM_TRACE_TEST_TARGET}
-      ${CMAKE_CURRENT_SOURCE_DIR}/../observability/comm_trace_test.cc)
+      ${CMAKE_CURRENT_SOURCE_DIR}/../observability/comm_trace_test.cpp)
     target_compile_definitions(${COMM_TRACE_TEST_TARGET}
                                PRIVATE IBMW_ENABLE_COMM_TRACE=1)
     target_link_libraries(${COMM_TRACE_TEST_TARGET}

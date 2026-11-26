@@ -1,6 +1,16 @@
-# Copyright (c) 2025-2026, IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
-# All rights reserved.
+# Copyright (c) 2025-2026 IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
 #
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
 # iox_loan_v2: IBMW user-level zero-copy loan benchmark (Phase 7 §7.3).
 #
 # Two-process layout (publisher + subscriber + iox-roudi):
@@ -33,7 +43,7 @@ add_subdirectory(managed/subscriber_module)
 # --- Standalone apps (separate processes) ---
 
 add_executable(iox_loan_v2_publisher_app
-  standalone/publisher_app/main.cc)
+  standalone/publisher_app/main.cpp)
 
 target_include_directories(iox_loan_v2_publisher_app PRIVATE
   ${CMAKE_CURRENT_SOURCE_DIR}/managed)
@@ -43,7 +53,7 @@ target_link_libraries(iox_loan_v2_publisher_app PRIVATE
   ibmw_samples_cpp_transport_benchmark_iox_loan_v2_publisher_module)
 
 add_executable(iox_loan_v2_subscriber_app
-  standalone/subscriber_app/main.cc)
+  standalone/subscriber_app/main.cpp)
 
 target_include_directories(iox_loan_v2_subscriber_app PRIVATE
   ${CMAKE_CURRENT_SOURCE_DIR}/managed)

@@ -17,7 +17,7 @@ Layout of every component:
   CMakeLists.txt
   include/ibmw_selfdev/<component>/*.h   public headers
   src/                                   (only if not header-only)
-  test/*_test.cc                         gtest; case IDs match the test plan
+  test/*_test.cpp                         gtest; case IDs match the test plan
 ```
 
 ## Standalone build

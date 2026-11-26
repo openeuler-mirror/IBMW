@@ -1,7 +1,17 @@
 #!/usr/bin/env python3
-# Copyright (c) 2025-2026, IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
-# All rights reserved.
+# Copyright (c) 2025-2026 IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
 #
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
 # JSON plugin emit_module contract tests.
 #
 # Mirrors test_iceoryx_plugin_emit.py / test_ros2_plugin_emit.py. Verifies:
@@ -46,7 +56,8 @@ def _canonical_rpc_client_markers():
     header_path = REPO_ROOT / "src/api/cpp/rpc_marker.h"
     header_text = header_path.read_text(encoding="utf-8")
     return re.findall(
-        r'inline constexpr char kRpcClient(?:RequestParameterBuild|ResponseParameterConsume|ReturnStatusHandling)\[] =\s*"([^"]+)";',
+        r'inline constexpr char kRpcClient(?:RequestParameterBuild|ResponseParameterConsume|ReturnStatusHandling)\[] '
+        r'=\s*"([^"]+)";',
         header_text,
     )
 
@@ -54,6 +65,7 @@ def _canonical_rpc_client_markers():
 def _method_marker(marker: str, method_name: str) -> str:
     snake = re.sub(r"(?<!^)(?=[A-Z])", "_", method_name).upper()
     return f"{marker}_{snake}"
+
 
 EXPECTED_JSON_TYPE_KEYS = {
     "publisher",
@@ -142,9 +154,9 @@ class TestJsonPluginEmit(unittest.TestCase):
             paths,
             {
                 f"src/{mod_dir}/demo_json_pub.h",
-                f"src/{mod_dir}/demo_json_pub.cc",
+                f"src/{mod_dir}/demo_json_pub.cpp",
                 f"src/{mod_dir}/demo_json_pub_typesupport.inc.h",
-                f"src/{mod_dir}/demo_json_pub_typesupport.inc.cc",
+                f"src/{mod_dir}/demo_json_pub_typesupport.inc.cpp",
             },
         )
         out_by_path = dict(all_out)
@@ -182,8 +194,8 @@ class TestJsonPluginEmit(unittest.TestCase):
         self.assertIn("cpp/util/json_transport.h", ts_info["inc_h_content"])
         self.assertIn("IBMW_TS_RECEIVER_MSG_TYPE",
                       ts_info["inc_h_content"])
-        self.assertIn("IBMW_TS_RECEIVER_ACCESS_SETUP",
-                      ts_info["inc_h_content"])
+        self.assertNotIn("IBMW_TS_RECEIVER_ACCESS_SETUP",
+                         ts_info["inc_h_content"])
 
         # Exercise the unified driver end-to-end (4-file emission).
         project = {
@@ -196,9 +208,9 @@ class TestJsonPluginEmit(unittest.TestCase):
             paths,
             {
                 f"src/{mod_dir}/demo_json_sub.h",
-                f"src/{mod_dir}/demo_json_sub.cc",
+                f"src/{mod_dir}/demo_json_sub.cpp",
                 f"src/{mod_dir}/demo_json_sub_typesupport.inc.h",
-                f"src/{mod_dir}/demo_json_sub_typesupport.inc.cc",
+                f"src/{mod_dir}/demo_json_sub_typesupport.inc.cpp",
             },
         )
         out_by_path = dict(all_out)
@@ -207,12 +219,12 @@ class TestJsonPluginEmit(unittest.TestCase):
         self.assertNotIn("cpp/util/json_transport.h", user_h)
         self.assertNotIn("json_custom_types.h", user_h)
         self.assertIn("demo_json_sub_typesupport.inc.h", user_h)
-        # R2 guard: main .cc must not name ReceiverAccess<ConcreteType>
+        # R2 guard: main .cpp must not name ReceiverAccess<ConcreteType>
         # directly — it goes through IBMW_TS_RECEIVER_MSG_TYPE macro.
-        user_cc = out_by_path[f"src/{mod_dir}/demo_json_sub.cc"]
+        user_cc = out_by_path[f"src/{mod_dir}/demo_json_sub.cpp"]
         self.assertNotIn("ReceiverAccess<demo::CustomType>", user_cc)
-        self.assertIn("IBMW_TS_RECEIVER_ACCESS_SETUP", user_cc)
-        self.assertIn("IBMW_TS_RECEIVER_MSG_TYPE", user_cc)
+        self.assertIn("ReceiverAccess<IBMW_TS_RECEIVER_MSG_TYPE> access(subscriber);", user_cc)
+        self.assertIn(".GetSubscriber(", user_cc)
         self.assertIn("on_message_body", user_cc)
 
     def test_json_pubsub_accepts_imported_types_header(self):
@@ -343,17 +355,19 @@ apps: []
         )
         inc_h = ts_info["inc_h_content"]
         inc_cc = ts_info["inc_cc_content"]
-        self.assertIn("#define IBMW_TS_RPC_SERVER_SETUP(core_expr)", inc_h)
         self.assertIn("#define IBMW_TS_RPC_SERVER_HANDLER_DECL", inc_h)
-        self.assertIn("#define IBMW_TS_RPC_SERVER_HANDLER_IMPL(name)", inc_h)
-        self.assertIn("IBMW_TS_RPC_SERVER_HANDLER_IMPL(", inc_cc)
-        self.assertIn("std::unique_ptr<ibmw::rpc::ServiceBase> service_;", inc_h)
-        self.assertIn("explicit _IbmwJsonRpcServerdemo_json_rpc_serverDemoServiceImpl(demo_json_rpc_server* owner);", inc_h)
+        self.assertIn("bool demo_json_rpc_server::SetupRpcServer()", inc_cc)
+        for text in (inc_h, inc_cc):
+            self.assertNotIn("IBMW_TS_RPC_SERVER_SETUP", text)
+            self.assertNotIn("IBMW_TS_RPC_SERVER_HANDLER_IMPL", text)
+        # The module class writes the semicolon after the macro.
+        self.assertTrue(inc_h.rstrip().endswith("std::unique_ptr<ibmw::rpc::ServiceBase> service_"), inc_h)
+        self.assertIn("explicit IbmwJsonRpcServerdemo_json_rpc_serverDemoServiceImpl(demo_json_rpc_server* owner);",
+                      inc_h)
         self.assertIn("namespace ibmw::demo {", inc_cc)
         self.assertIn("owner_->HandleAdd(req, rsp);", inc_cc)
         # GEN-001: handlers are plain functions; a // marker anchor inside a
         # backslash-continued macro would comment out the rest of it.
-        self.assertIn("#define IBMW_TS_RPC_SERVER_HANDLER_IMPL(name)\n", inc_cc)
         self.assertNotRegex(inc_cc, r"//[^\n]*\\\n")
         # TOOL-046: an unedited handler reports itself as unimplemented.
         self.assertIn("return IBMW_RPC_STATUS_SVR_NOT_IMPLEMENTED;", inc_cc)
@@ -401,7 +415,6 @@ apps: []
             self.assertLess(inc_cc.index(begin), inc_cc.index(end))
             self.assertLess(inc_cc.index(handler_sig), inc_cc.index(begin))
 
-
     def test_emit_json_rpc_client_inc_h_thread_form(self):
         mod = {
             "name": "demo_json_rpc_client",
@@ -429,12 +442,13 @@ apps: []
         inc_h = ts_info["inc_h_content"]
         inc_cc = ts_info["inc_cc_content"]
         self.assertIn("#define IBMW_TS_RPC_CLIENT_LOOP_DECL", inc_h)
-        self.assertIn("#define IBMW_TS_RPC_CLIENT_LOOP_IMPL(name)", inc_h)
+        self.assertNotIn("IBMW_TS_RPC_CLIENT_LOOP_IMPL", inc_h)
         self.assertIn("std::this_thread::sleep_for", inc_h)
         self.assertNotIn("co_await", inc_h)
-        self.assertIn("thread-form RpcLoop helper", inc_cc)
+        self.assertIn("thread-form RpcLoop", inc_cc)
+        self.assertIn("void demo_json_rpc_client::RpcLoop()", inc_cc)
         self.assertIn("namespace ibmw::demo {", inc_cc)
-        self.assertIn("self->service_ref_, kServiceName,", inc_cc)
+        self.assertIn("self->service_ref_, SERVICE_NAME,", inc_cc)
         self.assertIn("MW_LOG(self->GetLogger(), ibmw::common::util::kLogLevelInfo", inc_cc)
         self.assertIn("MW_LOG(self->GetLogger(), ibmw::common::util::kLogLevelWarn", inc_cc)
 
@@ -471,7 +485,7 @@ apps: []
             client_ts["inc_cc_content"],
         )
         self.assertIn("namespace migration_practice {", client_ts["inc_cc_content"])
-        self.assertIn("kServiceName", client_ts["inc_cc_content"])
+        self.assertIn("SERVICE_NAME", client_ts["inc_cc_content"])
 
     def test_json_rpc_client_method_scoped_marker_contract(self):
         mod = {

@@ -1,6 +1,16 @@
-# Copyright (c) 2025-2026, IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
-# All rights reserved.
+# Copyright (c) 2025-2026 IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
 #
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
 # IbmwHelpers.cmake - High-level convenience macros for IBMW external projects
 #
 # This module is automatically included when you call find_package(ibmw).
@@ -28,11 +38,11 @@
 #
 # Example:
 #   ibmw_add_module(my_publisher
-#     SRCS src/my_publisher/my_publisher.cc
+#     SRCS src/my_publisher/my_publisher.cpp
 #     DEPS ibmw::extensions::dds_types my_msgs_cdr)
 #
 # Equivalent to:
-#   add_library(my_publisher STATIC src/my_publisher/my_publisher.cc)
+#   add_library(my_publisher STATIC src/my_publisher/my_publisher.cpp)
 #   target_include_directories(my_publisher PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src>)
 #   set_target_properties(my_publisher PROPERTIES POSITION_INDEPENDENT_CODE ON)
 #   target_link_libraries(my_publisher PUBLIC ibmw::api::cpp ibmw::extensions::dds_types my_msgs_cdr)
@@ -149,7 +159,7 @@ endfunction()
 #
 # Example:
 #   ibmw_add_pkg(pubsub_pkg
-#     SRCS src/pubsub_pkg/pkg_main.cc
+#     SRCS src/pubsub_pkg/pkg_main.cpp
 #     MODULES publisher_module subscriber_module)
 # --------------------------------------------------------------------------
 function(ibmw_add_pkg TARGET_NAME)
@@ -225,7 +235,7 @@ endfunction()
 #
 # Example:
 #   ibmw_add_app(pubsub_app
-#     SRCS src/pubsub_app/main.cc
+#     SRCS src/pubsub_app/main.cpp
 #     MODULES publisher_module subscriber_module)
 # --------------------------------------------------------------------------
 function(ibmw_add_app TARGET_NAME)
@@ -251,7 +261,7 @@ endfunction()
 # --------------------------------------------------------------------------
 # ibmw_add_dds_messages(<name>
 #   IDL_GENCODE_TARGET <target>
-#   [CDR_IMPLS <CdrAux.ipp wrapper .cc files...>]
+#   [CDR_IMPLS <CdrAux.ipp wrapper .cpp files...>]
 #   [TYPE_BRIDGES <type bridge header files...>]
 #   [DEPS <additional dependencies...>]
 # )
@@ -266,7 +276,7 @@ endfunction()
 #    (typically because its own CMakeLists declared `WRAP_IDLS ...` so the
 #    auto-generated <Type>CdrImpl.cc TUs are baked into its STATIC archive).
 #    This macro then creates an INTERFACE library that simply forwards link
-#    deps — zero hand-written .cc, zero ODR risk.
+#    deps — zero hand-written .cpp, zero ODR risk.
 #
 # 2) "Bring-your-own-IDL" mode (CDR_IMPLS provided): a STATIC library is
 #    created that compiles the wrapper TU(s) — required for IDL gencode
@@ -290,7 +300,7 @@ endfunction()
 #
 #   ibmw_add_dds_messages(my_msgs_cdr
 #     IDL_GENCODE_TARGET my_msgs_idl
-#     CDR_IMPLS src/my_msg_cdr_impl.cc)
+#     CDR_IMPLS src/my_msg_cdr_impl.cpp)
 # --------------------------------------------------------------------------
 function(ibmw_add_dds_messages TARGET_NAME)
   cmake_parse_arguments(ARG "" "IDL_GENCODE_TARGET;INCLUDE_DIR" "CDR_IMPLS;TYPE_BRIDGES;DEPS" ${ARGN})
@@ -334,7 +344,7 @@ endfunction()
 # ibmw_add_dds_rpc(<name>
 #   RPC_GENCODE_TARGET <target>
 #   [IDL_GENCODE_TARGET <target>]
-#   [CDR_IMPLS <CdrAux.ipp wrapper .cc files...>]
+#   [CDR_IMPLS <CdrAux.ipp wrapper .cpp files...>]
 #   [DEPS <additional dependencies...>]
 # )
 #
@@ -353,7 +363,7 @@ endfunction()
 #   ibmw_add_dds_rpc(example_rpc_cdr
 #     IDL_GENCODE_TARGET ibmw::schema::example_idl_gencode
 #     RPC_GENCODE_TARGET ibmw::schema::example_rpc_gencode
-#     CDR_IMPLS src/example_rpc_cdr_impl.cc)
+#     CDR_IMPLS src/example_rpc_cdr_impl.cpp)
 # --------------------------------------------------------------------------
 function(ibmw_add_dds_rpc TARGET_NAME)
   cmake_parse_arguments(ARG "" "IDL_GENCODE_TARGET;RPC_GENCODE_TARGET;INCLUDE_DIR" "CDR_IMPLS;DEPS" ${ARGN})
@@ -402,7 +412,7 @@ endfunction()
 # (struct + NLOHMANN_DEFINE_TYPE_INTRUSIVE_WITH_DEFAULT), so this simply
 # creates an INTERFACE target that pulls in nlohmann_json and ibmw::api::cpp.
 #
-# If SRCS are provided (e.g. you have .cc files that compile type definitions),
+# If SRCS are provided (e.g. you have .cpp files that compile type definitions),
 # a STATIC library is created instead.
 #
 # Example (header-only, recommended):

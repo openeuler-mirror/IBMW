@@ -1,5 +1,15 @@
-# Copyright (c) 2025-2026, IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
-# All rights reserved.
+# Copyright (c) 2025-2026 IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
 
 cmake_minimum_required(VERSION 3.24)
 
@@ -111,7 +121,7 @@ ament_export_dependencies(rosidl_default_runtime)
 ament_package()
 
 # Type support pkg
-add_library(${CUR_TARGET_NAME}_ts SHARED ${CMAKE_CURRENT_SOURCE_DIR}/type_support_pkg_main.cc)
+add_library(${CUR_TARGET_NAME}_ts SHARED ${CMAKE_CURRENT_SOURCE_DIR}/type_support_pkg_main.cpp)
 add_library(${CUR_TARGET_ALIAS_NAME}_ts ALIAS ${CUR_TARGET_NAME}_ts)
 target_include_directories(${CUR_TARGET_NAME}_ts
   PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
@@ -138,7 +148,7 @@ set_target_properties(${CUR_TARGET_NAME}_ts PROPERTIES OUTPUT_NAME ${CUR_DIR}_ro
 if(IBMW_BUILD_TESTS)
   add_gtest_target(
     TEST_TARGET ${CUR_TARGET_NAME}_ts
-    TEST_SRC ${CMAKE_CURRENT_SOURCE_DIR}/ros2_schema_support_test.cc)
+    TEST_SRC ${CMAKE_CURRENT_SOURCE_DIR}/ros2_schema_support_test.cpp)
   set_tests_properties(${CUR_TARGET_NAME}_ts_test PROPERTIES
     ENVIRONMENT
       "AMENT_PREFIX_PATH=${CMAKE_BINARY_DIR}/ament_cmake_index:$ENV{AMENT_PREFIX_PATH}")
@@ -147,7 +157,7 @@ if(IBMW_BUILD_TESTS)
      TARGET ibmw_extensions_record_playback_ext_cli_support)
     add_executable(
       ibmw_ros2_schema_path_equivalence_test
-      ${CMAKE_CURRENT_SOURCE_DIR}/rosbag2_schema_equivalence_test.cc)
+      ${CMAKE_CURRENT_SOURCE_DIR}/rosbag2_schema_equivalence_test.cpp)
     target_include_directories(
       ibmw_ros2_schema_path_equivalence_test
       PRIVATE ${CMAKE_SOURCE_DIR}/src/extensions/management)

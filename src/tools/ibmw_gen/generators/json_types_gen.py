@@ -1,13 +1,25 @@
 #!/usr/bin/env python3
-# Copyright (c) 2025-2026, IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
-# All rights reserved.
+# Copyright (c) 2025-2026 IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
 #
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
 # JSON types header generator for ibmw-gen.
 
 """Generate src/json_custom_types.h for generated JSON modules."""
 
 import json
 from textwrap import dedent
+
+from ._common import wrap_assign, wrap_call
 
 # Mapping from YAML type names to C++ type info
 _CPP_TYPE_MAP = {
@@ -133,11 +145,11 @@ def generate_json_type_support_package(project: dict) -> str:
         raise ValueError("cannot generate a JSON TypeSupport package without messages")
 
     type_support_entries = "\n".join(
-        f"    ibmw::json::GetJsonMessageTypeSupport<{namespace}::{message['name']}>(),"
+        wrap_call("    ", f"ibmw::json::GetJsonMessageTypeSupport<{namespace}::{message['name']}>", [], ",")
         for message in messages
     )
     schema_support_entries = "\n".join(
-        f"    ibmw::json::GetJsonMessageSchemaSupport<{namespace}::{message['name']}>(),"
+        wrap_call("    ", f"ibmw::json::GetJsonMessageSchemaSupport<{namespace}::{message['name']}>", [], ",")
         for message in messages
     )
 
@@ -173,15 +185,14 @@ const ibmw_type_support_package_v1_t type_support_package{{
     .schema_support = &schema_support_package,
     .reserved = {{}}}};
 
-}}  // namespace
+}} // namespace
 
 extern "C" {{
-
-const ibmw_type_support_package_v1_t* IbmwDynlibGetTypeSupportPackageV1() {{
-  return &type_support_package;
+const ibmw_type_support_package_v1_t* IbmwDynlibGetTypeSupportPackageV1()
+{{
+    return &type_support_package;
 }}
-
-}}  // extern "C"
+}} // extern "C"
 """
 
 
@@ -233,14 +244,13 @@ def generate_json_types(project: dict) -> str:
 
     for msg in messages:
         lines.append(f"struct {msg['name']} {{")
-        lines.append(f'  static constexpr const char* kTypeName = "{ns}.{msg["name"]}";')
+        lines.append(wrap_assign("    ", "static constexpr const char* kTypeName", f'"{ns}.{msg["name"]}"'))
         schema = _json_schema_for_message(ns, msg)
-        lines.append(
-            f'  static constexpr const char* kJsonSchema = R"IBMW_JSON({schema})IBMW_JSON";'
-        )
+        schema_literal = f'R"IBMW_JSON({schema})IBMW_JSON"'
+        lines.append(wrap_assign("    ", "static constexpr const char* kJsonSchema", schema_literal))
         if msg.get("bulk"):
-            lines.append("  // Header of a JSON bulk frame (cpp/util/json_bulk.h).")
-            lines.append("  static constexpr bool kJsonBulk = true;")
+            lines.append("    // Header of a JSON bulk frame (cpp/util/json_bulk.h).")
+            lines.append("    static constexpr bool kJsonBulk = true;")
         lines.append("")
 
         field_names = []
@@ -250,16 +260,15 @@ def generate_json_types(project: dict) -> str:
             if "default" in f:
                 default_val = str(f["default"])
             field_names.append(f["name"])
-            lines.append(f"  {cpp_type} {f['name']}{{{default_val}}};")
+            lines.append(f"    {cpp_type} {f['name']}{{{default_val}}};")
 
         lines.append("")
-        field_list = ", ".join(field_names)
-        lines.append(f"  NLOHMANN_DEFINE_TYPE_INTRUSIVE_WITH_DEFAULT(")
-        lines.append(f"      {msg['name']}, {field_list})")
+        lines.append(wrap_call("    ", "NLOHMANN_DEFINE_TYPE_INTRUSIVE_WITH_DEFAULT",
+                               [msg['name']] + field_names, align=True))
         lines.append("};")
         lines.append("")
 
-    lines.append(f"}}  // namespace {ns}")
+    lines.append(f"}} // namespace {ns}")
     lines.append("")
 
     return "\n".join(lines)

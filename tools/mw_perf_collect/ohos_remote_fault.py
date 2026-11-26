@@ -1,3 +1,16 @@
+# Copyright (c) 2025-2026 IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
 """Closed authority for OHOS remote runtime-fault evidence."""
 from __future__ import annotations
 
@@ -60,7 +73,7 @@ def _digest(data: bytes) -> str:
 
 def _schema(value: Mapping[str, Any], name: str) -> None:
     schema = strict_json_loads(Path(__file__).with_name("schemas").joinpath(name).read_bytes())
-    errors = core._schema_errors(value, schema)
+    errors = core.json_schema_errors(value, schema)
     if errors:
         raise OhosRemoteFaultError(f"OHOS fault schema mismatch: {errors[0]}")
 
@@ -68,7 +81,7 @@ def _schema(value: Mapping[str, Any], name: str) -> None:
 def _object(raw: bytes, label: str) -> dict[str, Any]:
     try:
         value = strict_json_loads(raw)
-    except (ValueError, UnicodeError, json.JSONDecodeError) as exc:
+    except ValueError as exc:
         raise OhosRemoteFaultError(f"{label} is invalid JSON") from exc
     if not isinstance(value, dict) or raw != _canonical(value):
         raise OhosRemoteFaultError(f"{label} must be a canonical JSON object")
@@ -82,11 +95,16 @@ def _read_file_once(path: Path, label: str, limit: int) -> bytes:
         fd = os.open(path, flags)
         before = os.fstat(fd)
         named = os.stat(path, follow_symlinks=False)
-        identity = lambda item: (item.st_dev, item.st_ino, item.st_size,
-                                 item.st_mtime_ns, item.st_ctime_ns)
-        if (not stat.S_ISREG(before.st_mode) or before.st_nlink != 1
-                or before.st_size < 1 or before.st_size > limit
-                or identity(before) != identity(named)):
+
+        def identity(item):
+            return (item.st_dev, item.st_ino, item.st_size,
+                    item.st_mtime_ns, item.st_ctime_ns)
+        not_bounded_stable_file = (
+            not stat.S_ISREG(before.st_mode) or before.st_nlink != 1
+            or before.st_size < 1 or before.st_size > limit
+            or identity(before) != identity(named)
+        )
+        if not_bounded_stable_file:
             raise OhosRemoteFaultError(f"{label} must be a bounded stable regular file")
         chunks: list[bytes] = []
         remaining = before.st_size + 1
@@ -133,8 +151,11 @@ def _authority(registration_raw: bytes, approval_raw: bytes, *, fault: bool,
 
 
 def _trusted_roots(registry_raw: bytes, expected_sha256: str) -> dict[str, Any]:
-    if (not isinstance(expected_sha256, str) or len(expected_sha256) != 64
-            or expected_sha256 == _HEX_ZERO or _digest(registry_raw) != expected_sha256):
+    trusted_roots_sha256_mismatch = (
+        not isinstance(expected_sha256, str) or len(expected_sha256) != 64
+        or expected_sha256 == _HEX_ZERO or _digest(registry_raw) != expected_sha256
+    )
+    if trusted_roots_sha256_mismatch:
         raise OhosRemoteFaultError("explicit external trusted-roots SHA256 mismatch")
     registry = _object(registry_raw, "OHOS remote fault trusted roots")
     _schema(registry, "ohos-remote-fault-trusted-roots.schema.v1.json")
@@ -153,7 +174,7 @@ def _anchor_descriptor(registration: Mapping[str, Any], raw: bytes) -> dict[str,
 
 
 def _archive_parts(archive_raw: bytes) -> tuple[dict[str, Any], dict[str, bytes]]:
-    entries = ohos_capture._parse_ustar(archive_raw)
+    entries = ohos_capture.parse_ustar(archive_raw)
     manifest = _object(entries[0][1] + (b"\n" if not entries[0][1].endswith(b"\n") else b""),
                        "device capture manifest")
     return manifest, dict(entries[1:])
@@ -193,10 +214,13 @@ def _derive_receipt(request_raw: bytes, result_raw: bytes, archive_raw: bytes,
     if imported["semantic_validation"] is False and imported["fault_error"]:
         failure_codes.append("P0A_DDS_COMM_TRACE")
     manifest, members = _archive_parts(archive_raw)
-    if (manifest.get("wait_status") != 0 or manifest.get("graceful") is not True
-            or manifest.get("no_escalation") is not True
-            or manifest.get("descendant_detected") is not False
-            or any(name == "directory_finalization.json" for name in members)):
+    invalid_lifecycle_proof = (
+        manifest.get("wait_status") != 0 or manifest.get("graceful") is not True
+        or manifest.get("no_escalation") is not True
+        or manifest.get("descendant_detected") is not False
+        or any(name == "directory_finalization.json" for name in members)
+    )
+    if invalid_lifecycle_proof:
         raise OhosRemoteFaultError("remote lifecycle or no-finalization proof is invalid")
     trace = {"raw/comm_trace/" + name: raw for name, raw in members.items()
              if name not in {"device_completion.json", "device_runtime_attestation.json"}}
@@ -215,7 +239,7 @@ def _derive_receipt(request_raw: bytes, result_raw: bytes, archive_raw: bytes,
     if set(hashes) != {"sut", "extension", "fastdds", "fastcdr", "cpp_runtime"} \
             or _HEX_ZERO in hashes.values() or registration["build_identity"]["sha256"] == _HEX_ZERO:
         raise OhosRemoteFaultError("five nonzero runtime image hashes and build identity are required")
-    contract_raw = core._trusted_p0a_contract("mw_perf.p0a_contract.v8")[1]
+    contract_raw = core.trusted_p0a_contract("mw_perf.p0a_contract.v8")[1]
     receipt = {
         "schema": RECEIPT_SCHEMA, "case_id": case_id, "campaign_id": request["campaign_id"],
         "subject_run_id": request["run_id"], "request_challenge": request["request_challenge"],
@@ -379,11 +403,10 @@ def _matrix_from_snapshots(subjects: Mapping[str, Mapping[str, bytes]],
         values = [item[field] for item in cases]
         if len(set(values)) != len(values):
             raise OhosRemoteFaultError(f"fault subject {field} values must be unique")
-    case_rows = [{key: item[key] for key in (
-        "case_id", "subject_run_id", "request_challenge", "capture_nonce", "archive_sha256",
-        "archive_tree_sha256", "observed_failure_kind", "observed_error",
-        "observed_failure_codes", "injected_observation", "runtime_image_hashes")}
-        for item in cases]
+    case_fields = ("case_id", "subject_run_id", "request_challenge", "capture_nonce", "archive_sha256",
+                   "archive_tree_sha256", "observed_failure_kind", "observed_error", "observed_failure_codes",
+                   "injected_observation", "runtime_image_hashes")
+    case_rows = [{key: item[key] for key in case_fields} for item in cases]
     matrix = {
         "schema": MATRIX_SCHEMA, "matrix_id": "ohos-runtime-fault-matrix-" +
         _digest(_canonical(case_rows))[:24], "campaign_id": anchor_registration["campaign_id"],
@@ -426,7 +449,8 @@ def _matrix_snapshot(snapshot: PayloadSnapshot, trusted_roots_raw: bytes,
                      expected_trusted_roots_sha256: str) -> dict[str, Any]:
     files = snapshot.files
     expected = {"runtime_fault_matrix.json", _REGISTRY_FILE} | {f"subjects/{case}/{name}"
-        for case in CASE_IDS for name in _SUBJECT_FILES} | {f"anchor/{name}" for name in _ANCHOR_FILES}
+                                                                for case in CASE_IDS for name in _SUBJECT_FILES} | {
+                                                                    f"anchor/{name}" for name in _ANCHOR_FILES}
     if set(files) != expected:
         raise OhosRemoteFaultError("retained matrix inventory is not exact")
     subjects = {case: {name: files[f"subjects/{case}/{name}"] for name in _SUBJECT_FILES}
@@ -540,7 +564,7 @@ def validate_ohos_remote_fault_companion(
     try:
         registry_raw = _read_file_once(Path(trusted_roots_path), "trusted roots",
                                        ohos_registration.MAX_BYTES)
-        payloads = campaign._read_canonical_payload_object(Path(object_path))
+        payloads = campaign.read_canonical_payload_object(Path(object_path))
         report = _matrix_snapshot(PayloadSnapshot(payloads), registry_raw,
                                   expected_trusted_roots_sha256)
         schema_raw = Path(__file__).with_name("schemas").joinpath(
@@ -555,7 +579,7 @@ def validate_ohos_remote_fault_companion(
             raise OhosRemoteFaultError("OHOS remote fault descriptor binding is invalid")
         return _validation_result(valid=True, failure_codes=[], descriptor=descriptor,
                                   report=report)
-    except (OSError, ValueError, TypeError, KeyError, json.JSONDecodeError):
+    except (OSError, ValueError, TypeError, KeyError):
         return _validation_result(
             valid=False, failure_codes=["OHOS_REMOTE_FAULT_AUTHORITY"],
             descriptor=generic.get("descriptor"))

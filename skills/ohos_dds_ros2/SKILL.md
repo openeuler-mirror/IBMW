@@ -22,7 +22,7 @@ ROS2 应用开发的任务。
 
 - `IBMW_together/ros2_minimal_deps/docs/ohos-std-msgs-string-cross-build-deploy-interop.zh.md`（端到端命令）
 
-该入口的硬前置是认证的 `TARGET_RUNTIME_PREFIX` + `TARGET_RUNTIME_EVIDENCE` 与
+该入口的硬前置是验证通过的 `TARGET_RUNTIME_PREFIX` + `TARGET_RUNTIME_EVIDENCE` 与
 `CORE_SOURCE_CAPSULE` + `CORE_SOURCE_EVIDENCE`。
 仓库当前没有从互联网一键生产完整底层 runtime 的单命令；缺失时必须停止并交给 release
 输入链准备，禁止称为“从零构建”。producer 与里程碑只按 canonical runbook 第 1 节索引，
@@ -102,7 +102,7 @@ PASS 不能代表产品全集。`full-static-product` 中未执行的矩阵项�
 
 快速 `std_msgs/String` tier 必须严格按以下顺序执行：
 
-1. 建立本次 case 和全新 work/prefix/evidence，记录当前输入；
+1. 建立本次 case 和新建的 work/prefix/evidence，记录当前输入；
 2. 用 core builder 重建 `builtin_interfaces` + `std_msgs`；
 3. 构建 IBMW 本体时执行 `ibmw_dds_compat.py run --dds-only`；
 4. 在 IBMW 之后，由单个 builder 的两个隔离 CMake 阶段构建 String adapter 与 String
@@ -119,7 +119,7 @@ prefix，单 String prefix 不满足它。也不得将 minimal packager 与 27 p
 
 ### A. Build
 
-按 sibling 端到端操作文档使用显式 SDK、target prefix、host generator 与全新 build
+按 sibling 端到端操作文档使用显式 SDK、target prefix、host generator 与新建的 build
 目录，并遵守上述 core → IBMW `--dds-only` → adapter → app/consumer 顺序。保存完整
 命令、环境白名单、configure/build log、生成消息清单和
 `route_b_target_artifact_audit.json`。安装到干净 prefix，并用干净 external consumer

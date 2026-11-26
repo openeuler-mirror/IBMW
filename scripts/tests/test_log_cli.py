@@ -1,4 +1,17 @@
 #!/usr/bin/env python3
+# Copyright (c) 2025-2026 IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
 """Permanent regression coverage for log CLI against real service transports."""
 import argparse
 import contextlib
@@ -67,7 +80,8 @@ def main():
                         "backends": [{"type": "console", "options": {"color": False, "pattern": "%v"}}]},
             "runtime_graph": {"enabled": False},
             "extensions": {"items": [
-                {"name": extension + "_extension", "path": str(libraries / f"libibmw_{extension}_transport.so"), "options": settings},
+                {"name": extension + "_extension", "path": str(libraries / f"libibmw_{extension}_transport.so"),
+                 "options": settings},
                 {"name": "log_control_extension", "path": str(libraries / "libibmw_log_control.so"),
                  "options": {"service_name": service_name}}]},
             "service": {"drivers": [{"type": backend, "options": driver_options}],
@@ -141,7 +155,8 @@ def main():
             assert success("list", "core") == "core OFF\n"
         unavailable = run("list")
         assert unavailable.returncode != 0 and not unavailable.stdout, unavailable
-        print(f"log {backend}: list/set, isolation, all levels, actual filtering, Unicode/large names, errors, restart and unavailable server passed")
+        print(f"log {backend}: list/set, isolation, all levels, actual filtering, Unicode/large names, errors, "
+              "restart and unavailable server passed")
 
 
 if __name__ == "__main__":

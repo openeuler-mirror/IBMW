@@ -1,3 +1,16 @@
+# Copyright (c) 2025-2026 IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
 import json
 
 from mw_perf_collect.adapters.ros2 import (
@@ -30,7 +43,8 @@ def write(path, records, newline=True):
 
 
 def test_latency_contract_accepts_valid_single_topic_artifact(tmp_path):
-    path = tmp_path / "latency.jsonl"; write(path, [record(0), record(1), completion()])
+    path = tmp_path / "latency.jsonl"
+    write(path, [record(0), record(1), completion()])
     result = validate_latency_artifact(path)
     assert result["valid"] and result["record_count"] == 2
 
@@ -44,8 +58,8 @@ def test_latency_contract_preserves_valid_3000_record_artifact(tmp_path):
 
 def test_absent_optional_latency_artifact_remains_unsupported(tmp_path):
     result = archive_latency_artifact(None, {}, tmp_path / "archive.jsonl", managed=True,
-        graceful_finalization=True, run_id="run", mode="managed", sut_pid=1,
-        sut_start_time_ticks=2)
+                                      graceful_finalization=True, run_id="run", mode="managed", sut_pid=1,
+                                      sut_start_time_ticks=2)
     assert result["status"] == "unsupported"
     assert result["reason"] == "latency artifact not configured"
 
@@ -59,30 +73,38 @@ def test_latency_contract_rejects_truncated_duplicate_formula_and_multi_topic(tm
         "nan": ([record(payload_bytes=float("nan")), completion(count=1)], True),
     }
     for name, (records, newline) in cases.items():
-        path = tmp_path / f"{name}.jsonl"; write(path, records, newline)
+        path = tmp_path / f"{name}.jsonl"
+        write(path, records, newline)
         assert validate_latency_artifact(path)["valid"] is False, name
 
 
 def test_archive_latency_fresh_managed_and_stale(tmp_path):
-    source = tmp_path / "producer.jsonl"; write(source, [record(), completion(count=1)])
+    source = tmp_path / "producer.jsonl"
+    write(source, [record(), completion(count=1)])
     baseline = latency_artifact_snapshot(source)
     stale = archive_latency_artifact(source, baseline, tmp_path / "stale.jsonl", managed=True,
-        graceful_finalization=True, run_id="run", mode="managed", sut_pid=1, sut_start_time_ticks=2)
+                                     graceful_finalization=True, run_id="run", mode="managed", sut_pid=1,
+                                     sut_start_time_ticks=2)
     assert stale["status"] == "stale"
     write(source, [record(), record(1), completion()])
     result = archive_latency_artifact(source, baseline, tmp_path / "raw" / "latency.jsonl", managed=True,
-        graceful_finalization=True, run_id="run", mode="managed", sut_pid=1, sut_start_time_ticks=2)
+                                      graceful_finalization=True, run_id="run", mode="managed", sut_pid=1,
+                                      sut_start_time_ticks=2)
     assert result["status"] == "supported"
     assert result["provenance"]["source_sha256"] == result["provenance"]["archive_sha256"]
 
 
 def test_attached_required_fails_closed_optional_is_diagnostic(tmp_path):
-    source = tmp_path / "latency.jsonl"; baseline = latency_artifact_snapshot(source); write(source, [record(), completion(count=1)])
+    source = tmp_path / "latency.jsonl"
+    baseline = latency_artifact_snapshot(source)
+    write(source, [record(), completion(count=1)])
     optional = archive_latency_artifact(source, baseline, tmp_path / "optional.jsonl", managed=False,
-        graceful_finalization=False, run_id="run", mode="attached", sut_pid=1, sut_start_time_ticks=2)
+                                        graceful_finalization=False, run_id="run", mode="attached", sut_pid=1,
+                                        sut_start_time_ticks=2)
     required = archive_latency_artifact({"path": str(source), "required": True}, baseline,
-        tmp_path / "required.jsonl", managed=False, graceful_finalization=False, run_id="run",
-        mode="attached", sut_pid=1, sut_start_time_ticks=2)
+                                        tmp_path / "required.jsonl", managed=False, graceful_finalization=False,
+                                        run_id="run",
+                                        mode="attached", sut_pid=1, sut_start_time_ticks=2)
     assert optional["status"] == "partial"
     assert required["status"] == "invalid"
 
@@ -91,7 +113,7 @@ def test_latency_identity_and_completion_are_bound(tmp_path):
     path = tmp_path / "latency.jsonl"
     write(path, [record(), completion(count=1, run_id="other")])
     assert not validate_latency_artifact(path, expected_run_id="run", expected_producer_pid=1,
-                                        expected_producer_start_time_ticks=2)["valid"]
+                                         expected_producer_start_time_ticks=2)["valid"]
     write(path, [record(), completion(count=2)])
     assert not validate_latency_artifact(path)["valid"]
 
@@ -104,13 +126,14 @@ def test_latency_jsonl_rejects_duplicate_nested_object_keys(tmp_path):
 
 def test_legacy_completion_is_readable_but_ineligible(tmp_path):
     path = tmp_path / "legacy.jsonl"
-    trailer = completion(count=1); trailer.pop("clock_domain")
+    trailer = completion(count=1)
+    trailer.pop("clock_domain")
     write(path, [record(), trailer])
     result = validate_latency_artifact(path)
     assert result["valid"] and result["legacy"]
     archived = archive_latency_artifact(path, latency_artifact_snapshot(tmp_path / "missing"),
-        tmp_path / "archive.jsonl", managed=True, graceful_finalization=True,
-        run_id="run", mode="managed", sut_pid=1, sut_start_time_ticks=2)
+                                        tmp_path / "archive.jsonl", managed=True, graceful_finalization=True,
+                                        run_id="run", mode="managed", sut_pid=1, sut_start_time_ticks=2)
     assert archived["status"] == "partial"
 
 
@@ -127,8 +150,8 @@ def test_completion_only_artifact_fails_closed_required_and_optional(tmp_path):
         write(source, [completion(count=0)])
         config = {"path": str(source), "required": required}
         result = archive_latency_artifact(config, baseline, tmp_path / f"archive-{required}.jsonl",
-            managed=True, graceful_finalization=True, run_id="run", mode="managed",
-            sut_pid=1, sut_start_time_ticks=2)
+                                          managed=True, graceful_finalization=True, run_id="run", mode="managed",
+                                          sut_pid=1, sut_start_time_ticks=2)
         assert result["status"] == "invalid"
         assert result["reason"] == "artifact contains no data records"
         assert "artifact contains no data records" in result["validation_errors"]

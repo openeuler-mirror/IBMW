@@ -1,5 +1,15 @@
-# Copyright (c) 2025-2026, IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
-# All rights reserved.
+# Copyright (c) 2025-2026 IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
 
 # Get the current folder name
 string(REGEX REPLACE ".*/\(.*\)" "\\1" CUR_DIR ${CMAKE_CURRENT_SOURCE_DIR})
@@ -14,18 +24,18 @@ set(CUR_TARGET_ALIAS_NAME ${CUR_SUPERIOR_NAMESPACE}::${CUR_DIR})
 
 # Set file collection
 file(GLOB_RECURSE cli_support_src CONFIGURE_DEPENDS
-     ${CMAKE_CURRENT_SOURCE_DIR}/*.cc)
-file(GLOB_RECURSE test_files ${CMAKE_CURRENT_SOURCE_DIR}/*_test.cc)
+     ${CMAKE_CURRENT_SOURCE_DIR}/*.cpp)
+file(GLOB_RECURSE test_files ${CMAKE_CURRENT_SOURCE_DIR}/*_test.cpp)
 list(REMOVE_ITEM cli_support_src ${test_files}
-                     ${CMAKE_CURRENT_SOURCE_DIR}/record_playback_extension.cc)
+                     ${CMAKE_CURRENT_SOURCE_DIR}/record_playback_extension.cpp)
 
 set(runtime_support_src
-    ${CMAKE_CURRENT_SOURCE_DIR}/global.cc
-    ${CMAKE_CURRENT_SOURCE_DIR}/mcap_impl.cc
-    ${CMAKE_CURRENT_SOURCE_DIR}/playback_action.cc
-    ${CMAKE_CURRENT_SOURCE_DIR}/record_action.cc
-    ${CMAKE_CURRENT_SOURCE_DIR}/runtime/runtime_playback_stream.cc
-    ${CMAKE_CURRENT_SOURCE_DIR}/service.cc)
+    ${CMAKE_CURRENT_SOURCE_DIR}/global.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/mcap_impl.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/playback_action.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/record_action.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/runtime/runtime_playback_stream.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/service.cpp)
 list(REMOVE_ITEM cli_support_src ${runtime_support_src})
 
 add_library(${CUR_TARGET_NAME}_runtime_support STATIC ${runtime_support_src})
@@ -52,7 +62,7 @@ add_library(${CUR_TARGET_ALIAS_NAME} ALIAS ${CUR_TARGET_NAME})
 
 # Set source file of target
 target_sources(${CUR_TARGET_NAME}
-               PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/record_playback_extension.cc)
+               PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/record_playback_extension.cpp)
 
 # Set include path of target
 target_include_directories(

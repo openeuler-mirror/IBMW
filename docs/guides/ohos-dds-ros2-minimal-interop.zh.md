@@ -3,7 +3,7 @@
 > **“minimal ROS2 编译部署”的第一入口（含可执行的端到端命令）：**
 > `IBMW_together/ros2_minimal_deps/docs/ohos-std-msgs-string-cross-build-deploy-interop.zh.md`
 >
-> **前置门：**入口要求认证的 `TARGET_RUNTIME_PREFIX` + `TARGET_RUNTIME_EVIDENCE` 与
+> **前置门：**入口要求验证通过的 `TARGET_RUNTIME_PREFIX` + `TARGET_RUNTIME_EVIDENCE` 与
 > `CORE_SOURCE_CAPSULE` + `CORE_SOURCE_EVIDENCE`。本仓库组合当前不提供从互联网一键
 > 生成完整底层 runtime 的命令；缺失
 > 任一输入必须停止并交由 release 输入链准备，不能称为“从零构建”。producer 与里程碑索引
@@ -20,7 +20,7 @@
 - **OHOS 交叉编译**：生成可在 OHOS AArch64 上装载的 ELF，而不是把主机 `/opt/ros/humble` 的库复制过去。host 上运行生成器，target toolchain 只编译目标代码；host/target prefix 必须隔离。
 - **DDS wire 兼容**：双方在网络上的 topic 名、DDS type name、CDR 表示、QoS 和版本组合相容。能编译不等于能互通；单个类型互通也不能外推到所有类型、service/action 协议或所有 DDS 版本。
 - **ROS 2 最小运行依赖**：产品端不运行 ROS node、executor 或 graph，而是直接调用 Fast DDS。它比完整 ROS 2 小，但不是“零 ROS 库”。
-- **消息全面预生成/预编译**：在构建/发布阶段把选定 catalog 的消息 C/C++ 代码与 typesupport 全部生成并编译，产品现场不再运行 ROSIDL generator。这是“静态确定消息集合”的含义，**不等于所有 ELF 都采用静态链接**；实际产品仍可携带受审计的 `.so`。新增或修改消息、生成器、DDS/CDR 或 ABI profile 后必须重新生成、重编译、重验。
+- **消息完整预生成/预编译**：在构建/发布阶段把选定 catalog 的消息 C/C++ 代码与 typesupport 全部生成并编译，产品现场不再运行 ROSIDL generator。这是“静态确定消息集合”的含义，**不等于所有 ELF 都采用静态链接**；实际产品仍可携带受审计的 `.so`。新增或修改消息、生成器、DDS/CDR 或 ABI profile 后必须重新生成、重编译、重验。
 
 ## 2. “最小”依赖的准确边界
 
@@ -81,7 +81,7 @@ Sibling 仓库中的 `IBMW_together/ros2_minimal_deps/docs/GOALS_AND_PROGRESS.md
 1. **进入操作文档**：先打开 `IBMW_together/ros2_minimal_deps/docs/ohos-std-msgs-string-cross-build-deploy-interop.zh.md`，以其中当前命令和脚本 `--help` 为准。
 2. **先选层级**：第一次只做 `std_msgs/String`，不要直接把全量 530 类型、service/action 或 generic G3/G4 当作起点。
 3. **确认设备**：任何部署前都必须读取本次 `hdc list targets -v` 输出，并确认所选目标状态为 `Connected`；未连接时停止，不能用历史设备记录代替。
-4. **固定并隔离输入**：记录 SDK、toolchain、profile、依赖和源码 revision，使用全新的 work/prefix/evidence；host generator 与 target prefix 分离。
+4. **固定并隔离输入**：记录 SDK、toolchain、profile、依赖和源码 revision，使用新的 work/prefix/evidence；host generator 与 target prefix 分离。
 5. **按 tier 构建**：重建 `builtin_interfaces` + `std_msgs` core；以 `ibmw_dds_compat.py run --dds-only` 构建 IBMW；再由单个 builder 以两个隔离 CMake 阶段构建 String adapter 和 app/consumer。
 6. **审计并打包**：检查 AArch64、SONAME、NEEDED、RPATH/RUNPATH 和禁止依赖；只使用 minimal String packager，禁止混入 27/530 全产品 packager 的输入或产物。
 7. **完整部署与网络预检**：部署整个目标闭包和 profile，不只传 executable；核对当前 host/target 网络、domain、topic、type 与 QoS。
@@ -111,7 +111,7 @@ Sibling 仓库中的 `IBMW_together/ros2_minimal_deps/docs/GOALS_AND_PROGRESS.md
 
 - 标准 ROS 2 peer 与 OHOS 在两个方向都收到预期 typed payload；
 - topic/type/QoS/CDR/DDS 版本和两个不同 endpoint 身份被记录；
-- `ROS_DOMAIN_ID` 与部署路径按用户本次实际 evidence 填写，不能沿用历史快照或其他运行的值；
+- `ROS_DOMAIN_ID` 与部署路径按用户本次实际 evidence 填写，不能沿用历史快照或其余运行的值；
 - 没有 pcap 就只声明应用层 typed interop，不声明 packet decode。
 
 ### Gate D：全量产品

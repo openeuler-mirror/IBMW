@@ -39,14 +39,14 @@ Get parameter 'key2' = 'value2'
 本 Demo 也可由 `ibmw-gen` 从
 [`config_param_demo.ibmw.yaml`](./config_param_demo.ibmw.yaml) 定义生成。
 
-### ibmw-gen 生成 vs 你自己写
+### ibmw-gen 生成 vs 手写
 
-| 自动生成 | 你来写 |
+| 自动生成 | 手写 |
 |----------|--------|
-| `CMakeLists.txt` —— 构建系统 | `parameter_module.cc` —— parameter get/set 逻辑 |
+| `CMakeLists.txt` —— 构建系统 | `parameter_module.cpp` —— parameter get/set 逻辑 |
 | `cfg/config_param_app.yaml` —— 含 executor 的 App 配置 | `parameter_module.h` —— module 头文件 |
 | `cfg/parameter_module_pkg.yaml` —— Pkg 模式配置 | |
-| `src/config_param_app/main.cc`、`src/parameter_module_pkg/pkg_main.cc` | |
+| `src/config_param_app/main.cpp`、`src/parameter_module_pkg/pkg_main.cpp` | |
 
 ### 关键 YAML 字段
 
@@ -65,4 +65,4 @@ modules:
 
 这是一个最小 ibmw-gen 工程，含一个 `bare` 类型 module 和一个工程级 executor。
 parameter API（`SetParameter` / `GetParameter`）在用户编写的 module 代码内调用 ——
-ibmw-gen 生成的是带生命周期 hook 的脚手架，你在里面填入 parameter 逻辑。
+ibmw-gen 生成的是带生命周期 hook 的脚手架，需在其中填入 parameter 逻辑。

@@ -1,0 +1,232 @@
+/*
+ * Copyright (c) 2025-2026 IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+#include "publisher_module/publisher_module.h"
+
+#include <chrono>
+#include <fstream>
+#include <iostream>
+#include <string>
+
+#include "pacing_schedule.h"
+#include "type_support/dds/dds_transport.h"
+
+namespace ibmw::samples::transport_benchmark::shm_loaned_ctx {
+
+namespace {
+
+// The subscriber (iox_send's module) reads this topic from its yaml
+// (bench_options.topic).
+constexpr std::string_view kTopic = "shm_bench_ctx_topic";
+
+// Must match what RegisterSendType<T>() registered ("dds:" + type name).
+template <typename T>
+std::string MakeDdsMsgType()
+{
+    return std::string("dds:") + ibmw::dds::DdsTypeName<T>::get();
+}
+
+using iox_loaned_ctx::AdvancePacingDeadline;
+using iox_loaned_ctx::BatchPacingPeriod;
+
+} // namespace
+
+bool PublisherModule::Setup(ibmw::Runtime core)
+{
+    core_ = core;
+
+    auto cfgPath = core_.GetConfigurator().GetConfigFilePath();
+    opts_ = LoadBenchOptions(cfgPath);
+    if (PayloadSizeLabel(opts_.payloadBytes) == nullptr) {
+        MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelError,
+               "PublisherModule: payload_bytes={} not in supported bench "
+               "matrix (1024/4096/16384/65536/262144/1048576/4194304)",
+               opts_.payloadBytes);
+        return false;
+    }
+
+    // RegisterSendType creates the driver-side publisher the ctx-meta loan
+    // borrows from; it is only accepted while the engine is in Init.
+    bool registered = ForEachBenchPlainType([this](auto typeTag) {
+        using PlainT = typename decltype(typeTag)::type;
+        auto& slot = std::get<TypedSlot<PlainT>>(slots_);
+        slot.sender = core_.GetTransport().GetPublisher(std::string(kTopic));
+        if (!ibmw::transport::RegisterSendType<PlainT>(slot.sender)) {
+            MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelError,
+                   "PublisherModule: RegisterSendType<{}> failed", PayloadSizeLabel(PlainT::PAYLOAD_BYTES));
+            return false;
+        }
+        return true;
+    });
+    if (!registered) {
+        return false;
+    }
+
+    MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelInfo,
+           "PublisherModule Setup OK: label={} payload_bytes={} ({}) hz={} "
+           "duration_sec={} warmup={}",
+           opts_.label, opts_.payloadBytes, PayloadSizeLabel(opts_.payloadBytes), opts_.hz, opts_.durationSec,
+           opts_.warmupMessages);
+    return true;
+}
+
+bool PublisherModule::Run()
+{
+    if (driver_ == nullptr) {
+        MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelError,
+               "PublisherModule: transport driver not injected before Run()");
+        return false;
+    }
+
+    std::apply(
+        [this]<typename... PlainTs>(TypedSlot<PlainTs>&... slot) {
+            ((slot.typed_pub = ibmw::extensions::shm_extension::CreateShmCtxMetaTypedPublisher<PlainTs>(
+                  driver_, kTopic, MakeDdsMsgType<PlainTs>())),
+             ...);
+        },
+        slots_);
+
+    running_ = true;
+    thread_ = std::thread([this]() { PublishLoop(); });
+    if (opts_.measureBeginMonotonicNs != 0) {
+        std::cout << "PERF_PUBLISHER_RUNNING" << std::endl;
+    }
+    return true;
+}
+
+void PublisherModule::Stop()
+{
+    running_ = false;
+    if (thread_.joinable()) {
+        thread_.join();
+    }
+    if (!opts_.publisherStatusPath.empty()) {
+        std::ofstream out(opts_.publisherStatusPath, std::ios::trunc);
+        if (out) {
+            const bool valid = completed_send_window_ && measured_attempts_ > 0 && measured_fail_ == 0 &&
+                               measured_success_ == measured_attempts_;
+            out << "{\n  \"measure_begin_monotonic_ns\": " << opts_.measureBeginMonotonicNs;
+            out << ",\n  \"measure_end_monotonic_ns\": " << opts_.measureEndMonotonicNs;
+            out << ",\n  \"attempts\": " << measured_attempts_ << ",\n  \"success\": " << measured_success_;
+            out << ",\n  \"fail\": " << measured_fail_ << ",\n  \"first_attempt_seq\": " << first_attempt_seq_;
+            out << ",\n  \"last_attempt_seq\": " << last_attempt_seq_;
+            out << ",\n  \"first_success_seq\": " << first_success_seq_;
+            out << ",\n  \"last_success_seq\": " << last_success_seq_;
+            out << ",\n  \"completed_send_window\": " << (completed_send_window_ ? "true" : "false");
+            out << ",\n  \"valid\": " << (valid ? "true" : "false") << "\n}\n";
+        }
+    }
+    std::apply([](auto&... slot) { (slot.typed_pub.reset(), ...); }, slots_);
+}
+
+void PublisherModule::NoteAttempt(uint32_t seq)
+{
+    if (!have_attempt_) {
+        first_attempt_seq_ = seq;
+    }
+    last_attempt_seq_ = seq;
+    have_attempt_ = true;
+    ++measured_attempts_;
+}
+
+void PublisherModule::NoteSuccess(uint32_t seq)
+{
+    if (!have_success_) {
+        first_success_seq_ = seq;
+    }
+    last_success_seq_ = seq;
+    have_success_ = true;
+    ++measured_success_;
+}
+
+template <typename PlainT>
+void PublisherModule::PublishOne(uint32_t seq, bool sharedWindow, ibmw::transport::Context& ctx,
+                                 uint64_t& publishFailed)
+{
+    auto& slot = std::get<TypedSlot<PlainT>>(slots_);
+    // Heap-allocated as in iox_loaned_ctx: 4 MB would not fit the stack.
+    auto msg = std::make_unique<PlainT>();
+    FillBenchPlainPayload(*msg, seq);
+    /* Window bookkeeping only on the gate path; the matrix path publishes
+       exactly as before. */
+    if (sharedWindow) {
+        const uint64_t sendNs = ExtractBenchPlainSendNs(*msg);
+        const bool measured = sendNs >= opts_.measureBeginMonotonicNs && sendNs < opts_.measureEndMonotonicNs;
+        if (measured) {
+            NoteAttempt(seq);
+        }
+        if (!slot.typed_pub->Publish(ctx, *msg)) {
+            ++publishFailed;
+            if (measured) {
+                ++measured_fail_;
+            }
+        } else if (measured) {
+            NoteSuccess(seq);
+        }
+    } else if (!slot.typed_pub->Publish(ctx, *msg)) {
+        ++publishFailed;
+    }
+}
+
+void PublisherModule::PublishLoop()
+{
+    using clock = std::chrono::steady_clock;
+
+    const uint32_t batch = std::max<uint32_t>(opts_.batchSize, 1);
+    const auto batchPeriodNs = BatchPacingPeriod(opts_.hz, batch);
+    const auto deadline = clock::now() + std::chrono::seconds(opts_.durationSec);
+    // Shared measurement window of the shm core_metrics gate (same arithmetic as
+    // iox_loaned_ctx); without it the duration-based loop below is unchanged.
+    const bool sharedWindow = opts_.measureBeginMonotonicNs != 0;
+    const auto begin = clock::time_point(std::chrono::nanoseconds(opts_.measureBeginMonotonicNs));
+    const auto end = clock::time_point(std::chrono::nanoseconds(opts_.measureEndMonotonicNs));
+    const auto sendBegin = begin - std::chrono::seconds(opts_.warmupSec);
+    const auto sendEnd = end + std::chrono::seconds(opts_.durationSec - opts_.warmupSec - opts_.measuredSec);
+    const auto stopAt = sharedWindow ? sendEnd : deadline;
+
+    // Same header as Send(): the subscriber sees byte-identical frames.
+    ibmw::transport::Context ctx;
+    ctx.SetSerializationType("cdr");
+
+    uint32_t seq = 0;
+    uint64_t publishFailed = 0;
+    auto nextTick = sharedWindow ? sendBegin : clock::now();
+    if (sharedWindow && clock::now() < sendBegin) {
+        std::this_thread::sleep_until(sendBegin);
+    }
+
+    while (running_ && clock::now() < stopAt) {
+        for (uint32_t batchPos = 0; batchPos < batch && running_ && clock::now() < stopAt; ++batchPos) {
+            auto publishOne = [this, seq, sharedWindow, &ctx, &publishFailed](auto typeTag) {
+                PublishOne<typename decltype(typeTag)::type>(seq, sharedWindow, ctx, publishFailed);
+            };
+            if (!DispatchByPayloadBytes(opts_.payloadBytes, publishOne)) {
+                ++publishFailed; // caught by Setup() validation; defensive only
+            }
+            ++seq;
+        }
+        if (opts_.hz != 0) {
+            nextTick += batchPeriodNs;
+            nextTick = AdvancePacingDeadline<clock>(nextTick, batchPeriodNs, clock::now());
+            std::this_thread::sleep_until(nextTick);
+        }
+    }
+    completed_send_window_ = clock::now() >= stopAt;
+
+    MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelInfo, "PublisherModule done: total_seq={} publish_failed={}",
+           seq, publishFailed);
+}
+
+} // namespace ibmw::samples::transport_benchmark::shm_loaned_ctx

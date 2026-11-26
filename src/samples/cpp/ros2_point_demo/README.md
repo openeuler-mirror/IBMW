@@ -62,10 +62,10 @@ This demo can also be generated using `ibmw-gen` from the
 
 | Generated (auto) | You write |
 |-------------------|-----------|
-| `CMakeLists.txt` -- with geometry_msgs + ros2_types_impl linking | `point_publisher_module.cc` -- Point publish logic |
-| `cfg/ros2_point_app.yaml` -- App config with DDS ROS2 compat | `point_subscriber_module.cc` -- Point subscribe callback |
+| `CMakeLists.txt` -- with geometry_msgs + ros2_types_impl linking | `point_publisher_module.cpp` -- Point publish logic |
+| `cfg/ros2_point_app.yaml` -- App config with DDS ROS2 compat | `point_subscriber_module.cpp` -- Point subscribe callback |
 | `cfg/ros2_point_pkg.yaml` -- Pkg-mode config | Module `.h` headers |
-| `src/ros2_point_app/main.cc`, `src/*_pkg/pkg_main.cc` | |
+| `src/ros2_point_app/main.cpp`, `src/*_pkg/pkg_main.cpp` | |
 
 ### Key YAML features
 

@@ -1,4 +1,17 @@
 #!/usr/bin/env python3
+# Copyright (c) 2025-2026 IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
 import hashlib
 import json
 import os
@@ -14,8 +27,8 @@ import threading
 import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-import mw_perf_collect.ohos_capture as ohos_capture
-from mw_perf_collect.ohos_capture import CaptureSemanticError, validate_capture_semantics
+import mw_perf_collect.ohos_capture as ohos_capture  # noqa: E402
+from mw_perf_collect.ohos_capture import CaptureSemanticError, validate_capture_semantics  # noqa: E402
 
 AGENT = str(Path(sys.argv[1]).resolve()) if len(sys.argv) > 2 else ""
 FIXTURE = str(Path(sys.argv[2]).resolve()) if len(sys.argv) > 2 else ""
@@ -160,7 +173,7 @@ def v2_acceptance_cases(run_roots):
     completed, result = invoke_one_line(v2_command(root))
     assert completed.returncode == 0 and result["snapshot_valid"] is True, result
     assert result["protocol"] == "mw_perf.ohos_remote_capture.result.v2"
-    assert set(result) == ohos_capture._V2_RESULT_KEYS
+    assert set(result) == ohos_capture.V2_RESULT_KEYS
     _, entries = inspect_ustar(Path(result["archive_path"]))
     manifest = json.loads(entries[0][1])
     assert manifest["protocol"] == "mw_perf.ohos_remote_capture.v2"
@@ -648,6 +661,7 @@ def archive_collision_case(run_roots):
 
 def mutation_case(root):
     holder = {}
+
     def invoke():
         holder["result"] = run(root, "mutable")
     thread = threading.Thread(target=invoke)
@@ -680,10 +694,11 @@ def rejected(action):
 def memory_error_cases(root, result):
     archive = Path(result["archive_path"])
     request = expected_request(root)
-    for target in ("_read_bound_archive", "_materialize_and_validate"):
+    for target in ("read_bound_archive", "_materialize_and_validate"):
         original = getattr(ohos_capture, target)
-        def out_of_memory(*_args, **_kwargs):
-            raise MemoryError(f"injected at {target}")
+
+        def out_of_memory(*_args, _target=target, **_kwargs):
+            raise MemoryError(f"injected at {_target}")
         setattr(ohos_capture, target, out_of_memory)
         try:
             try:
@@ -749,6 +764,7 @@ def host_import_attack_cases(root, result):
     replacement.write_bytes(archive.read_bytes())
     replacement.chmod(0o600)
     replaced = False
+
     def replacing_read(fd, size):
         nonlocal replaced
         value = original_read(fd, size)

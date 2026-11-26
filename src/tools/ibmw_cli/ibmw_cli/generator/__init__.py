@@ -1,9 +1,20 @@
-# Copyright (c) 2025-2026, IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
-# All rights reserved.
+# Copyright (c) 2025-2026 IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
 
 import os
-import sys
 import platform
+import sys
+
 from jinja2 import Environment, PackageLoader
 
 
@@ -13,6 +24,19 @@ chmod_shell_name = [
     'build_sh',
     'test_sh',
 ]
+
+
+def source_suffix(out_dir, stem):
+    """Pick the C++ source suffix of the generated file <stem> in out_dir.
+
+    Generated sources are ".cpp". Only a file that out_dir already holds as
+    "<stem>.cc" (and not as "<stem>.cpp"), from a generation before the switch,
+    keeps ".cc"; other ".cc" files in out_dir do not change the choice.
+    """
+    legacy = os.path.join(out_dir, stem + ".cc")
+    if os.path.isfile(legacy) and not os.path.exists(os.path.join(out_dir, stem + ".cpp")):
+        return ".cc"
+    return ".cpp"
 
 
 class GeneratorBase:
@@ -56,6 +80,9 @@ class GeneratorBase:
             output_file = template_info['output_file']
         else:
             output_file = template_info['output_file'].render(name=name)
+        if output_file.endswith(".cpp"):
+            stem = output_file[:-len(".cpp")]
+            output_file = stem + source_suffix(output_path, stem)
         output_file_path = os.path.join(output_path, output_file)
 
         # Names from the yaml file are part of the path: none may lead out of

@@ -1,9 +1,21 @@
+# Copyright (c) 2025-2026 IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
 """Deterministic content-addressed companion evidence bundles."""
 from __future__ import annotations
 
 import hashlib
 import io
-import json
 import os
 import re
 import secrets
@@ -18,7 +30,7 @@ from types import MappingProxyType
 from typing import Any, Mapping
 
 from . import core
-from .core import _canonical_json_bytes, _canonical_relative, _schema_errors
+from .core import canonical_json_bytes, _canonical_relative, json_schema_errors
 from .json_strict import loads as strict_json_loads
 
 
@@ -50,7 +62,7 @@ _METADATA_KEYS = {
     "campaign_id", "role", "companion_id", "run_id", "evidence_contract",
     "root_manifest_sha256", "evidence_manifest_sha256", "build_identity_sha256",
 }
-_DESCRIPTOR_KEYS = {
+DESCRIPTOR_KEYS = {
     "campaign_id", "role", "companion_id", "object_sha256",
     "bundle_manifest_sha256", "archive_tree_sha256", "run_id", "evidence_contract",
     "root_manifest_sha256", "evidence_manifest_sha256", "build_identity_sha256",
@@ -83,8 +95,11 @@ def _validate_metadata(metadata: Any) -> dict[str, Any]:
     if metadata["role"] not in _ROLES:
         raise ValueError("invalid companion role")
     contract = metadata["evidence_contract"]
-    if (not isinstance(contract, dict) or set(contract) != {"id", "sha256"}
-            or not _valid_id(contract["id"]) or not _valid_hash(contract["sha256"])):
+    invalid_evidence_contract_binding = (
+        not isinstance(contract, dict) or set(contract) != {"id", "sha256"}
+        or not _valid_id(contract["id"]) or not _valid_hash(contract["sha256"])
+    )
+    if invalid_evidence_contract_binding:
         raise ValueError("invalid evidence contract binding")
     for key in ("root_manifest_sha256", "evidence_manifest_sha256", "build_identity_sha256"):
         if not _valid_hash(metadata[key]):
@@ -317,8 +332,11 @@ def _revalidate_publication(root: Path, root_fd: int, sha_fd: int, shard_fd: int
         actual = b"".join(chunks)
         after = os.fstat(object_fd)
         target_info = os.stat(target_name, dir_fd=shard_fd, follow_symlinks=False)
-        if (not _same_identity(before, after) or not _same_identity(after, target_info)
-                or actual != data or _hash(actual) != digest):
+        published_object_changed_during_publication = (
+            not _same_identity(before, after) or not _same_identity(after, target_info)
+            or actual != data or _hash(actual) != digest
+        )
+        if published_object_changed_during_publication:
             raise ValueError("published object changed during publication")
         if sync_object:
             os.fsync(object_fd)
@@ -328,8 +346,6 @@ def _revalidate_publication(root: Path, root_fd: int, sha_fd: int, shard_fd: int
         root_after = os.stat(root, follow_symlinks=False)
         if not stat.S_ISDIR(root_after.st_mode) or not _same_identity(root_after, root_info):
             raise ValueError("object store changed during publication")
-    except ValueError:
-        raise
     except OSError as exc:
         raise ValueError("published object changed during publication") from exc
     finally:
@@ -396,7 +412,7 @@ def _create_store_root(root: Path, directory_flags: int) -> None:
 def compute_archive_tree(payload_root: Path) -> dict[str, Any]:
     """Hash the canonical regular-file tree beneath ``payload_root``."""
     entries, _ = _payload_snapshot(Path(payload_root))
-    digest = _hash(_TREE_DOMAIN + _canonical_json_bytes(entries))
+    digest = _hash(_TREE_DOMAIN + canonical_json_bytes(entries))
     return {"entries": entries, "sha256": digest}
 
 
@@ -412,7 +428,7 @@ def compute_snapshot_archive_tree(snapshot: PayloadSnapshot, prefix: str = "") -
             raise ValueError("snapshot prefix contains no regular files")
     entries = _tree_entries(files)
     return {"entries": entries,
-            "sha256": _hash(_TREE_DOMAIN + _canonical_json_bytes(entries))}
+            "sha256": _hash(_TREE_DOMAIN + canonical_json_bytes(entries))}
 
 
 def _tar_info(name: str, size: int) -> tarfile.TarInfo:
@@ -436,7 +452,7 @@ def _tar_bytes(manifest_bytes: bytes, files: dict[str, bytes]) -> bytes:
                 name = "payload/" + _canonical_payload_path(relative)
                 data = files[relative]
                 archive.addfile(_tar_info(name, len(data)), io.BytesIO(data))
-    except (ValueError, UnicodeError) as exc:
+    except ValueError as exc:
         raise ValueError("payload path cannot be represented safely in USTAR") from exc
     return output.getvalue()
 
@@ -612,9 +628,9 @@ def build_companion_object_from_snapshot(snapshot: PayloadSnapshot, object_store
     normalized = _validate_metadata(metadata)
     files = _snapshot_files(snapshot)
     entries = _tree_entries(files)
-    tree_sha256 = _hash(_TREE_DOMAIN + _canonical_json_bytes(entries))
+    tree_sha256 = _hash(_TREE_DOMAIN + canonical_json_bytes(entries))
     manifest = _manifest(normalized, tree_sha256, len(entries))
-    manifest_bytes = _canonical_json_bytes(manifest, newline=True)
+    manifest_bytes = canonical_json_bytes(manifest, newline=True)
     data = _tar_bytes(manifest_bytes, files)
     if len(data) > _MAX_OBJECT_SIZE:
         raise ValueError("companion object size exceeds limit")
@@ -661,8 +677,10 @@ def validate_companion_object(object_path: Path,
             remaining -= len(chunk)
         raw = b"".join(chunks)
         after = os.fstat(object_fd)
-        identity = lambda item: (item.st_dev, item.st_ino, item.st_size,
-                                 item.st_mtime_ns, item.st_ctime_ns)
+
+        def identity(item):
+            return (item.st_dev, item.st_ino, item.st_size,
+                    item.st_mtime_ns, item.st_ctime_ns)
         if len(raw) > _MAX_OBJECT_SIZE:
             return _result({"CAMPAIGN_OBJECT_SIZE"}, None, None)
         if len(raw) != info.st_size or identity(info) != identity(after):
@@ -735,7 +753,7 @@ def validate_companion_object(object_path: Path,
                     payloads[relative] = data
                 else:
                     codes.add("CAMPAIGN_TAR_EXTRA")
-    except (tarfile.TarError, OSError, EOFError, ValueError, UnicodeError):
+    except (tarfile.TarError, OSError, EOFError, ValueError):
         return _result(codes | {"CAMPAIGN_TAR_FORMAT"}, None, None)
 
     if manifest_bytes is None:
@@ -746,7 +764,7 @@ def validate_companion_object(object_path: Path,
             manifest = value
         else:
             codes.add("CAMPAIGN_MANIFEST_SCHEMA")
-    except (ValueError, UnicodeError, json.JSONDecodeError):
+    except ValueError:
         codes.add("CAMPAIGN_MANIFEST_JSON")
     if manifest is None:
         return _result(codes, None, None)
@@ -754,13 +772,13 @@ def validate_companion_object(object_path: Path,
     try:
         schema = strict_json_loads(
             (Path(__file__).parent / "schemas/evidence-companion-bundle.schema.v1.json").read_bytes())
-        if not isinstance(schema, dict) or _schema_errors(manifest, schema):
+        if not isinstance(schema, dict) or json_schema_errors(manifest, schema):
             codes.add("CAMPAIGN_MANIFEST_SCHEMA")
-    except (OSError, ValueError, UnicodeError, json.JSONDecodeError):
+    except (OSError, ValueError):
         codes.add("CAMPAIGN_SCHEMA_UNAVAILABLE")
     try:
-        canonical_manifest = _canonical_json_bytes(manifest, newline=True)
-    except (TypeError, ValueError, UnicodeError):
+        canonical_manifest = canonical_json_bytes(manifest, newline=True)
+    except (TypeError, ValueError):
         return _result(codes | {"CAMPAIGN_MANIFEST_UNICODE"}, None, manifest)
     if manifest_bytes != canonical_manifest:
         codes.add("CAMPAIGN_MANIFEST_CANONICAL")
@@ -771,8 +789,8 @@ def validate_companion_object(object_path: Path,
              "content_sha256": _hash(data)}
             for relative, data in sorted(payloads.items(), key=lambda item: item[0].encode("utf-8"))
         ]
-        tree_sha256 = _hash(_TREE_DOMAIN + _canonical_json_bytes(entries))
-    except (TypeError, ValueError, UnicodeError):
+        tree_sha256 = _hash(_TREE_DOMAIN + canonical_json_bytes(entries))
+    except (TypeError, ValueError):
         return _result(codes | {"CAMPAIGN_TAR_PATH"}, None, manifest)
     if not payloads:
         codes.add("CAMPAIGN_PAYLOAD_EMPTY")
@@ -804,17 +822,20 @@ def validate_companion_object(object_path: Path,
         metadata = {key: manifest[key] for key in _METADATA_KEYS}
         try:
             _validate_metadata(metadata)
-            if (_valid_hash(manifest.get("archive_tree_sha256"))
-                    and isinstance(manifest.get("payload_member_count"), int)
-                    and not isinstance(manifest.get("payload_member_count"), bool)
-                    and manifest["payload_member_count"] >= 1):
+            has_archive_tree_identity = (
+                _valid_hash(manifest.get("archive_tree_sha256"))
+                and isinstance(manifest.get("payload_member_count"), int)
+                and not isinstance(manifest.get("payload_member_count"), bool)
+                and manifest["payload_member_count"] >= 1
+            )
+            if has_archive_tree_identity:
                 descriptor = _descriptor(manifest, object_sha256, manifest_sha256)
         except (TypeError, ValueError):
             pass
     if descriptor is None:
         codes.add("CAMPAIGN_DESCRIPTOR_BINDING")
     elif expected_descriptor is not None:
-        if set(expected_descriptor) != _DESCRIPTOR_KEYS or expected_descriptor != descriptor:
+        if set(expected_descriptor) != DESCRIPTOR_KEYS or expected_descriptor != descriptor:
             codes.add("CAMPAIGN_EXPECTED_DESCRIPTOR")
     return _result(codes, descriptor, manifest)
 
@@ -822,7 +843,7 @@ def validate_companion_object(object_path: Path,
 def _campaign_schema(name: str) -> dict[str, Any]:
     try:
         value = strict_json_loads((Path(__file__).parent / "schemas" / name).read_bytes())
-    except (OSError, ValueError, UnicodeError, json.JSONDecodeError) as exc:
+    except (OSError, ValueError) as exc:
         raise ValueError(f"campaign schema unavailable: {name}") from exc
     if not isinstance(value, dict):
         raise ValueError(f"campaign schema is not an object: {name}")
@@ -830,12 +851,12 @@ def _campaign_schema(name: str) -> dict[str, Any]:
 
 
 def _validate_campaign_document(value: dict[str, Any], schema_name: str) -> None:
-    errors = _schema_errors(value, _campaign_schema(schema_name))
+    errors = json_schema_errors(value, _campaign_schema(schema_name))
     if errors:
         raise ValueError(f"campaign document failed {schema_name}: {errors[0]}")
 
 
-def _checked_object_path(object_store: Path, digest: str) -> Path:
+def checked_object_path(object_store: Path, digest: str) -> Path:
     """Resolve a digest while rejecting symlinked object-store components."""
     if not _valid_hash(digest):
         raise ValueError("invalid companion object_sha256")
@@ -851,7 +872,7 @@ def _checked_object_path(object_store: Path, digest: str) -> Path:
     return components[-1] / f"{digest}.tar"
 
 
-def _read_canonical_payload_object(path: Path) -> dict[str, bytes]:
+def read_canonical_payload_object(path: Path) -> dict[str, bytes]:
     """Read an already generically-validated tar into bounded immutable bytes."""
     flags = os.O_RDONLY | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NOFOLLOW", 0)
     fd = -1
@@ -871,8 +892,10 @@ def _read_canonical_payload_object(path: Path) -> dict[str, bytes]:
         raw = b"".join(chunks)
         after = os.fstat(fd)
         linked = os.stat(path, follow_symlinks=False)
-        identity = lambda item: (item.st_dev, item.st_ino, item.st_size,
-                                 item.st_mtime_ns, item.st_ctime_ns)
+
+        def identity(item):
+            return (item.st_dev, item.st_ino, item.st_size,
+                    item.st_mtime_ns, item.st_ctime_ns)
         if len(raw) != before.st_size or identity(before) != identity(after) \
                 or identity(after) != identity(linked):
             raise ValueError("object changed while reading")
@@ -898,37 +921,40 @@ def _read_canonical_payload_object(path: Path) -> dict[str, bytes]:
 def _payload_json(payloads: Mapping[str, bytes], name: str, *, canonical: bool = True) -> dict[str, Any]:
     data = payloads[name]
     value = strict_json_loads(data)
-    if not isinstance(value, dict) or (canonical and data != _canonical_json_bytes(value, newline=True)):
+    if not isinstance(value, dict) or (canonical and data != canonical_json_bytes(value, newline=True)):
         raise ValueError(f"{name} is not a valid JSON object")
     return value
 
 
-def _is_final_campaign_seal(name: str) -> bool:
+def is_final_campaign_seal(name: str) -> bool:
     basename = name.rsplit("/", 1)[-1].lower()
     return (basename == "campaign_seal.json"
             or re.fullmatch(r"(?:.*[_-])?final[_-]seal(?:\.json)?", basename) is not None)
 
 
-def _validate_trusted_evidence_payload(
+def validate_trusted_evidence_payload(
         payloads: Mapping[str, bytes], evidence: Mapping[str, Any], *,
         expected_version: str, expected_run_type: str, expected_run_id: str,
         allowed_incomplete_paths: set[str] | frozenset[str] = frozenset()) -> bytes:
     """Validate a manifest against the complete trusted contract declaration."""
-    trusted, trusted_raw = core._trusted_p0a_contract(expected_version)
+    trusted, trusted_raw = core.trusted_p0a_contract(expected_version)
     contract_raw = payloads.get("registration/contract.json")
     if contract_raw != trusted_raw:
         raise ValueError("archived P0a contract is not trusted")
-    if (not isinstance(evidence, dict) or not core._p0a_schema_valid(evidence)
-            or evidence.get("registration_contract_version") != expected_version
-            or evidence.get("registration_contract_sha256") != _hash(trusted_raw)
-            or evidence.get("registration_contract_ref") != "registration/contract.json"
-            or evidence.get("run_id") != expected_run_id
-            or evidence.get("run_type") != expected_run_type
-            or evidence.get("observer") is not False
-            or evidence.get("deployment_mode") != "managed"
-            or evidence.get("measurement_kind") != "exact_correlated"):
+    p0a_evidence_identity_invalid = (
+        not isinstance(evidence, dict) or not core.p0a_schema_valid(evidence)
+        or evidence.get("registration_contract_version") != expected_version
+        or evidence.get("registration_contract_sha256") != _hash(trusted_raw)
+        or evidence.get("registration_contract_ref") != "registration/contract.json"
+        or evidence.get("run_id") != expected_run_id
+        or evidence.get("run_type") != expected_run_type
+        or evidence.get("observer") is not False
+        or evidence.get("deployment_mode") != "managed"
+        or evidence.get("measurement_kind") != "exact_correlated"
+    )
+    if p0a_evidence_identity_invalid:
         raise ValueError("P0a evidence identity is invalid")
-    declarations = core._p0a_declarations(
+    declarations = core.p0a_declarations(
         trusted, expected_run_type, False, "exact_correlated", "managed")
     expected: dict[str, dict[str, Any]] = {}
     directory: dict[str, Any] | None = None
@@ -942,7 +968,7 @@ def _validate_trusted_evidence_payload(
         prefix = directory["relative_path"]
         for relative in payloads:
             if relative.startswith(prefix) and relative not in expected:
-                expected[relative] = core._directory_file_declaration(directory, relative)
+                expected[relative] = core.directory_file_declaration(directory, relative)
     allowed_incomplete = set(allowed_incomplete_paths)
     if not allowed_incomplete.issubset(expected):
         raise ValueError("P0a incomplete declaration set is invalid")
@@ -959,13 +985,16 @@ def _validate_trusted_evidence_payload(
         expected_finalization = ("not_applicable"
                                  if declaration["status"] == "not_applicable"
                                  else declaration.get("finalization"))
-        if (entry.get("status") != declaration["status"]
-                or entry.get("schema_version") != declaration.get("schema_version")
-                or (entry["relative_path"] in allowed_incomplete
-                    and declaration["status"] != "required")
-                or (entry.get("finalization") != "incomplete"
-                    if entry["relative_path"] in allowed_incomplete
-                    else entry.get("finalization") != expected_finalization)):
+        p0a_evidence_declaration_binding_invalid = (
+            entry.get("status") != declaration["status"]
+            or entry.get("schema_version") != declaration.get("schema_version")
+            or (entry["relative_path"] in allowed_incomplete
+                and declaration["status"] != "required")
+            or (entry.get("finalization") != "incomplete"
+                if entry["relative_path"] in allowed_incomplete
+                else entry.get("finalization") != expected_finalization)
+        )
+        if p0a_evidence_declaration_binding_invalid:
             raise ValueError("P0a evidence declaration binding is invalid")
         if declaration["status"] == "not_applicable":
             if (entry.get("sha256") is not None or entry.get("record_count") != 0
@@ -974,8 +1003,11 @@ def _validate_trusted_evidence_payload(
         else:
             data = payloads.get(entry["relative_path"])
             if entry["relative_path"] in allowed_incomplete:
-                if (declaration["status"] != "required" or entry.get("record_count") != 0
-                        or entry.get("sha256") is not None or data is not None):
+                p0a_incomplete_evidence_binding_invalid = (
+                    declaration["status"] != "required" or entry.get("record_count") != 0
+                    or entry.get("sha256") is not None or data is not None
+                )
+                if p0a_incomplete_evidence_binding_invalid:
                     raise ValueError("P0a incomplete evidence binding is invalid")
             elif (entry.get("finalization") != "complete" or data is None
                   or entry.get("sha256") != _hash(data)):
@@ -999,14 +1031,14 @@ def validate_exact_anchor_companion(
         return {"valid": False, "failure_codes": sorted(codes),
                 "descriptor": generic.get("descriptor")}
     try:
-        payloads = _read_canonical_payload_object(Path(object_path))
+        payloads = read_canonical_payload_object(Path(object_path))
         required = {
             "manifest.json", "validation.json", "capability/p0a_evidence_manifest.json",
             "registration/contract.json", "registration/resolution_declarations.json",
             "capability/resolution.json",
         }
-        if not required.issubset(payloads) or any(_is_final_campaign_seal(name)
-                                                   for name in payloads):
+        if not required.issubset(payloads) or any(is_final_campaign_seal(name)
+                                                  for name in payloads):
             raise ValueError("exact anchor payload set is invalid")
         manifest = _payload_json(payloads, "manifest.json", canonical=False)
         validation = _payload_json(payloads, "validation.json", canonical=False)
@@ -1020,21 +1052,27 @@ def validate_exact_anchor_companion(
         run_id = expected_descriptor.get("run_id")
         if not isinstance(run_id, str):
             raise ValueError("exact anchor run binding is invalid")
-        trusted_raw = _validate_trusted_evidence_payload(
+        trusted_raw = validate_trusted_evidence_payload(
             payloads, evidence, expected_version="mw_perf.p0a_contract.v8",
             expected_run_type="exact_run", expected_run_id=run_id,
             allowed_incomplete_paths=frozenset({
                 "validation/fault_injection.json", "validation/rollback.json"}))
-        if (manifest.get("run_id") != run_id or evidence.get("run_id") != run_id
-                or declarations.get("run_id") != run_id or resolution.get("run_id") != run_id):
+        exact_anchor_run_binding_invalid = (
+            manifest.get("run_id") != run_id or evidence.get("run_id") != run_id
+            or declarations.get("run_id") != run_id or resolution.get("run_id") != run_id
+        )
+        if exact_anchor_run_binding_invalid:
             raise ValueError("exact anchor run binding is invalid")
-        if (manifest.get("candidate_only") is not True
-                or evidence.get("registration_contract_version") != "mw_perf.p0a_contract.v8"
-                or manifest.get("metric_availability") != "unsupported"
-                or evidence.get("measurement_kind") != "exact_correlated"
-                or validation.get("valid_for_comparison") is not False
-                or validation.get("p0a_evidence", {}).get("valid") is not False
-                or validation.get("p0a_evidence", {}).get("failure_codes") != ["P0A_ARTIFACT"]):
+        exact_anchor_classification_invalid = (
+            manifest.get("candidate_only") is not True
+            or evidence.get("registration_contract_version") != "mw_perf.p0a_contract.v8"
+            or manifest.get("metric_availability") != "unsupported"
+            or evidence.get("measurement_kind") != "exact_correlated"
+            or validation.get("valid_for_comparison") is not False
+            or validation.get("p0a_evidence", {}).get("valid") is not False
+            or validation.get("p0a_evidence", {}).get("failure_codes") != ["P0A_ARTIFACT"]
+        )
+        if exact_anchor_classification_invalid:
             raise ValueError("exact anchor classification is invalid")
         if (expected_descriptor.get("role") != "exact_anchor"
                 or expected_descriptor.get("evidence_contract") != {
@@ -1052,19 +1090,18 @@ def validate_exact_anchor_companion(
                 "evidence_manifest_sha256": descriptor["evidence_manifest_sha256"],
                 "evidence_contract": descriptor["evidence_contract"],
                 "build_identity_sha256": descriptor["build_identity_sha256"]}
-    except (KeyError, OSError, tarfile.TarError, EOFError, ValueError, TypeError,
-            UnicodeError, json.JSONDecodeError):
+    except (KeyError, OSError, tarfile.TarError, EOFError, ValueError, TypeError):
         return {"valid": False, "failure_codes": ["EXACT_ANCHOR_PAYLOAD"],
                 "descriptor": generic.get("descriptor")}
 
 
-def _specialized_companion(role: str, path: Path, descriptor: dict[str, Any],
-                           *, object_store: Path | None = None) -> dict[str, Any]:
+def specialized_companion(role: str, path: Path, descriptor: dict[str, Any],
+                          *, object_store: Path | None = None) -> dict[str, Any]:
     if role == "exact_anchor":
         if descriptor.get("evidence_contract", {}).get("id") == "mw_perf.p0a_contract.v9":
             from .formal_anchor import validate_formal_exact_anchor_companion
             return validate_formal_exact_anchor_companion(path, descriptor,
-                                                         object_store=object_store)
+                                                          object_store=object_store)
         return validate_exact_anchor_companion(path, descriptor)
     if role == "fault_evidence_tamper":
         from .fault_evaluation import validate_evidence_tamper_companion
@@ -1081,10 +1118,10 @@ def _specialized_companion(role: str, path: Path, descriptor: dict[str, Any],
     return validate_trace_off_rollback_companion(path, descriptor)
 
 
-def _validate_role_bindings(results: Mapping[str, Mapping[str, Any]]) -> None:
+def validate_role_bindings(results: Mapping[str, Mapping[str, Any]]) -> None:
     anchor = results["exact_anchor"]
-    identity = {key: anchor.get(key) for key in
-                ("run_id", "root_manifest_sha256", "evidence_manifest_sha256", "evidence_contract")}
+    anchor_fields = ("run_id", "root_manifest_sha256", "evidence_manifest_sha256", "evidence_contract")
+    identity = {key: anchor.get(key) for key in anchor_fields}
     for role in _FINAL_ROLE_ORDER[1:]:
         result = results[role]
         descriptor = result.get("descriptor")
@@ -1119,7 +1156,8 @@ def _validate_formal_campaign_graph(*, campaign_id: str,
     source = dict(retained_source)
     if formal.get("evidence_contract", {}).get("id") != "mw_perf.p0a_contract.v9":
         raise ValueError("formal registration must use v9")
-    if source.get("role") != "exact_anchor" or source.get("evidence_contract", {}).get("id") != "mw_perf.p0a_contract.v8":
+    if (source.get("role") != "exact_anchor"
+            or source.get("evidence_contract", {}).get("id") != "mw_perf.p0a_contract.v8"):
         raise ValueError("retained source must be the v8 exact anchor")
     all_descriptors = [formal, source] + [dict(registrations[role]) for role in _FINAL_ROLE_ORDER[1:]]
     if any(item.get("campaign_id") != campaign_id for item in all_descriptors):
@@ -1129,7 +1167,7 @@ def _validate_formal_campaign_graph(*, campaign_id: str,
         if any(not isinstance(value, str) for value in values) or len(set(values)) != 5:
             raise ValueError(f"duplicate descriptor {field}")
 
-    source_path = _checked_object_path(Path(object_store), source["object_sha256"])
+    source_path = checked_object_path(Path(object_store), source["object_sha256"])
     source_generic = validate_companion_object(source_path, source)
     if source_generic.get("valid") is not True:
         raise ValueError("retained v8 source validation failed")
@@ -1138,7 +1176,7 @@ def _validate_formal_campaign_graph(*, campaign_id: str,
         raise ValueError("retained v8 source specialized validation failed")
     results: dict[str, dict[str, Any]] = {"exact_anchor": source_result}
     checks: list[dict[str, Any]] = []
-    formal_path = _checked_object_path(Path(object_store), formal["object_sha256"])
+    formal_path = checked_object_path(Path(object_store), formal["object_sha256"])
     formal_generic = validate_companion_object(formal_path, formal)
     if formal_generic.get("valid") is not True:
         raise ValueError("formal companion validation failed")
@@ -1158,18 +1196,18 @@ def _validate_formal_campaign_graph(*, campaign_id: str,
                    "check_type": "registration"})
     for role in _FINAL_ROLE_ORDER[1:]:
         descriptor = dict(registrations[role])
-        path = _checked_object_path(Path(object_store), descriptor["object_sha256"])
+        path = checked_object_path(Path(object_store), descriptor["object_sha256"])
         generic = validate_companion_object(path, descriptor)
         if generic.get("valid") is not True:
             raise ValueError(f"companion validation failed for {role}")
-        result = _specialized_companion(role, path, descriptor)
+        result = specialized_companion(role, path, descriptor)
         if result.get("valid") is not True:
             raise ValueError(f"{role} companion validation failed")
         results[role] = result
         checks.append({"role": role, "object_sha256": descriptor["object_sha256"],
                        "generic_valid": True, "specialized_valid": True,
                        "check_type": "registration"})
-    _validate_role_bindings(results)
+    validate_role_bindings(results)
     checks.append({"role": "exact_anchor", "object_sha256": source["object_sha256"],
                    "generic_valid": True, "specialized_valid": True,
                    "check_type": "retained_v8_source"})
@@ -1190,14 +1228,14 @@ def _publish_campaign_documents(root: Path, documents: Mapping[str, bytes]) -> N
         if staging is None:
             raise OSError("unable to allocate campaign staging directory")
         for name, data in documents.items():
-            _write_campaign_file(staging, name, data)
+            write_campaign_file(staging, name, data)
         stage_fd = os.open(staging, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0)
                            | getattr(os, "O_NOFOLLOW", 0))
         try:
             os.fsync(stage_fd)
         finally:
             os.close(stage_fd)
-        _rename_noreplace(staging, root)
+        rename_noreplace(staging, root)
         staging = None
         parent_fd = os.open(root.parent, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0)
                             | getattr(os, "O_NOFOLLOW", 0))
@@ -1236,12 +1274,13 @@ def finalize_formal_campaign(campaign_root: Path, *, campaign_id: str,
     validation = {"schema": "mw_perf.evidence_campaign_validation.v2", "campaign_id": campaign_id,
                   "collector_authored": True, "valid": True, "classification": classification,
                   "checks": checks}
-    registration_set = _hash(_REGISTRATION_SET_DOMAIN_V2 + _canonical_json_bytes(
+    registration_set = _hash(_REGISTRATION_SET_DOMAIN_V2 + canonical_json_bytes(
         {"registrations": registrations, "retained_v8_source_descriptor": retained}))
-    manifest_raw = _canonical_json_bytes(manifest, newline=True)
-    validation_raw = _canonical_json_bytes(validation, newline=True)
-    manifest_sha = _hash(manifest_raw); validation_sha = _hash(validation_raw)
-    root_sha = _hash(_CAMPAIGN_ROOT_DOMAIN_V2 + _canonical_json_bytes({
+    manifest_raw = canonical_json_bytes(manifest, newline=True)
+    validation_raw = canonical_json_bytes(validation, newline=True)
+    manifest_sha = _hash(manifest_raw)
+    validation_sha = _hash(validation_raw)
+    root_sha = _hash(_CAMPAIGN_ROOT_DOMAIN_V2 + canonical_json_bytes({
         "campaign_id": campaign_id, "manifest_sha256": manifest_sha,
         "registration_set_sha256": registration_set, "validation_sha256": validation_sha}))
     seal = {"schema": "mw_perf.evidence_campaign_seal.v2", "campaign_id": campaign_id,
@@ -1253,13 +1292,13 @@ def finalize_formal_campaign(campaign_root: Path, *, campaign_id: str,
     _validate_campaign_document(seal, "evidence-campaign-seal.v2.schema.json")
     _publish_campaign_documents(root, {"campaign_manifest.json": manifest_raw,
                                        "campaign_validation.json": validation_raw,
-                                       "campaign_seal.json": _canonical_json_bytes(seal, newline=True)})
+                                       "campaign_seal.json": canonical_json_bytes(seal, newline=True)})
     return {"manifest": manifest, "validation": validation, "seal": seal,
             "manifest_sha256": manifest_sha, "validation_sha256": validation_sha,
             "registration_set_sha256": registration_set, "campaign_root_sha256": root_sha}
 
 
-def _write_campaign_file(directory: Path, name: str, data: bytes) -> None:
+def write_campaign_file(directory: Path, name: str, data: bytes) -> None:
     flags = (os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_CLOEXEC", 0)
              | getattr(os, "O_NOFOLLOW", 0))
     fd = os.open(directory / name, flags, 0o600)
@@ -1275,7 +1314,7 @@ def _write_campaign_file(directory: Path, name: str, data: bytes) -> None:
         os.close(fd)
 
 
-def _rename_noreplace(source: Path, destination: Path) -> None:
+def rename_noreplace(source: Path, destination: Path) -> None:
     """Atomically publish a directory without replacing an existing name."""
     libc = ctypes.CDLL(None, use_errno=True)
     renameat2 = getattr(libc, "renameat2", None)
@@ -1342,11 +1381,11 @@ def finalize_campaign(campaign_root: Path, *, campaign_id: str,
         object_sha256 = descriptor.get("object_sha256")
         if not isinstance(object_sha256, str):
             raise ValueError(f"invalid object_sha256 for {role}")
-        path = _checked_object_path(Path(object_store), object_sha256)
+        path = checked_object_path(Path(object_store), object_sha256)
         generic = validate_companion_object(path, descriptor)
         if generic.get("valid") is not True:
             raise ValueError(f"companion validation failed for {role}")
-        specialized_result = _specialized_companion(role, path, descriptor)
+        specialized_result = specialized_companion(role, path, descriptor)
         specialized_results[role] = specialized_result
         specialized = specialized_result.get("valid") is True
         if not specialized:
@@ -1361,7 +1400,7 @@ def finalize_campaign(campaign_root: Path, *, campaign_id: str,
             "generic_valid": True,
             "specialized_valid": specialized,
         })
-    _validate_role_bindings(specialized_results)
+    validate_role_bindings(specialized_results)
 
     classification = {
         "classification": "candidate",
@@ -1389,12 +1428,12 @@ def finalize_campaign(campaign_root: Path, *, campaign_id: str,
         "checks": checks,
     }
     registration_set_sha256 = _hash(
-        _REGISTRATION_SET_DOMAIN + _canonical_json_bytes(registrations))
-    manifest_bytes = _canonical_json_bytes(manifest, newline=True)
-    validation_bytes = _canonical_json_bytes(validation, newline=True)
+        _REGISTRATION_SET_DOMAIN + canonical_json_bytes(registrations))
+    manifest_bytes = canonical_json_bytes(manifest, newline=True)
+    validation_bytes = canonical_json_bytes(validation, newline=True)
     manifest_sha256 = _hash(manifest_bytes)
     validation_sha256 = _hash(validation_bytes)
-    root_sha256 = _hash(_CAMPAIGN_ROOT_DOMAIN + _canonical_json_bytes({
+    root_sha256 = _hash(_CAMPAIGN_ROOT_DOMAIN + canonical_json_bytes({
         "campaign_id": campaign_id,
         "manifest_sha256": manifest_sha256,
         "registration_set_sha256": registration_set_sha256,
@@ -1409,7 +1448,7 @@ def finalize_campaign(campaign_root: Path, *, campaign_id: str,
         "campaign_root_sha256": root_sha256,
         "finalized": True,
     }
-    seal_bytes = _canonical_json_bytes(seal, newline=True)
+    seal_bytes = canonical_json_bytes(seal, newline=True)
     seal_sha256 = _hash(seal_bytes)
     _validate_campaign_document(manifest, "evidence-campaign.schema.v1.json")
     _validate_campaign_document(validation, "evidence-campaign-validation.schema.v1.json")
@@ -1427,16 +1466,16 @@ def finalize_campaign(campaign_root: Path, *, campaign_id: str,
                 continue
         if staging is None:
             raise OSError("unable to allocate campaign staging directory")
-        _write_campaign_file(staging, "campaign_manifest.json", manifest_bytes)
-        _write_campaign_file(staging, "campaign_validation.json", validation_bytes)
-        _write_campaign_file(staging, "campaign_seal.json", seal_bytes)
+        write_campaign_file(staging, "campaign_manifest.json", manifest_bytes)
+        write_campaign_file(staging, "campaign_validation.json", validation_bytes)
+        write_campaign_file(staging, "campaign_seal.json", seal_bytes)
         stage_fd = os.open(staging, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0)
                            | getattr(os, "O_NOFOLLOW", 0))
         try:
             os.fsync(stage_fd)
         finally:
             os.close(stage_fd)
-        _rename_noreplace(staging, root)
+        rename_noreplace(staging, root)
         staging = None
         parent_fd = os.open(root.parent, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0)
                             | getattr(os, "O_NOFOLLOW", 0))
@@ -1477,7 +1516,7 @@ def _read_campaign_json(root: Path, name: str) -> tuple[dict[str, Any], bytes]:
         if fd >= 0:
             os.close(fd)
     value = strict_json_loads(data)
-    if not isinstance(value, dict) or data != _canonical_json_bytes(value, newline=True):
+    if not isinstance(value, dict) or data != canonical_json_bytes(value, newline=True):
         raise ValueError(f"{name} is not canonical JSON")
     return value, data
 
@@ -1496,16 +1535,20 @@ def _validate_formal_campaign_documents(*, manifest: dict[str, Any], manifest_ra
     if validation["campaign_id"] != manifest["campaign_id"] or seal["campaign_id"] != manifest["campaign_id"]:
         raise ValueError("campaign identifiers do not match")
     retained = manifest["retained_v8_source_descriptor"]
-    registration_set = _hash(_REGISTRATION_SET_DOMAIN_V2 + _canonical_json_bytes(
+    registration_set = _hash(_REGISTRATION_SET_DOMAIN_V2 + canonical_json_bytes(
         {"registrations": registrations, "retained_v8_source_descriptor": retained}))
-    manifest_sha = _hash(manifest_raw); validation_sha = _hash(validation_raw)
-    root_sha = _hash(_CAMPAIGN_ROOT_DOMAIN_V2 + _canonical_json_bytes({
+    manifest_sha = _hash(manifest_raw)
+    validation_sha = _hash(validation_raw)
+    root_sha = _hash(_CAMPAIGN_ROOT_DOMAIN_V2 + canonical_json_bytes({
         "campaign_id": manifest["campaign_id"], "manifest_sha256": manifest_sha,
         "registration_set_sha256": registration_set, "validation_sha256": validation_sha}))
-    if (seal["manifest_sha256"] != manifest_sha or seal["validation_sha256"] != validation_sha
-            or seal["registration_set_sha256"] != registration_set
-            or seal["campaign_root_sha256"] != root_sha or seal["finalized"] is not True
-            or root_sha != expected_campaign_root_sha256):
+    campaign_seal_external_root_invalid = (
+        seal["manifest_sha256"] != manifest_sha or seal["validation_sha256"] != validation_sha
+        or seal["registration_set_sha256"] != registration_set
+        or seal["campaign_root_sha256"] != root_sha or seal["finalized"] is not True
+        or root_sha != expected_campaign_root_sha256
+    )
+    if campaign_seal_external_root_invalid:
         raise ValueError("campaign seal or external root is invalid")
     descriptors = {item["role"]: item["descriptor"] for item in registrations}
     _results, checks = _validate_formal_campaign_graph(
@@ -1559,30 +1602,33 @@ def validate_campaign(campaign_root: Path, *, object_store: Path,
                 raise ValueError("registration role does not match descriptor role")
         if validation["campaign_id"] != manifest["campaign_id"] or seal["campaign_id"] != manifest["campaign_id"]:
             raise ValueError("campaign identifiers do not match")
-        registration_set = _hash(_REGISTRATION_SET_DOMAIN + _canonical_json_bytes(registrations))
+        registration_set = _hash(_REGISTRATION_SET_DOMAIN + canonical_json_bytes(registrations))
         manifest_sha = _hash(manifest_raw)
         validation_sha = _hash(validation_raw)
-        root_sha = _hash(_CAMPAIGN_ROOT_DOMAIN + _canonical_json_bytes({
+        root_sha = _hash(_CAMPAIGN_ROOT_DOMAIN + canonical_json_bytes({
             "campaign_id": manifest["campaign_id"], "manifest_sha256": manifest_sha,
             "registration_set_sha256": registration_set, "validation_sha256": validation_sha,
         }))
-        if (seal["manifest_sha256"] != manifest_sha or seal["validation_sha256"] != validation_sha
-                or seal["registration_set_sha256"] != registration_set
-                or seal["campaign_root_sha256"] != root_sha or seal["finalized"] is not True
-                or root_sha != expected_campaign_root_sha256):
+        campaign_seal_external_root_invalid = (
+            seal["manifest_sha256"] != manifest_sha or seal["validation_sha256"] != validation_sha
+            or seal["registration_set_sha256"] != registration_set
+            or seal["campaign_root_sha256"] != root_sha or seal["finalized"] is not True
+            or root_sha != expected_campaign_root_sha256
+        )
+        if campaign_seal_external_root_invalid:
             raise ValueError("campaign seal or external root is invalid")
         descriptors = {item["role"]: item["descriptor"] for item in registrations}
         results: dict[str, dict[str, Any]] = {}
         for role in _FINAL_ROLE_ORDER:
             descriptor = descriptors[role]
-            path = _checked_object_path(Path(object_store), descriptor["object_sha256"])
+            path = checked_object_path(Path(object_store), descriptor["object_sha256"])
             generic = validate_companion_object(path, descriptor)
             if generic.get("valid") is not True:
                 raise ValueError(f"companion validation failed for {role}")
-            results[role] = _specialized_companion(role, path, descriptor)
+            results[role] = specialized_companion(role, path, descriptor)
             if results[role].get("valid") is not True:
                 raise ValueError(f"{role} companion validation failed")
-        _validate_role_bindings(results)
+        validate_role_bindings(results)
         if ([item["role"] for item in validation["checks"]]
                 != list(_FINAL_ROLE_ORDER)
                 or any(item["object_sha256"] != descriptors[item["role"]]["object_sha256"]
@@ -1590,7 +1636,7 @@ def validate_campaign(campaign_root: Path, *, object_store: Path,
             raise ValueError("campaign checks are invalid")
         return {"valid": True, "failure_codes": [], "manifest": manifest,
                 "validation": validation, "seal": seal}
-    except (OSError, ValueError, TypeError, KeyError, UnicodeError, json.JSONDecodeError):
+    except (OSError, ValueError, TypeError, KeyError):
         codes.add("CAMPAIGN_INVALID")
         return {"valid": False, "failure_codes": sorted(codes), "manifest": manifest,
                 "validation": validation, "seal": seal}

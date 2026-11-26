@@ -1,0 +1,535 @@
+/*
+ * Copyright (c) 2025-2026 IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+#include <fcntl.h>
+#include <unistd.h>
+
+#include <algorithm>
+#include <atomic>
+#include <cerrno>
+#include <chrono>
+#include <csignal>
+#include <cstdint>
+#include <cstdlib>
+#include <cstring>
+#include <fstream>
+#include <iostream>
+#include <limits>
+#include <memory>
+#include <mutex>
+#include <string>
+#include <thread>
+#include <vector>
+
+#include <std_msgs/msg/u_int8_multi_array.hpp>
+
+#include "base/benchmark_util.h"
+#include "cpp/core.h"
+#include "cpp/module_base.h"
+#include "dds_ext/dds_transport_driver.h"
+#include "dds_ext/ros2_type_helper.h"
+#include "engine/engine.h"
+#include "ros2_latency_artifact.h"
+#include "uint8_multi_array_serializer.h"
+#include "type_support/ros2/ros2_transport.h"
+
+namespace {
+constexpr uint64_t DECIMAL_BASE = 10;
+// Exit code of a command-line usage error.
+constexpr int EXIT_CODE_USAGE = 2;
+constexpr size_t PAYLOAD_BYTES = 4096;
+constexpr uint8_t FILLER_MAGIC = 0xA5;
+constexpr char TOPIC[] = "/mw_perf/payload_4kb";
+constexpr char TYPE[] = "std_msgs/msg/UInt8MultiArray";
+
+struct Options {
+    std::string role;
+    std::string config;
+    std::string topic{TOPIC};
+    std::string csv;
+    std::string status;
+    std::string jsonl;
+    uint32_t hz{100};
+    uint32_t warmup{50};
+    uint32_t count{3000};
+};
+Options g_options;
+using ibmw::runtime::core::Engine;
+ibmw::runtime::core::Engine* g_engine = nullptr;
+
+bool Uint(const char* text, uint32_t* value)
+{
+    try {
+        size_t used = 0;
+        const auto parsed = std::stoul(text, &used);
+        if (used != std::strlen(text) || parsed == 0 || parsed > UINT32_MAX) {
+            return false;
+        }
+        *value = static_cast<uint32_t>(parsed);
+        return true;
+    } catch (...) {
+        return false;
+    }
+}
+
+bool PositiveUint64(const char* text, uint64_t* value)
+{
+    if (text == nullptr || *text == '\0') {
+        return false;
+    }
+    uint64_t parsed = 0;
+    for (const char* p = text; *p != '\0'; ++p) {
+        if (*p < '0' || *p > '9') {
+            return false;
+        }
+        const uint64_t digit = static_cast<uint64_t>(*p - '0');
+        if (parsed > (std::numeric_limits<uint64_t>::max() - digit) / DECIMAL_BASE) {
+            return false;
+        }
+        parsed = parsed * DECIMAL_BASE + digit;
+    }
+    if (parsed == 0) {
+        return false;
+    }
+    *value = parsed;
+    return true;
+}
+
+struct TextOption {
+    const char* name;
+    std::string Options::*field;
+};
+
+struct CountOption {
+    const char* name;
+    uint32_t Options::*field;
+};
+
+const TextOption TEXT_OPTIONS[] = {
+    {"--role", &Options::role}, {"--config", &Options::config}, {"--topic", &Options::topic},
+    {"--csv", &Options::csv},   {"--status", &Options::status}, {"--jsonl", &Options::jsonl},
+};
+
+const CountOption COUNT_OPTIONS[] = {
+    {"--hz", &Options::hz},
+    {"--warmup-messages", &Options::warmup},
+    {"--message-count", &Options::count},
+};
+
+// Stores the value of one known option; false for an unknown option or a bad count.
+bool ApplyOption(const std::string& arg, const char* value)
+{
+    for (const auto& option : TEXT_OPTIONS) {
+        if (arg == option.name) {
+            g_options.*option.field = value;
+            return true;
+        }
+    }
+    for (const auto& option : COUNT_OPTIONS) {
+        if (arg == option.name) {
+            return Uint(value, &(g_options.*option.field));
+        }
+    }
+    return false;
+}
+
+bool Parse(int argc, char** argv)
+{
+    int i = 1;
+    while (i < argc) {
+        const std::string arg(argv[i++]);
+        if (arg == "--help" || arg == "-h" || i >= argc) {
+            return false;
+        }
+        if (!ApplyOption(arg, argv[i++])) {
+            return false;
+        }
+    }
+    return (g_options.role == "pub" || g_options.role == "sub") && !g_options.config.empty() &&
+           g_options.topic == TOPIC;
+}
+
+void Usage(const char* program)
+{
+    std::cerr << "Usage: " << program << " --role pub|sub --config FILE [--topic " << TOPIC;
+    std::cerr << "] [--hz N] [--warmup-messages N] [--message-count N] [--csv PATH]"
+                 " [--status PATH] [--jsonl PATH]\n";
+}
+
+class PublisherModule final : public ibmw::Module {
+public:
+    ibmw::ModuleDescriptor Info() const override { return {.module_name = "AbcDdsPublisherModule"}; }
+    bool Setup(ibmw::Runtime core) override
+    {
+        sender_ = core.GetTransport().GetPublisher(g_options.topic);
+        return ibmw::ros2::transport::RegisterSendType<std_msgs::msg::UInt8MultiArray>(sender_, TYPE);
+    }
+    bool PublisherOk() const { return publisherOk_; }
+    bool Run() override
+    {
+        running_ = true;
+        thread_ = std::thread([this] {
+            if (!WaitForSubscriberMatch()) {
+                publisherOk_ = false;
+                if (g_engine) {
+                    g_engine->Shutdown();
+                }
+                return;
+            }
+            const auto period = std::chrono::nanoseconds(1'000'000'000ULL / std::max<uint32_t>(g_options.hz, 1));
+            auto next = std::chrono::steady_clock::now();
+            for (uint64_t seq = 0; running_ && seq < g_options.warmup + g_options.count; ++seq) {
+                std_msgs::msg::UInt8MultiArray msg;
+                msg.data.assign(PAYLOAD_BYTES, FILLER_MAGIC);
+                const uint64_t sendNs = ibmw::common::util::MonotonicNs();
+                std::copy_n(reinterpret_cast<const uint8_t*>(&sendNs), sizeof(sendNs), msg.data.data());
+                std::copy_n(reinterpret_cast<const uint8_t*>(&seq), sizeof(seq), msg.data.data() + sizeof(sendNs));
+                ibmw::ros2::transport::Send(sender_, TYPE, msg);
+                next += period;
+                std::this_thread::sleep_until(next);
+            }
+            if (g_engine) {
+                g_engine->Shutdown();
+            }
+            if (!g_options.status.empty()) {
+                std::ofstream out(g_options.status, std::ios::trunc);
+                out << "{\n  \"attempted_total\": " << (g_options.warmup + g_options.count);
+                out << ",\n  \"attempted_measured\": " << g_options.count << "\n}\n";
+            }
+        });
+        return true;
+    }
+    void Stop() override
+    {
+        running_ = false;
+        if (thread_.joinable()) {
+            thread_.join();
+        }
+    }
+
+private:
+    bool WaitForSubscriberMatch()
+    {
+        using Clock = std::chrono::steady_clock;
+        constexpr auto kMatchTimeout = std::chrono::seconds(10);
+        constexpr auto kMatchPoll = std::chrono::milliseconds(50);
+
+        if (driver_ == nullptr) {
+            std::cerr << "B publisher DDS driver is null before match wait\n";
+            return false;
+        }
+
+        const std::string ddsTopic = ibmw::extensions::dds_extension::ROS2TypeHelper::ConvertToDdsTopicName(
+            g_options.topic, driver_->GetOptions().ros2_topic_prefix);
+        const auto deadline = Clock::now() + kMatchTimeout;
+        bool querySucceeded = false;
+        int matchedCount = -1;
+        while (running_ && Clock::now() <= deadline) {
+            matchedCount = driver_->GetPublicationMatchedCount(ddsTopic);
+            if (matchedCount >= 0) {
+                querySucceeded = true;
+            }
+            if (matchedCount > 0) {
+                return true;
+            }
+            std::this_thread::sleep_for(kMatchPoll);
+        }
+
+        if (!running_) {
+            std::cerr << "B publisher subscriber match wait cancelled\n";
+        } else if (!querySucceeded) {
+            std::cerr << "B publisher DDS match query failed for 10 seconds: " << ddsTopic << '\n';
+        } else {
+            std::cerr << "B publisher timed out after 10 seconds waiting for subscriber: " << ddsTopic;
+            std::cerr << " current_count=" << matchedCount << '\n';
+        }
+        return false;
+    }
+
+    ibmw::transport::SenderRef sender_;
+    ibmw::extensions::dds_extension::DdsTransportDriver* driver_{nullptr};
+    std::atomic<bool> running_{false};
+    std::atomic<bool> publisherOk_{true};
+    std::thread thread_;
+    IBMW_USE_DRIVER(ibmw::extensions::dds_extension::DdsTransportDriver, driver_)
+};
+
+// True for a 4 KB payload whose filler after the 16-byte header is all zero or all filler magic.
+bool HasValidPayload(const std_msgs::msg::UInt8MultiArray& msg)
+{
+    if (msg.data.size() != PAYLOAD_BYTES) {
+        return false;
+    }
+    bool zeroFiller = true;
+    bool magicFiller = true;
+    for (size_t i = 16; i < msg.data.size(); ++i) {
+        zeroFiller = zeroFiller && msg.data[i] == 0;
+        magicFiller = magicFiller && msg.data[i] == FILLER_MAGIC;
+    }
+    return zeroFiller || magicFiller;
+}
+
+class SubscriberModule final : public ibmw::Module {
+public:
+    SubscriberModule() : stats_("abc_dds_4KB"), seen_(g_options.count, false), latencyRecords_(g_options.count)
+    {
+        stats_.Reserve(g_options.count);
+        if (!g_options.jsonl.empty()) {
+            const char* run = std::getenv("MW_PERF_RUN_ID");
+            const char* schema = std::getenv("MW_PERF_ARTIFACT_SCHEMA_VERSION");
+            const char* producerPidEnv = std::getenv("MW_PERF_PRODUCER_PID");
+            const char* producerStartTicksEnv = std::getenv("MW_PERF_PRODUCER_START_TIME_TICKS");
+            runId_ = run ? run : "";
+            artifactReady_ = !runId_.empty() && schema && std::string(schema) == ibmw::abc::LATENCY_SCHEMA &&
+                             PositiveUint64(producerPidEnv, &producerPid_) &&
+                             PositiveUint64(producerStartTicksEnv, &producerStartTicks_);
+            jsonl_.open(g_options.jsonl, std::ios::out | std::ios::trunc);
+            artifactReady_ = artifactReady_ && static_cast<bool>(jsonl_);
+            if (!artifactReady_) {
+                std::cerr << "Failed to initialize strict latency artifact\n";
+            }
+        }
+    }
+    bool ArtifactReady() const { return artifactReady_; }
+    bool ArtifactOk() const { return artifactOk_; }
+    ibmw::ModuleDescriptor Info() const override { return {.module_name = "AbcDdsSubscriberModule"}; }
+    bool Setup(ibmw::Runtime core) override
+    {
+        auto receiver = core.GetTransport().GetSubscriber(g_options.topic);
+        return ibmw::ros2::transport::OnMessage<std_msgs::msg::UInt8MultiArray>(
+            receiver, TYPE,
+            [this](ibmw::transport::ContextRef, const std::shared_ptr<const std_msgs::msg::UInt8MultiArray>& msg) {
+                OnSample(msg);
+            });
+    }
+    bool Run() override { return true; }
+    void Stop() override
+    {
+        std::lock_guard<std::mutex> lock(mu_);
+        std::cout << stats_.ToHumanString() << '\n';
+        const bool valid = unique_ == g_options.count && received_ == g_options.count && duplicate_ == 0 &&
+                           outOfOrder_ == 0 && invalidPayload_ == 0 && invalidTimestamp_ == 0;
+        if (!g_options.jsonl.empty() && artifactReady_) {
+            WriteArtifact(valid);
+        }
+        if (!g_options.status.empty()) {
+            WriteStatus(valid);
+        }
+        if (valid && !g_options.csv.empty()) {
+            AppendCsv();
+        }
+    }
+
+private:
+    // Receive callback: validates and records one measured sample.
+    void OnSample(const std::shared_ptr<const std_msgs::msg::UInt8MultiArray>& msg)
+    {
+        if (!msg || !HasValidPayload(*msg)) {
+            std::lock_guard<std::mutex> lock(mu_);
+            ++invalidPayload_;
+            return;
+        }
+        uint64_t sendNs = 0;
+        uint64_t seq = 0;
+        std::copy_n(msg->data.data(), sizeof(sendNs), reinterpret_cast<uint8_t*>(&sendNs));
+        std::copy_n(msg->data.data() + sizeof(sendNs), sizeof(seq), reinterpret_cast<uint8_t*>(&seq));
+        if (seq < g_options.warmup || seq >= static_cast<uint64_t>(g_options.warmup) + g_options.count) {
+            return;
+        }
+        const auto now = ibmw::common::util::MonotonicNs();
+        std::lock_guard<std::mutex> lock(mu_);
+        ++received_;
+        if (sendNs == 0 || sendNs > now) {
+            ++invalidTimestamp_;
+            return;
+        }
+        const size_t index = static_cast<size_t>(seq - g_options.warmup);
+        if (haveLast_ && seq <= lastSeq_) {
+            ++outOfOrder_;
+        }
+        lastSeq_ = seq;
+        haveLast_ = true;
+        if (seen_[index]) {
+            ++duplicate_;
+            return;
+        }
+        seen_[index] = true;
+        ++unique_;
+        stats_.Add(now - sendNs);
+        latencyRecords_[index] = {seq, sendNs, now, msg->data.size()};
+        if (unique_ == g_options.count && g_engine) {
+            g_engine->Shutdown();
+        }
+    }
+
+    void WriteArtifact(bool valid)
+    {
+        std::vector<ibmw::abc::LatencyRecord> records;
+        records.reserve(unique_);
+        for (size_t i = 0; i < seen_.size(); ++i) {
+            if (seen_[i]) {
+                records.push_back(latencyRecords_[i]);
+            }
+        }
+        artifactOk_ = ibmw::abc::WriteLatencyArtifact(jsonl_, records, runId_, producerPid_, producerStartTicks_,
+                                                      g_options.topic, valid && records.size() == g_options.count);
+        if (!artifactOk_) {
+            std::cerr << "Failed to finalize strict latency artifact\n";
+        }
+    }
+
+    void WriteStatus(bool valid) const
+    {
+        std::ofstream out(g_options.status, std::ios::trunc);
+        out << "{\n  \"attempted_total\": " << (g_options.warmup + g_options.count);
+        out << ",\n  \"attempted_measured\": " << g_options.count << ",\n  \"received_measured\": " << received_;
+        out << ",\n  \"unique_measured\": " << unique_;
+        out << ",\n  \"missing\": " << (g_options.count > unique_ ? g_options.count - unique_ : 0);
+        out << ",\n  \"duplicate\": " << duplicate_ << ",\n  \"out_of_order\": " << outOfOrder_ << ",\n";
+        out << "  \"invalid_payload\": " << invalidPayload_ << ",\n  \"invalid_timestamp\": " << invalidTimestamp_;
+        out << ",\n";
+        out << "  \"valid\": " << (valid ? "true" : "false") << "\n}\n";
+    }
+
+    void AppendCsv()
+    {
+        std::ifstream check(g_options.csv, std::ios::ate);
+        const bool empty = !check || check.tellg() == 0;
+        std::ofstream out(g_options.csv, std::ios::app);
+        if (empty) {
+            out << ibmw::common::util::LatencyStats::kCsvHeader;
+        }
+        stats_.AppendCsvRow(out);
+    }
+
+    std::mutex mu_;
+    uint32_t received_{0};
+    uint32_t unique_{0};
+    uint32_t duplicate_{0};
+    uint32_t outOfOrder_{0};
+    uint32_t invalidPayload_{0};
+    uint32_t invalidTimestamp_{0};
+    uint64_t lastSeq_{0};
+    bool haveLast_{false};
+    ibmw::common::util::LatencyStats stats_;
+    std::vector<bool> seen_;
+    std::vector<ibmw::abc::LatencyRecord> latencyRecords_;
+    std::ofstream jsonl_;
+    std::string runId_;
+    uint64_t producerPid_{0};
+    uint64_t producerStartTicks_{0};
+    bool artifactReady_{true};
+    bool artifactOk_{true};
+};
+
+// SIGINT/SIGTERM only write the signal number to a pipe (async-signal-safe);
+// a watcher thread calls Engine::Shutdown(), which logs and locks.
+std::mutex g_core_mutex;
+int g_signal_pipe[2] = {-1, -1};
+
+// Makes `core` the target of SIGINT/SIGTERM while in scope.
+class ScopedSignalCore {
+public:
+    explicit ScopedSignalCore(Engine* core) { Set(core); }
+    ~ScopedSignalCore() { Set(nullptr); }
+    ScopedSignalCore(const ScopedSignalCore&) = delete;
+    ScopedSignalCore& operator=(const ScopedSignalCore&) = delete;
+
+private:
+    static void Set(Engine* core)
+    {
+        std::lock_guard<std::mutex> lck(g_core_mutex);
+        g_engine = core;
+    }
+};
+
+void SignalHandler(int sig)
+{
+    const int savedErrno = errno;
+    const unsigned char byte = static_cast<unsigned char>(sig);
+    [[maybe_unused]] auto ret = write(g_signal_pipe[1], &byte, 1);
+    errno = savedErrno;
+}
+
+bool InstallSignalHandlers()
+{
+    if (pipe2(g_signal_pipe, O_CLOEXEC) != 0 || fcntl(g_signal_pipe[1], F_SETFL, O_NONBLOCK) != 0) {
+        return false;
+    }
+    std::thread([] {
+        unsigned char sig = 0;
+        while (true) {
+            const ssize_t n = read(g_signal_pipe[0], &sig, 1);
+            if (n != 1) {
+                if (n < 0 && errno == EINTR) {
+                    continue;
+                }
+                return;
+            }
+            std::lock_guard<std::mutex> lck(g_core_mutex);
+            if (g_engine == nullptr) {
+                // No engine (anymore): die from the signal, or exit if it cannot be re-raised.
+                if (std::signal(sig, SIG_DFL) == SIG_ERR || raise(sig) != 0) {
+                    std::_Exit(EXIT_FAILURE);
+                }
+                continue;
+            }
+            g_engine->Shutdown();
+        }
+    }).detach();
+    return std::signal(SIGINT, SignalHandler) != SIG_ERR && std::signal(SIGTERM, SignalHandler) != SIG_ERR;
+}
+} // namespace
+
+int main(int argc, char** argv)
+{
+    if (!Parse(argc, argv)) {
+        Usage(argv[0]);
+        return EXIT_CODE_USAGE;
+    }
+    if (!InstallSignalHandlers()) {
+        std::cerr << "Failed to set up SIGINT/SIGTERM handling." << std::endl;
+        return 1;
+    }
+    try {
+        ibmw::runtime::core::Engine engine;
+        PublisherModule publisher;
+        SubscriberModule subscriber;
+        if (g_options.role == "sub" && !subscriber.ArtifactReady()) {
+            return 1;
+        }
+        ScopedSignalCore signalCore(&engine);
+        if (g_options.role == "pub") {
+            engine.GetModuleBus().RegisterModule(publisher.NativeHandle());
+        } else {
+            engine.GetModuleBus().RegisterModule(subscriber.NativeHandle());
+        }
+        ibmw::runtime::core::Engine::Options options;
+        options.cfg_file_path = g_options.config;
+        engine.Initialize(options);
+        engine.Start();
+        engine.Shutdown();
+        if (g_options.role == "pub" && !publisher.PublisherOk()) {
+            return 1;
+        }
+        if (g_options.role == "sub" && !subscriber.ArtifactOk()) {
+            return 1;
+        }
+    } catch (const std::exception& error) {
+        std::cerr << "B endpoint exception: " << error.what() << '\n';
+        return 1;
+    }
+    return 0;
+}

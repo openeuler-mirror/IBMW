@@ -1,3 +1,16 @@
+# Copyright (c) 2025-2026 IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
 """Passive ROS 2 P0 collection adapter.
 
 The adapter deliberately uses ROS 2 CLI subprocesses instead of creating an
@@ -56,9 +69,9 @@ def latency_artifact_snapshot(value: Any) -> dict[str, Any]:
     if path is None:
         return {"exists": False, "path": None}
     try:
-        stat = path.stat()
-        return {"exists": path.is_file(), "path": str(path), "mtime_ns": stat.st_mtime_ns,
-                "size": stat.st_size, "inode": stat.st_ino,
+        path_info = path.stat()
+        return {"exists": path.is_file(), "path": str(path), "mtime_ns": path_info.st_mtime_ns,
+                "size": path_info.st_size, "inode": path_info.st_ino,
                 "content_sha256": hashlib.sha256(path.read_bytes()).hexdigest()}
     except OSError:
         return {"exists": False, "path": str(path)}
@@ -96,7 +109,7 @@ def validate_latency_artifact(path: Path, *, expected_run_id: str | None = None,
             continue
         try:
             record = strict_json_loads(line)
-        except (json.JSONDecodeError, ValueError) as exc:
+        except ValueError as exc:
             errors.append(f"line {number}: invalid JSON: {exc}")
             continue
         if not isinstance(record, dict):
@@ -139,19 +152,28 @@ def validate_latency_artifact(path: Path, *, expected_run_id: str | None = None,
         if not times_valid:
             errors.append(f"line {number}: send_ns and receive_ns must be positive integers")
         else:
-            assert isinstance(send, int) and isinstance(receive, int)
+            if not isinstance(send, int) or not isinstance(receive, int):
+                raise RuntimeError(f"line {number}: validated timestamps are not integers")
             send_value, receive_value = send, receive
-            if not isinstance(latency, int) or isinstance(latency, bool) or latency < 0 or latency != receive_value - send_value:
+            invalid_latency = (
+                not isinstance(latency, int) or isinstance(latency, bool) or latency < 0
+                or latency != receive_value - send_value
+            )
+            if invalid_latency:
                 errors.append(f"line {number}: latency_ns must be non-negative and equal receive_ns-send_ns")
         current_topic, current_type = record.get("topic"), record.get("type")
         if not isinstance(current_topic, str) or not current_topic:
             errors.append(f"line {number}: topic must be a non-empty string")
-        elif topic is None: topic = current_topic
-        elif current_topic != topic: errors.append(f"line {number}: artifact must contain exactly one topic")
+        elif topic is None:
+            topic = current_topic
+        elif current_topic != topic:
+            errors.append(f"line {number}: artifact must contain exactly one topic")
         if not isinstance(current_type, str) or not current_type:
             errors.append(f"line {number}: type must be a non-empty string")
-        elif message_type is None: message_type = current_type
-        elif current_type != message_type: errors.append(f"line {number}: artifact must contain exactly one type")
+        elif message_type is None:
+            message_type = current_type
+        elif current_type != message_type:
+            errors.append(f"line {number}: artifact must contain exactly one type")
         payload = record.get("payload_bytes")
         if not isinstance(payload, int) or isinstance(payload, bool) or payload < 0:
             errors.append(f"line {number}: payload_bytes must be a non-negative integer")
@@ -196,12 +218,12 @@ def archive_latency_artifact(value: Any, baseline: dict[str, Any], destination: 
     source = resolve_latency_artifact(value)
     metadata = ("exists", "path", "mtime_ns", "size", "inode")
     provenance = {"run_id": run_id, "adapter": "ros2", "mode": mode, "sut_pid": sut_pid,
-        "sut_start_time_ticks": sut_start_time_ticks, "source_path": str(source) if source else None,
-        "source_sha256": current.get("content_sha256"), "archive_sha256": None,
-        "baseline_metadata": {key: baseline.get(key) for key in metadata},
-        "final_metadata": {key: current.get(key) for key in metadata},
-        "graceful_finalization": bool(graceful_finalization and mode == "managed"),
-        "producer_completion_verified": False, "clock_domain": None}
+                  "sut_start_time_ticks": sut_start_time_ticks, "source_path": str(source) if source else None,
+                  "source_sha256": current.get("content_sha256"), "archive_sha256": None,
+                  "baseline_metadata": {key: baseline.get(key) for key in metadata},
+                  "final_metadata": {key: current.get(key) for key in metadata},
+                  "graceful_finalization": bool(graceful_finalization and mode == "managed"),
+                  "producer_completion_verified": False, "clock_domain": None}
     result = {"required": config["required"], "archive_path": None, "record_count": 0,
               "topic": None, "type": None, "validation_errors": [], "provenance": provenance}
     if source is None:
@@ -212,15 +234,18 @@ def archive_latency_artifact(value: Any, baseline: dict[str, Any], destination: 
                 "source_path": str(source), "reason": "producer artifact unavailable"}
     if baseline.get("exists") and baseline.get("content_sha256") == current.get("content_sha256"):
         return {**result, "status": "invalid" if config["required"] else "stale", "source_path": str(source),
-                "content_sha256": current.get("content_sha256"), "reason": "artifact content unchanged since run baseline"}
+                "content_sha256": current.get("content_sha256"),
+                "reason": "artifact content unchanged since run baseline"}
     destination.parent.mkdir(parents=True, exist_ok=True)
     try:
         shutil.copy2(source, destination)
         provenance["archive_sha256"] = hashlib.sha256(destination.read_bytes()).hexdigest()
     except OSError as exc:
-        return {**result, "status": "invalid", "source_path": str(source), "validation_errors": [f"archive failed: {exc}"]}
+        return {**result, "status": "invalid", "source_path": str(source),
+                "validation_errors": [f"archive failed: {exc}"]}
     validation = validate_latency_artifact(destination, expected_run_id=run_id,
-        expected_producer_pid=sut_pid, expected_producer_start_time_ticks=sut_start_time_ticks)
+                                           expected_producer_pid=sut_pid,
+                                           expected_producer_start_time_ticks=sut_start_time_ticks)
     provenance["producer_completion_verified"] = validation["valid"]
     provenance["clock_domain"] = validation.get("clock_domain")
     if provenance["archive_sha256"] != provenance["source_sha256"]:
@@ -244,6 +269,20 @@ def archive_latency_artifact(value: Any, baseline: dict[str, Any], destination: 
     return {**result, **validation, "status": status, "source_path": str(source),
             "archive_path": str(destination), "content_sha256": current.get("content_sha256"),
             **({"reason": reason} if reason else {})}
+
+
+def _matches_spec(spec: Mapping[str, Any], path: str) -> bool:
+    """True if a mapped library path is the one an expected-library spec names."""
+    return spec.get("name") == Path(path).name or spec.get("path") == path
+
+
+def _is_required_library(path: str, specs: Sequence[Mapping[str, Any]]) -> bool:
+    return any(_matches_spec(spec, path) for spec in specs)
+
+
+def _is_middleware_library(path: str, specs: Sequence[Mapping[str, Any]]) -> bool:
+    name = Path(path).name.lower()
+    return any(token in name for token in ("fastdds", "fastrtps", "rmw_")) or _is_required_library(path, specs)
 
 
 class Ros2Adapter:
@@ -311,8 +350,8 @@ class Ros2Adapter:
                 if key in allowed and cls.valid_environment_value(key, value)}
 
     def __init__(self, runner: CommandRunner | None = None, environ: Mapping[str, str] | None = None,
-                  proc_root: str | Path = "/proc", ros2_executable: str | None = None,
-                  trusted_path: str | None = None, ros2_prefix: str | None = None):
+                 proc_root: str | Path = "/proc", ros2_executable: str | None = None,
+                 trusted_path: str | None = None, ros2_prefix: str | None = None):
         self._run = runner or subprocess.run
         source_env = dict(os.environ if environ is None else environ)
         path = trusted_path if trusted_path is not None else source_env.get("PATH", os.defpath)
@@ -352,10 +391,20 @@ class Ros2Adapter:
             canonical = path.resolve(strict=True)
         except OSError:
             return None
-        if canonical != path or (directory and not canonical.is_dir()) or (
-                not directory and not canonical.is_file()):
+        not_canonical_kind = canonical != path or (directory and not canonical.is_dir()) or (
+            not directory and not canonical.is_file())
+        if not_canonical_kind:
             return None
         return canonical
+
+    def _canonical_dirs_beneath(self, candidates: Sequence[Path], prefix: Path) -> list[Path]:
+        """Existing canonical directories among ``candidates`` that stay beneath ``prefix``."""
+        paths = []
+        for path in candidates:
+            candidate = self._canonical_existing(path, directory=True)
+            if candidate is not None and self._beneath(candidate, prefix):
+                paths.append(candidate)
+        return paths
 
     @staticmethod
     def _beneath(path: Path, root: Path) -> bool:
@@ -423,7 +472,8 @@ class Ros2Adapter:
     @classmethod
     def _interpreter_multiarch(cls, interpreter: Path) -> str | None:
         data = cls._read_regular_file_bounded(interpreter, 64 * 1024 * 1024)
-        if data is None or len(data) < 20 or data[:4] != b"\x7fELF" or data[5] not in (1, 2):
+        not_elf_header = data is None or len(data) < 20 or data[:4] != b"\x7fELF" or data[5] not in (1, 2)
+        if not_elf_header:
             return None
         byteorder = "little" if data[5] == 1 else "big"
         machine = int.from_bytes(data[18:20], byteorder)
@@ -464,9 +514,7 @@ class Ros2Adapter:
         version = f"python{python_version}"
         python_candidates = (prefix / "lib" / version / "site-packages",
                              prefix / "local" / "lib" / version / "dist-packages")
-        python_paths = [candidate for candidate in (
-            self._canonical_existing(path, directory=True) for path in python_candidates)
-            if candidate is not None and self._beneath(candidate, prefix)]
+        python_paths = self._canonical_dirs_beneath(python_candidates, prefix)
         package_available = False
         for path in python_paths:
             for package, directory in ((path / "ros2cli", True), (path / "ros2cli.py", False)):
@@ -481,9 +529,7 @@ class Ros2Adapter:
         multiarch = self._interpreter_multiarch(interpreter)
         if multiarch is not None:
             library_candidates.append(prefix / "lib" / multiarch)
-        library_paths = [candidate for candidate in (
-            self._canonical_existing(path, directory=True) for path in library_candidates)
-            if candidate is not None and self._beneath(candidate, prefix)]
+        library_paths = self._canonical_dirs_beneath(library_candidates, prefix)
         identity_value = {"prefix": str(prefix), "executable": str(executable),
                           "interpreter": str(interpreter),
                           "shebang_interpreter": shebang_interpreter,
@@ -491,7 +537,7 @@ class Ros2Adapter:
                           "library_paths": [str(path) for path in library_paths],
                           "python_version": python_version}
         identity = hashlib.sha256(json.dumps(identity_value, sort_keys=True,
-                                              separators=(",", ":")).encode()).hexdigest()
+                                             separators=(",", ":")).encode()).hexdigest()
         return {"status": "ready", **identity_value, "identity": identity, "reason": None}
 
     def trusted_runtime(self) -> dict[str, Any]:
@@ -501,7 +547,8 @@ class Ros2Adapter:
         return (self._ros2_executable, *args) if self._ros2_executable else None
 
     @staticmethod
-    def _record(name: str, value: Any = None, *, method: str, availability: str, detail: str | None = None) -> dict[str, Any]:
+    def _record(name: str, value: Any = None, *, method: str, availability: str,
+                detail: str | None = None) -> dict[str, Any]:
         record: dict[str, Any] = {
             "name": name,
             "value": value,
@@ -527,16 +574,20 @@ class Ros2Adapter:
         if deadline is not None:
             remaining = deadline - time.monotonic()
             if remaining <= 0:
-                return self._record(name, method="subprocess", availability="unsupported", detail="deadline expired before command start")
+                return self._record(name, method="subprocess", availability="unsupported",
+                                    detail="deadline expired before command start")
             command_timeout = min(command_timeout, remaining)
         if command_timeout <= 0:
-            return self._record(name, method="subprocess", availability="unsupported", detail="command timeout expired before command start")
+            return self._record(name, method="subprocess", availability="unsupported",
+                                detail="command timeout expired before command start")
         try:
-            completed = self._run(list(args), capture_output=True, text=True, check=False, timeout=command_timeout, env=self._env)
-        except (FileNotFoundError, OSError, subprocess.TimeoutExpired) as exc:
+            completed = self._run(list(args), capture_output=True, text=True, check=False, timeout=command_timeout,
+                                  env=self._env)
+        except (OSError, subprocess.TimeoutExpired) as exc:
             return self._record(name, method="subprocess", availability="unsupported", detail=str(exc))
         if deadline is not None and time.monotonic() > deadline:
-            return self._record(name, method="subprocess", availability="unsupported", detail="deadline expired before command completed")
+            return self._record(name, method="subprocess", availability="unsupported",
+                                detail="deadline expired before command completed")
         if completed.returncode != 0:
             detail = (completed.stderr or completed.stdout or "command failed").strip()
             return self._record(name, method="subprocess", availability="unsupported", detail=detail)
@@ -553,7 +604,8 @@ class Ros2Adapter:
         values = {key: self._env[key] for key in self.ENV_KEYS if key in self._env}
         availability = "supported" if values else "unsupported"
         detail = None if values else "no ROS environment variables detected"
-        return [self._record("ros_environment", values, method="process_environment", availability=availability, detail=detail)]
+        return [self._record("ros_environment", values, method="process_environment", availability=availability,
+                             detail=detail)]
 
     @staticmethod
     def _not_available(record: dict[str, Any]) -> dict[str, Any]:
@@ -635,9 +687,11 @@ class Ros2Adapter:
             for index in range(phnum):
                 pos = phoff + index * phentsize
                 if is64:
-                    p_type, p_flags, p_offset, p_vaddr, _, p_filesz, p_memsz, _ = struct.unpack_from(endian + "IIQQQQQQ", data, pos)
+                    p_type, p_flags, p_offset, p_vaddr, _, p_filesz, p_memsz, _ = struct.unpack_from(
+                        endian + "IIQQQQQQ", data, pos)
                 else:
-                    p_type, p_offset, p_vaddr, _, p_filesz, p_memsz, _, _ = struct.unpack_from(endian + "IIIIIIII", data, pos)
+                    p_type, p_offset, p_vaddr, _, p_filesz, p_memsz, _, _ = struct.unpack_from(endian + "IIIIIIII",
+                                                                                               data, pos)
                 if p_filesz > p_memsz:
                     return fail("file_segment_larger_than_memory_segment")
                 if p_offset > len(data) or p_filesz > len(data) - p_offset:
@@ -713,9 +767,12 @@ class Ros2Adapter:
                     if previous is not None and previous != value:
                         return fail("conflicting_dynamic_tags")
                     dynamic_tags[tag] = value
-                    if tag == 5: strtab_addr = value
-                    else: strtab_size = value
-                elif tag == 14: soname_offsets.append(value)
+                    if tag == 5:
+                        strtab_addr = value
+                    else:
+                        strtab_size = value
+                elif tag == 14:
+                    soname_offsets.append(value)
             if not terminated:
                 return fail("missing_dynamic_terminator")
             if soname_offsets:
@@ -805,8 +862,9 @@ class Ros2Adapter:
                 item["detail"] = "mapped file identity was unstable while hashing"
                 return item
             item["sha256"] = digest.hexdigest()
-            metadata = {"soname": None, "build_id": None, "elf_metadata_status": "failed",
-                        "elf_metadata_reason": "file_too_large"} if too_large else Ros2Adapter._parse_elf_provenance(bytes(data))
+            metadata = ({"soname": None, "build_id": None, "elf_metadata_status": "failed",
+                         "elf_metadata_reason": "file_too_large"} if too_large
+                        else Ros2Adapter._parse_elf_provenance(bytes(data)))
             item.update(metadata)
             if not item["mapped_identity_matches"]:
                 item["detail"] = "opened file device/inode does not match the mapped object"
@@ -863,9 +921,12 @@ class Ros2Adapter:
                 raise ValueError("required runtime library needs exactly one selector and an identity constraint")
             selector_kind, selector_value = selected[0]
             selector_basename = Path(selector_value).name
-            if ((selector_kind == "path" and ("basename", selector_basename) in selectors)
-                    or (selector_kind == "name"
-                        and ("path_basename", selector_basename) in selectors)):
+            ambiguous_required_runtime_library_selector = (
+                (selector_kind == "path" and ("basename", selector_basename) in selectors)
+                or (selector_kind == "name"
+                    and ("path_basename", selector_basename) in selectors)
+            )
+            if ambiguous_required_runtime_library_selector:
                 raise ValueError("ambiguous required runtime library selector")
             tokens = ({("path", selector_value), ("path_basename", selector_basename)}
                       if selector_kind == "path" else {("basename", selector_basename)})
@@ -890,10 +951,10 @@ class Ros2Adapter:
         if not matches or library.get("verification") != "identity_verified":
             return
         for spec in matches:
-            checks = [expected == observed for expected, observed in (
-                (spec.get("sha256"), library.get("sha256")),
-                (spec.get("build_id"), library.get("build_id")),
-                (spec.get("soname"), library.get("soname"))) if expected is not None]
+            pairs = ((spec.get("sha256"), library.get("sha256")),
+                     (spec.get("build_id"), library.get("build_id")),
+                     (spec.get("soname"), library.get("soname")))
+            checks = [expected == observed for expected, observed in pairs if expected is not None]
             if checks and all(checks):
                 library.update(capability_verified=True, expected_identity_match=True)
                 return
@@ -921,10 +982,7 @@ class Ros2Adapter:
         if min(max_selected, max_file_bytes, max_aggregate_bytes) < 0:
             raise ValueError("library hashing limits must be non-negative")
         maps = self._proc_maps(pid)
-        library_maps = [x for x in maps if any(token in Path(x["path"]).name.lower()
-                          for token in ("fastdds", "fastrtps", "rmw_")) or any(
-                              spec.get("name") == Path(x["path"]).name or spec.get("path") == x["path"]
-                              for spec in specs)]
+        library_maps = [x for x in maps if _is_middleware_library(x["path"], specs)]
         selected_maps: dict[tuple[str, int], dict[str, Any]] = {}
         for mapping in library_maps:
             key = (mapping["device"], mapping["inode"])
@@ -934,16 +992,14 @@ class Ros2Adapter:
         required_candidates = {
             (mapping["device"], mapping["inode"])
             for mapping in selected_items
-            if any(spec.get("name") == Path(mapping["path"]).name
-                   or spec.get("path") == mapping["path"] for spec in specs)
+            if _is_required_library(mapping["path"], specs)
         }
         if len(required_candidates) > max_selected:
             raise ValueError("selected library limit would omit a required runtime library")
         required_keys = {
             (mapping["device"], mapping["inode"])
             for mapping in selected_items
-            if any(spec.get("name") == Path(mapping["path"]).name
-                   or spec.get("path") == mapping["path"] for spec in specs)
+            if _is_required_library(mapping["path"], specs)
         }
         prioritized = [mapping for mapping in selected_items
                        if (mapping["device"], mapping["inode"]) in required_keys]
@@ -992,8 +1048,11 @@ class Ros2Adapter:
             identity_reason = None
         for library in libraries:
             mapping = library["mapping"]
-            if (identity_valid and "x" in mapping["perms"] and library["mapped_identity_matches"]
-                    and library["sha256"]):
+            verified_mapping = (
+                identity_valid and "x" in mapping["perms"] and library["mapped_identity_matches"]
+                and library["sha256"]
+            )
+            if verified_mapping:
                 library.update({"status": "identity_verified", "verification": "identity_verified"})
             elif library["status"] != "unverifiable_deleted":
                 library.update({"status": "candidate", "verification": "unverified"})
@@ -1005,9 +1064,7 @@ class Ros2Adapter:
             self._apply_expected_identity(library, specs)
         required_matches: list[dict[str, Any]] = []
         for spec in specs:
-            candidates = [library for library in libraries
-                          if spec.get("name") == Path(library["path"]).name
-                          or spec.get("path") == library["path"]]
+            candidates = [library for library in libraries if _matches_spec(spec, library["path"])]
             match: dict[str, Any] = {"id": spec["id"], "matched": False}
             if len(candidates) > 1:
                 match["reason"] = "ambiguous_runtime_match"
@@ -1048,9 +1105,9 @@ class Ros2Adapter:
                                   "tracepoints": tracepoint_names if tracepoints_enumerated else None},
                  "middleware_libraries": libraries,
                  "required_runtime_libraries": {"configured": bool(specs),
-                                                  "all_capability_verified": bool(specs) and all(
-                                                      item["matched"] for item in required_matches),
-                                                  "matches": required_matches},
+                                                "all_capability_verified": bool(specs) and all(
+                     item["matched"] for item in required_matches),
+                     "matches": required_matches},
                  "claims": {"exact": False, "abi_inferred_from_version_name": False}}
         available = self._ros2_executable is not None and bool(
             env["ROS_DISTRO"] or env["RMW_IMPLEMENTATION"] or maps or libraries)
@@ -1118,16 +1175,23 @@ class Ros2Adapter:
                                method="trusted_prefix",
                                availability="supported" if self._trusted_runtime["status"] == "ready"
                                else "unsupported")
-        return {"adapter": "ros2", "status": "ready" if cli["metric_availability"] == "supported" else "degraded", "observations": self.environment() + [cli, self._record("rmw_implementation", rmw, method="process_environment", availability="supported" if rmw else "unsupported", detail=None if rmw else "RMW_IMPLEMENTATION is unset"), runtime]}
+        return {"adapter": "ros2", "status": "ready" if cli["metric_availability"] == "supported" else "degraded",
+                "observations": self.environment() + [
+                    cli,
+                    self._record("rmw_implementation", rmw, method="process_environment",
+                                 availability="supported" if rmw else "unsupported",
+                                 detail=None if rmw else "RMW_IMPLEMENTATION is unset"), runtime]}
 
     @staticmethod
     def _process_ready(pid: int) -> dict[str, Any]:
         try:
             os.kill(pid, 0)
         except ProcessLookupError:
-            return {"name": "process_alive", "ok": False, "metric_availability": "supported", "detail": "process is not alive"}
+            return {"name": "process_alive", "ok": False, "metric_availability": "supported",
+                    "detail": "process is not alive"}
         except PermissionError:
-            return {"name": "process_alive", "ok": True, "metric_availability": "estimated", "detail": "process exists but access is restricted"}
+            return {"name": "process_alive", "ok": True, "metric_availability": "estimated",
+                    "detail": "process exists but access is restricted"}
         return {"name": "process_alive", "ok": True, "metric_availability": "supported"}
 
     @staticmethod
@@ -1157,8 +1221,14 @@ class Ros2Adapter:
         readiness_config = config.get("readiness", {})
         if not isinstance(readiness_config, Mapping):
             readiness_config = {}
-        timeout = max(0.0, float(config.get("readiness_timeout_seconds", readiness_config.get("timeout_seconds", self.DEFAULT_READINESS_TIMEOUT_SECONDS))))
-        interval = max(0.0, float(config.get("readiness_poll_interval_seconds", readiness_config.get("poll_interval_seconds", self.DEFAULT_READINESS_POLL_INTERVAL_SECONDS))))
+        timeout = max(0.0,
+                      float(config.get("readiness_timeout_seconds",
+                                       readiness_config.get("timeout_seconds",
+                                                            self.DEFAULT_READINESS_TIMEOUT_SECONDS))))
+        interval = max(0.0,
+                       float(config.get("readiness_poll_interval_seconds",
+                                        readiness_config.get("poll_interval_seconds",
+                                                             self.DEFAULT_READINESS_POLL_INTERVAL_SECONDS))))
         started = time.monotonic()
         deadline = started + timeout
         attempts = 0
@@ -1186,8 +1256,11 @@ class Ros2Adapter:
             if failure_reason is None and current_snapshot is None:
                 current_snapshot = self.graph_snapshot(deadline=deadline, include_topic_info=False)
 
-            if (failure_reason is None and requirements and current_snapshot is not None
-                    and current_snapshot.get("metric_availability") == "unsupported"):
+            graph_query_unsupported = (
+                failure_reason is None and requirements and current_snapshot is not None
+                and current_snapshot.get("metric_availability") == "unsupported"
+            )
+            if graph_query_unsupported:
                 failure_reason = "graph_query_failed"
                 checks.append({"name": "graph_query", "ok": False,
                                "metric_availability": "unsupported",
@@ -1211,7 +1284,8 @@ class Ros2Adapter:
                 present = actual >= count
                 if present and first_seen[name] is None:
                     first_seen[name] = max(0.0, now - started)
-                checks.append({"name": "topic_present", "topic": name, "count": actual, "required_count": count, "ok": present, "metric_availability": "supported"})
+                checks.append({"name": "topic_present", "topic": name, "count": actual, "required_count": count,
+                               "ok": present, "metric_availability": "supported"})
 
             ok = all(check["ok"] for check in checks) if checks else True
             if ok and pid is not None:
@@ -1252,14 +1326,15 @@ class Ros2Adapter:
         readiness = self.readiness(config)
         snapshot = readiness.pop("snapshot")
         if snapshot is None:
-            snapshot = self._record("ros_graph_snapshot", {"timestamp": time.time(), "nodes": [],
-                "topics": [], "topic_info": {}, "query_evidence": [],
-                "query_evidence_omitted": 0}, method="ros2_cli", availability="unsupported",
-                detail="readiness deadline expired before graph query")
+            snapshot = self._record("ros_graph_snapshot",
+                                    {"timestamp": time.time(), "nodes": [], "topics": [], "topic_info": {},
+                                     "query_evidence": [], "query_evidence_omitted": 0}, method="ros2_cli",
+                                    availability="unsupported", detail="readiness deadline expired before graph query")
         observations = self.environment() + [self._ros2_command(("-h",), "ros2_cli"), snapshot]
         if config.get("preflight") is True:
             observations.append(self.preflight(config))
-        return {"adapter": "ros2", "status": "ok" if snapshot["metric_availability"] == "supported" else "degraded", "observations": observations, "readiness": readiness}
+        return {"adapter": "ros2", "status": "ok" if snapshot["metric_availability"] == "supported" else "degraded",
+                "observations": observations, "readiness": readiness}
 
 
 __all__ = ["Ros2Adapter", "archive_latency_artifact", "latency_artifact_config",

@@ -1,5 +1,15 @@
-# Copyright (c) 2025-2026, IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
-# All rights reserved.
+# Copyright (c) 2025-2026 IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
 
 # Find ROS2 message packages for message definitions and text introspection.
 ibmw_find_target_package(std_msgs QUIET FEATURE ros2-types)
@@ -111,7 +121,7 @@ target_link_libraries(
 
 # Build TypeSupport implementation (contains static registration)
 add_library(${CUR_TARGET_NAME}_impl
-  util/builtin_types.cc
+  util/builtin_types.cpp
 )
 
 target_link_libraries(${CUR_TARGET_NAME}_impl
@@ -137,8 +147,8 @@ message(STATUS "  - ibmw callback execution")
 
 if(IBMW_BUILD_TESTS)
   add_gtest_target(TEST_TARGET ${CUR_TARGET_NAME}
-                   TEST_SRC ${CMAKE_CURRENT_SOURCE_DIR}/util/ros2_text_serialization_test.cc
-                            ${CMAKE_CURRENT_SOURCE_DIR}/util/ros2_type_support_test.cc)
+                   TEST_SRC ${CMAKE_CURRENT_SOURCE_DIR}/util/ros2_text_serialization_test.cpp
+                            ${CMAKE_CURRENT_SOURCE_DIR}/util/ros2_type_support_test.cpp)
   # The CDR size test needs the generated FastRTPS callbacks.
   foreach(_ibmw_ros2_types_test_pkg IN ITEMS std_msgs geometry_msgs sensor_msgs)
     if(TARGET ${_ibmw_ros2_types_test_pkg}::${_ibmw_ros2_types_test_pkg}__rosidl_typesupport_fastrtps_cpp)

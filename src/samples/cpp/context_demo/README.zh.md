@@ -95,7 +95,7 @@ RPC response: "echo hello world"
 
 ## 关于 ibmw-gen
 
-本 Demo 使用 **Context API**（`ibmw::context::Context`），是与其他 sample
+本 Demo 使用 **Context API**（`ibmw::context::Context`），是与别的 sample
 所用的 Runtime API 不同的更高层抽象。`ibmw-gen` 代码生成器面向 Runtime API，
 不会生成 Context API 风格的代码。要了解 ibmw-gen 在 Runtime API 项目中的用法，
 参见 [ibmw-gen README](../../../tools/ibmw_gen/README.md)。

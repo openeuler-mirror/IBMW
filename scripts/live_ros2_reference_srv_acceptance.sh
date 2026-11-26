@@ -1,5 +1,17 @@
 #!/usr/bin/env bash
-# Copyright (c) 2025-2026, IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
+# Copyright (c) 2025-2026 IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
 # Live bidirectional ROS2 <-> IBMW acceptance for a reference_existing .srv package.
 
 set -euo pipefail
@@ -1081,8 +1093,8 @@ python3 "${ROOT_DIR}/src/tools/ibmw_gen/ibmw_gen.py" \
   -o "${WORK_DIR}/runtime_project" \
   --force
 
-handler_file="${WORK_DIR}/runtime_project/src/add_two_ints_rpc_server_module/add_two_ints_rpc_server_module_typesupport.inc.cc"
-client_file="${WORK_DIR}/runtime_project/src/add_two_ints_rpc_client_module/add_two_ints_rpc_client_module_typesupport.inc.cc"
+handler_file="${WORK_DIR}/runtime_project/src/add_two_ints_rpc_server_module/add_two_ints_rpc_server_module_typesupport.inc.cpp"
+client_file="${WORK_DIR}/runtime_project/src/add_two_ints_rpc_client_module/add_two_ints_rpc_client_module_typesupport.inc.cpp"
 require_file "${handler_file}"
 require_file "${client_file}"
 patch_add_two_ints_handler "${handler_file}"
@@ -1199,8 +1211,8 @@ python3 "${ROOT_DIR}/src/tools/ibmw_gen/ibmw_gen.py" \
   -o "${set_bool_work_dir}/runtime_project" \
   --force
 
-set_bool_handler_file="${set_bool_work_dir}/runtime_project/src/set_bool_rpc_server_module/set_bool_rpc_server_module_typesupport.inc.cc"
-set_bool_client_file="${set_bool_work_dir}/runtime_project/src/set_bool_rpc_client_module/set_bool_rpc_client_module_typesupport.inc.cc"
+set_bool_handler_file="${set_bool_work_dir}/runtime_project/src/set_bool_rpc_server_module/set_bool_rpc_server_module_typesupport.inc.cpp"
+set_bool_client_file="${set_bool_work_dir}/runtime_project/src/set_bool_rpc_client_module/set_bool_rpc_client_module_typesupport.inc.cpp"
 require_file "${set_bool_handler_file}"
 require_file "${set_bool_client_file}"
 patch_set_bool_handler "${set_bool_handler_file}"
@@ -1314,8 +1326,8 @@ python3 "${ROOT_DIR}/src/tools/ibmw_gen/ibmw_gen.py" \
   -o "${trigger_work_dir}/runtime_project" \
   --force
 
-trigger_handler_file="${trigger_work_dir}/runtime_project/src/trigger_rpc_server_module/trigger_rpc_server_module_typesupport.inc.cc"
-trigger_client_file="${trigger_work_dir}/runtime_project/src/trigger_rpc_client_module/trigger_rpc_client_module_typesupport.inc.cc"
+trigger_handler_file="${trigger_work_dir}/runtime_project/src/trigger_rpc_server_module/trigger_rpc_server_module_typesupport.inc.cpp"
+trigger_client_file="${trigger_work_dir}/runtime_project/src/trigger_rpc_client_module/trigger_rpc_client_module_typesupport.inc.cpp"
 require_file "${trigger_handler_file}"
 require_file "${trigger_client_file}"
 patch_trigger_handler "${trigger_handler_file}"
@@ -1429,8 +1441,8 @@ python3 "${ROOT_DIR}/src/tools/ibmw_gen/ibmw_gen.py" \
   -o "${empty_work_dir}/runtime_project" \
   --force
 
-empty_handler_file="${empty_work_dir}/runtime_project/src/empty_rpc_server_module/empty_rpc_server_module_typesupport.inc.cc"
-empty_client_file="${empty_work_dir}/runtime_project/src/empty_rpc_client_module/empty_rpc_client_module_typesupport.inc.cc"
+empty_handler_file="${empty_work_dir}/runtime_project/src/empty_rpc_server_module/empty_rpc_server_module_typesupport.inc.cpp"
+empty_client_file="${empty_work_dir}/runtime_project/src/empty_rpc_client_module/empty_rpc_client_module_typesupport.inc.cpp"
 require_file "${empty_handler_file}"
 require_file "${empty_client_file}"
 patch_empty_handler "${empty_handler_file}"
@@ -1551,8 +1563,8 @@ python3 "${ROOT_DIR}/src/tools/ibmw_gen/ibmw_gen.py" \
   -o "${get_state_work_dir}/runtime_project" \
   --force
 
-get_state_handler_file="${get_state_work_dir}/runtime_project/src/get_state_rpc_server_module/get_state_rpc_server_module_typesupport.inc.cc"
-get_state_client_file="${get_state_work_dir}/runtime_project/src/get_state_rpc_client_module/get_state_rpc_client_module_typesupport.inc.cc"
+get_state_handler_file="${get_state_work_dir}/runtime_project/src/get_state_rpc_server_module/get_state_rpc_server_module_typesupport.inc.cpp"
+get_state_client_file="${get_state_work_dir}/runtime_project/src/get_state_rpc_client_module/get_state_rpc_client_module_typesupport.inc.cpp"
 require_file "${get_state_handler_file}"
 require_file "${get_state_client_file}"
 patch_get_state_handler "${get_state_handler_file}"
@@ -1666,8 +1678,8 @@ python3 "${ROOT_DIR}/src/tools/ibmw_gen/ibmw_gen.py" \
   -o "${change_state_work_dir}/runtime_project" \
   --force
 
-change_state_handler_file="${change_state_work_dir}/runtime_project/src/change_state_rpc_server_module/change_state_rpc_server_module_typesupport.inc.cc"
-change_state_client_file="${change_state_work_dir}/runtime_project/src/change_state_rpc_client_module/change_state_rpc_client_module_typesupport.inc.cc"
+change_state_handler_file="${change_state_work_dir}/runtime_project/src/change_state_rpc_server_module/change_state_rpc_server_module_typesupport.inc.cpp"
+change_state_client_file="${change_state_work_dir}/runtime_project/src/change_state_rpc_client_module/change_state_rpc_client_module_typesupport.inc.cpp"
 require_file "${change_state_handler_file}"
 require_file "${change_state_client_file}"
 patch_change_state_handler "${change_state_handler_file}"
@@ -1777,8 +1789,8 @@ python3 "${ROOT_DIR}/src/tools/ibmw_gen/ibmw_gen.py" \
   -o "${get_available_states_work_dir}/runtime_project" \
   --force
 
-get_available_states_handler_file="${get_available_states_work_dir}/runtime_project/src/get_available_states_rpc_server_module/get_available_states_rpc_server_module_typesupport.inc.cc"
-get_available_states_client_file="${get_available_states_work_dir}/runtime_project/src/get_available_states_rpc_client_module/get_available_states_rpc_client_module_typesupport.inc.cc"
+get_available_states_handler_file="${get_available_states_work_dir}/runtime_project/src/get_available_states_rpc_server_module/get_available_states_rpc_server_module_typesupport.inc.cpp"
+get_available_states_client_file="${get_available_states_work_dir}/runtime_project/src/get_available_states_rpc_client_module/get_available_states_rpc_client_module_typesupport.inc.cpp"
 require_file "${get_available_states_handler_file}"
 require_file "${get_available_states_client_file}"
 patch_get_available_states_handler "${get_available_states_handler_file}"
@@ -1892,8 +1904,8 @@ python3 "${ROOT_DIR}/src/tools/ibmw_gen/ibmw_gen.py" \
   -o "${frame_graph_work_dir}/runtime_project" \
   --force
 
-frame_graph_handler_file="${frame_graph_work_dir}/runtime_project/src/frame_graph_rpc_server_module/frame_graph_rpc_server_module_typesupport.inc.cc"
-frame_graph_client_file="${frame_graph_work_dir}/runtime_project/src/frame_graph_rpc_client_module/frame_graph_rpc_client_module_typesupport.inc.cc"
+frame_graph_handler_file="${frame_graph_work_dir}/runtime_project/src/frame_graph_rpc_server_module/frame_graph_rpc_server_module_typesupport.inc.cpp"
+frame_graph_client_file="${frame_graph_work_dir}/runtime_project/src/frame_graph_rpc_client_module/frame_graph_rpc_client_module_typesupport.inc.cpp"
 require_file "${frame_graph_handler_file}"
 require_file "${frame_graph_client_file}"
 patch_frame_graph_handler "${frame_graph_handler_file}"
@@ -2007,8 +2019,8 @@ python3 "${ROOT_DIR}/src/tools/ibmw_gen/ibmw_gen.py" \
   -o "${self_test_work_dir}/runtime_project" \
   --force
 
-self_test_handler_file="${self_test_work_dir}/runtime_project/src/self_test_rpc_server_module/self_test_rpc_server_module_typesupport.inc.cc"
-self_test_client_file="${self_test_work_dir}/runtime_project/src/self_test_rpc_client_module/self_test_rpc_client_module_typesupport.inc.cc"
+self_test_handler_file="${self_test_work_dir}/runtime_project/src/self_test_rpc_server_module/self_test_rpc_server_module_typesupport.inc.cpp"
+self_test_client_file="${self_test_work_dir}/runtime_project/src/self_test_rpc_client_module/self_test_rpc_client_module_typesupport.inc.cpp"
 require_file "${self_test_handler_file}"
 require_file "${self_test_client_file}"
 patch_self_test_handler "${self_test_handler_file}"
@@ -2122,8 +2134,8 @@ python3 "${ROOT_DIR}/src/tools/ibmw_gen/ibmw_gen.py" \
   -o "${set_camera_info_work_dir}/runtime_project" \
   --force
 
-set_camera_info_handler_file="${set_camera_info_work_dir}/runtime_project/src/set_camera_info_rpc_server_module/set_camera_info_rpc_server_module_typesupport.inc.cc"
-set_camera_info_client_file="${set_camera_info_work_dir}/runtime_project/src/set_camera_info_rpc_client_module/set_camera_info_rpc_client_module_typesupport.inc.cc"
+set_camera_info_handler_file="${set_camera_info_work_dir}/runtime_project/src/set_camera_info_rpc_server_module/set_camera_info_rpc_server_module_typesupport.inc.cpp"
+set_camera_info_client_file="${set_camera_info_work_dir}/runtime_project/src/set_camera_info_rpc_client_module/set_camera_info_rpc_client_module_typesupport.inc.cpp"
 require_file "${set_camera_info_handler_file}"
 require_file "${set_camera_info_client_file}"
 patch_set_camera_info_handler "${set_camera_info_handler_file}"

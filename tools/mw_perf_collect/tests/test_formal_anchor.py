@@ -1,6 +1,20 @@
+# Copyright (c) 2025-2026 IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
 import hashlib
 import json
 from pathlib import Path
+from typing import Any, NamedTuple
 
 import pytest
 
@@ -14,7 +28,7 @@ H = "a" * 64
 
 def _write_json(path, value):
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(core._canonical_json_bytes(value))
+    path.write_bytes(core.canonical_json_bytes(value))
 
 
 def _object_path(store, descriptor):
@@ -33,8 +47,8 @@ def _metadata(role, *, run_id="run-1", contract_id="mw_perf.p0a_contract.v8",
 
 
 def _stage1_v8_payload(root):
-    contract, contract_raw = core._trusted_p0a_contract("mw_perf.p0a_contract.v8")
-    declarations = core._p0a_declarations(
+    contract, contract_raw = core.trusted_p0a_contract("mw_perf.p0a_contract.v8")
+    declarations = core.p0a_declarations(
         contract, "exact_run", False, "exact_correlated", "managed")
     for item in declarations:
         relative = item["relative_path"]
@@ -46,7 +60,7 @@ def _stage1_v8_payload(root):
                  {"schema": item["schema_version"], "fixture": True})
         target = root / relative
         target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_bytes(core._canonical_json_bytes(value))
+        target.write_bytes(core.canonical_json_bytes(value))
     _write_json(root / "validation/trace_quality.json", {
         "schema": "mw_perf.trace_quality.v1", "fixture": True})
     _write_json(root / "manifest.json", {
@@ -57,7 +71,7 @@ def _stage1_v8_payload(root):
         "valid_for_metric": False, "valid_for_comparison": False,
         "rules": [{"name": name, "passed": name not in {
             "candidate_only", "metric_available", "p0a_evidence"}}
-                  for name in formal_anchor._KNOWN_VALIDATION_RULES],
+            for name in formal_anchor._KNOWN_VALIDATION_RULES],
         "failure_codes": ["CANDIDATE_ONLY", "METRIC_AVAILABLE", "P0A_EVIDENCE"],
         "p0a_evidence": {"valid": False, "failure_codes": ["P0A_ARTIFACT"]}})
     _write_json(root / "registration/resolution_declarations.json", {"run_id": "run-1"})
@@ -81,6 +95,16 @@ def _stage1_v8_payload(root):
     return contract_raw
 
 
+class _Materialized(NamedTuple):
+    destination: Any
+    store: Any
+    source: Any
+    companions: Any
+    result: Any
+    stage_object: Any
+    stage_object_raw: bytes
+
+
 def _materialized(tmp_path, monkeypatch):
     payload, store = tmp_path / "stage1", tmp_path / "objects"
     contract_raw = _stage1_v8_payload(payload)
@@ -99,23 +123,23 @@ def _materialized(tmp_path, monkeypatch):
             campaign.capture_payload_snapshot(companion_payload), store, _metadata(role))
 
     anchor_result = {"valid": True, "failure_codes": [], "descriptor": source,
-        "run_id": source["run_id"], "root_manifest_sha256": source["root_manifest_sha256"],
-        "evidence_manifest_sha256": source["evidence_manifest_sha256"],
-        "evidence_contract": source["evidence_contract"],
-        "build_identity_sha256": source["build_identity_sha256"]}
+                     "run_id": source["run_id"], "root_manifest_sha256": source["root_manifest_sha256"],
+                     "evidence_manifest_sha256": source["evidence_manifest_sha256"],
+                     "evidence_contract": source["evidence_contract"],
+                     "build_identity_sha256": source["build_identity_sha256"]}
     monkeypatch.setattr(campaign, "validate_exact_anchor_companion",
                         lambda path, descriptor: anchor_result)
 
     def specialized(role, path, descriptor):
+        anchor_fields = ("run_id", "root_manifest_sha256", "evidence_manifest_sha256", "evidence_contract",
+                         "build_identity_sha256")
         result = {"valid": True, "failure_codes": [], "descriptor": descriptor,
-                  "anchor": {key: anchor_result[key] for key in (
-                      "run_id", "root_manifest_sha256", "evidence_manifest_sha256",
-                      "evidence_contract", "build_identity_sha256")}}
+                  "anchor": {key: anchor_result[key] for key in anchor_fields}}
         if role == "fault_runtime_matrix":
             result["production_build_identity_sha256"] = source["build_identity_sha256"]
         return result
 
-    monkeypatch.setattr(campaign, "_specialized_companion", specialized)
+    monkeypatch.setattr(campaign, "specialized_companion", specialized)
     stage_object = _object_path(store, source)
     stage_object_raw = stage_object.read_bytes()
     destination = tmp_path / "formal"
@@ -123,12 +147,12 @@ def _materialized(tmp_path, monkeypatch):
         stage1_descriptor=source, stage1_object_path=stage_object,
         companion_descriptors=companions, object_store=store,
         destination=destination, campaign_id="campaign-1", companion_id="formal-1")
-    return destination, store, source, companions, result, stage_object, stage_object_raw
+    return _Materialized(destination, store, source, companions, result, stage_object, stage_object_raw)
 
 
 def test_v9_overrides_v8_paths_without_formal_duplicates():
-    v8, _ = core._trusted_p0a_contract("mw_perf.p0a_contract.v8")
-    v9, _ = core._trusted_p0a_contract("mw_perf.p0a_contract.v9")
+    v8, _ = core.trusted_p0a_contract("mw_perf.p0a_contract.v8")
+    v9, _ = core.trusted_p0a_contract("mw_perf.p0a_contract.v9")
     old = {item["relative_path"] for item in v8["artifacts"]}
     new = {item["relative_path"] for item in v9["artifacts"]}
     assert new == old | {"validation/formal_anchor.json"}
@@ -148,7 +172,7 @@ def test_formal_schema_documents_are_closed():
     for name in ("formal-anchor.schema.v1.json", "fault-injection-formal.schema.v2.json",
                  "rollback-formal.schema.v2.json", "trace-quality-formal.schema.v2.json"):
         schema = json.loads((schema_dir / name).read_bytes())
-        assert not core._schema_errors(schema, {"type": "object"})
+        assert not core.json_schema_errors(schema, {"type": "object"})
         assert schema["additionalProperties"] is False
         assert all(item.get("additionalProperties") is False
                    for item in schema.get("$defs", {}).values()
@@ -180,7 +204,7 @@ def test_materialize_formal_anchor_happy_path(tmp_path, monkeypatch):
         for role in ("fault_evidence_tamper", "fault_runtime_matrix")}
     assert rollback["companion"] == companions["rollback_trace_off"]
     assert "companion" not in trace and "companions" not in trace
-    stage_trace = campaign._read_canonical_payload_object(stage_object)[
+    stage_trace = campaign.read_canonical_payload_object(stage_object)[
         "validation/trace_quality.json"]
     assert trace["source_trace_quality_content_sha256"] == hashlib.sha256(stage_trace).hexdigest()
     assert trace["source_trace_quality_content_sha256"] == formal[
@@ -220,14 +244,14 @@ def test_snapshot_validator_rejects_each_formal_document_binding(
     target = destination / relative
     value = json.loads(target.read_bytes())
     mutate(value)
-    target.write_bytes(core._canonical_json_bytes(value))
+    target.write_bytes(core.canonical_json_bytes(value))
     evidence_path = destination / "capability/p0a_evidence_manifest.json"
     evidence = json.loads(evidence_path.read_bytes())
     entry = next(item for item in evidence["entries"] if item["relative_path"] == relative)
     entry["sha256"] = hashlib.sha256(target.read_bytes()).hexdigest()
     evidence["required"] = [item for item in evidence["entries"]
                             if item["status"] == "required"]
-    evidence_path.write_bytes(core._canonical_json_bytes(evidence))
+    evidence_path.write_bytes(core.canonical_json_bytes(evidence))
     with pytest.raises(ValueError):
         formal_anchor.validate_formal_anchor_snapshot(destination)
 
@@ -248,11 +272,11 @@ def test_formal_schemas_reject_descriptor_role_tampering():
     base = {"run_id": "run-1", "formal_anchor_sha256": H,
             "source_anchor": descriptor, "source_evidence_manifest_sha256": H,
             "finalized": True, "status": {"valid_for_p0a_completion": True,
-            "metric_availability": "unsupported", "valid_for_comparison": False},
+                                          "metric_availability": "unsupported", "valid_for_comparison": False},
             "conclusion": "pass"}
     for name, fields in cases.items():
         schema = json.loads((schema_dir / name).read_bytes())
-        assert core._schema_errors(base | fields, schema)
+        assert core.json_schema_errors(base | fields, schema)
 
     formal_schema = json.loads((schema_dir / "formal-anchor.schema.v1.json").read_bytes())
     formal = {"schema": "mw_perf.formal_anchor.v1", "formal_anchor_id": H,
@@ -267,10 +291,10 @@ def test_formal_schemas_reject_descriptor_role_tampering():
               "status": {"valid_for_p0a_completion": True,
                          "metric_availability": "unsupported",
                          "valid_for_comparison": False}, "conclusion": "pass"}
-    assert core._schema_errors(formal, formal_schema)
+    assert core.json_schema_errors(formal, formal_schema)
     formal["companions"]["fault_evidence_tamper"]["role"] = "fault_evidence_tamper"
     formal["source_anchor"]["role"] = "fault_runtime_matrix"
-    assert core._schema_errors(formal, formal_schema)
+    assert core.json_schema_errors(formal, formal_schema)
 
 
 def test_snapshot_validator_rejects_stale_formal_hash(tmp_path):
@@ -281,7 +305,8 @@ def test_snapshot_validator_rejects_stale_formal_hash(tmp_path):
         "run_id": "run", "registration_contract": {"version": "mw_perf.p0a_contract.v9", "sha256": "0" * 64},
         "source_anchor": {}, "companions": {}, "source_trace_quality_content_sha256": "0" * 64,
         "finalized": True, "status": {"valid_for_p0a_completion": True,
-        "metric_availability": "unsupported", "valid_for_comparison": False}, "conclusion": "pass"}))
+                                      "metric_availability": "unsupported",
+                                      "valid_for_comparison": False}, "conclusion": "pass"}))
     with pytest.raises(ValueError):
         formal_anchor.validate_formal_anchor_snapshot(tmp_path)
 
@@ -290,16 +315,16 @@ def _archive_context(tmp_path, monkeypatch):
     _destination, store, source, companions, result, *_ = _materialized(
         tmp_path, monkeypatch)
     descriptor = result["formal_descriptor"]
-    payloads = campaign._read_canonical_payload_object(_object_path(store, descriptor))
+    payloads = campaign.read_canonical_payload_object(_object_path(store, descriptor))
     return payloads, descriptor, source, companions, store
 
 
 def _replace_json(payloads, relative, mutate, *, rebind_evidence=True):
     value = json.loads(payloads[relative])
     mutate(value)
-    payloads[relative] = core._canonical_json_bytes(value, newline=True)
-    if rebind_evidence and relative != formal_anchor._EVIDENCE:
-        evidence = json.loads(payloads[formal_anchor._EVIDENCE])
+    payloads[relative] = core.canonical_json_bytes(value, newline=True)
+    if rebind_evidence and relative != formal_anchor.EVIDENCE:
+        evidence = json.loads(payloads[formal_anchor.EVIDENCE])
         entry = next(item for item in evidence["entries"]
                      if item["relative_path"] == relative)
         entry["sha256"] = hashlib.sha256(payloads[relative]).hexdigest()
@@ -307,7 +332,7 @@ def _replace_json(payloads, relative, mutate, *, rebind_evidence=True):
                                 if item["status"] == "required"]
         evidence["conditional"] = [item for item in evidence["entries"]
                                    if item["status"] != "required"]
-        payloads[formal_anchor._EVIDENCE] = core._canonical_json_bytes(
+        payloads[formal_anchor.EVIDENCE] = core.canonical_json_bytes(
             evidence, newline=True)
 
 
@@ -380,25 +405,25 @@ def test_archive_validator_rejects_untrusted_v9_contract_and_incomplete_manifest
         tmp_path, monkeypatch):
     payloads, descriptor, source, companions, _store = _archive_context(
         tmp_path, monkeypatch)
-    fake = core._canonical_json_bytes({
+    fake = core.canonical_json_bytes({
         "registration_contract_version": "mw_perf.p0a_contract.v9",
         "artifacts": [], "artifact_schemas": {}}, newline=True)
     payloads[formal_anchor._CONTRACT] = fake
-    evidence = json.loads(payloads[formal_anchor._EVIDENCE])
+    evidence = json.loads(payloads[formal_anchor.EVIDENCE])
     evidence["registration_contract_sha256"] = hashlib.sha256(fake).hexdigest()
-    payloads[formal_anchor._EVIDENCE] = core._canonical_json_bytes(evidence, newline=True)
+    payloads[formal_anchor.EVIDENCE] = core.canonical_json_bytes(evidence, newline=True)
     with pytest.raises(ValueError):
         _validate_archive(payloads, descriptor, source, companions)
 
     payloads, descriptor, source, companions, _store = _archive_context(
         tmp_path / "second", monkeypatch)
-    evidence = json.loads(payloads[formal_anchor._EVIDENCE])
+    evidence = json.loads(payloads[formal_anchor.EVIDENCE])
     evidence["entries"].pop()
     evidence["required"] = [item for item in evidence["entries"]
                             if item["status"] == "required"]
     evidence["conditional"] = [item for item in evidence["entries"]
                                if item["status"] != "required"]
-    payloads[formal_anchor._EVIDENCE] = core._canonical_json_bytes(evidence, newline=True)
+    payloads[formal_anchor.EVIDENCE] = core.canonical_json_bytes(evidence, newline=True)
     with pytest.raises(ValueError):
         _validate_archive(payloads, descriptor, source, companions)
 
@@ -468,7 +493,7 @@ def test_archive_validator_rejects_unexpected_top_level_and_not_applicable_file(
 def test_snapshot_validator_rejects_directory_symlink(tmp_path, monkeypatch):
     destination, *_ = _materialized(tmp_path, monkeypatch)
     (destination / "linked-directory").symlink_to(destination / "logs",
-                                                   target_is_directory=True)
+                                                  target_is_directory=True)
     with pytest.raises(ValueError):
         formal_anchor.validate_formal_anchor_snapshot(destination)
 
@@ -483,14 +508,14 @@ def test_formal_snapshot_strictly_rejects_duplicate_and_nonfinite_json(
     destination, *_ = _materialized(tmp_path, monkeypatch)
     target = destination / "validation/fault_injection.json"
     target.write_bytes(invalid)
-    evidence_path = destination / formal_anchor._EVIDENCE
+    evidence_path = destination / formal_anchor.EVIDENCE
     evidence = json.loads(evidence_path.read_bytes())
     entry = next(item for item in evidence["entries"]
                  if item["relative_path"] == "validation/fault_injection.json")
     entry["sha256"] = hashlib.sha256(invalid).hexdigest()
     evidence["required"] = [item for item in evidence["entries"]
                             if item["status"] == "required"]
-    evidence_path.write_bytes(core._canonical_json_bytes(evidence, newline=True))
+    evidence_path.write_bytes(core.canonical_json_bytes(evidence, newline=True))
     with pytest.raises(ValueError, match="invalid formal anchor snapshot"):
         formal_anchor.validate_formal_anchor_snapshot(destination)
 
@@ -501,7 +526,7 @@ def test_formal_validation_transform_rejects_unrelated_failure_and_is_exact():
               "failure_codes": ["CANDIDATE_ONLY", "METRIC_AVAILABLE", "P0A_EVIDENCE"],
               "rules": [{"name": name, "passed": name not in {
                   "candidate_only", "metric_available", "p0a_evidence"}}
-                        for name in formal_anchor._KNOWN_VALIDATION_RULES],
+                  for name in formal_anchor._KNOWN_VALIDATION_RULES],
               "p0a_evidence": {"valid": False,
                                "failure_codes": ["P0A_ARTIFACT"]}}
     formal = formal_anchor._formalize_validation(source)
@@ -543,7 +568,7 @@ def test_formal_validation_rejects_missing_reordered_failed_or_unknown_rules(mut
               "failure_codes": ["CANDIDATE_ONLY", "METRIC_AVAILABLE", "P0A_EVIDENCE"],
               "rules": [{"name": name, "passed": name not in {
                   "candidate_only", "metric_available", "p0a_evidence"}}
-                        for name in formal_anchor._KNOWN_VALIDATION_RULES],
+                  for name in formal_anchor._KNOWN_VALIDATION_RULES],
               "p0a_evidence": {"valid": False,
                                "failure_codes": ["P0A_ARTIFACT"]}}
     formal = formal_anchor._formalize_validation(source)
@@ -566,40 +591,40 @@ def test_v8_exact_archive_allows_only_immutable_companion_placeholders(tmp_path)
         _metadata("exact_anchor", contract_hash=hashlib.sha256(contract_raw).hexdigest(),
                   root_hash=hashlib.sha256((payload / "manifest.json").read_bytes()).hexdigest(),
                   evidence_hash=hashlib.sha256(
-                      (payload / formal_anchor._EVIDENCE).read_bytes()).hexdigest()))
+                      (payload / formal_anchor.EVIDENCE).read_bytes()).hexdigest()))
     assert campaign.validate_exact_anchor_companion(
         _object_path(store, descriptor), descriptor)["valid"]
 
     files = dict(campaign.capture_payload_snapshot(payload).files)
-    evidence = json.loads(files[formal_anchor._EVIDENCE])
+    evidence = json.loads(files[formal_anchor.EVIDENCE])
     evidence["entries"].pop()
     evidence["required"] = [item for item in evidence["entries"]
                             if item["status"] == "required"]
-    files[formal_anchor._EVIDENCE] = core._canonical_json_bytes(evidence, newline=True)
+    files[formal_anchor.EVIDENCE] = core.canonical_json_bytes(evidence, newline=True)
     incomplete = campaign.build_companion_object_from_snapshot(
         campaign.PayloadSnapshot(files), store,
         _metadata("exact_anchor",
                   contract_hash=hashlib.sha256(contract_raw).hexdigest(),
                   root_hash=descriptor["root_manifest_sha256"],
-                  evidence_hash=hashlib.sha256(files[formal_anchor._EVIDENCE]).hexdigest())
+                  evidence_hash=hashlib.sha256(files[formal_anchor.EVIDENCE]).hexdigest())
         | {"companion_id": "incomplete"})
     assert not campaign.validate_exact_anchor_companion(
         _object_path(store, incomplete), incomplete)["valid"]
 
     files = dict(campaign.capture_payload_snapshot(payload).files)
-    fake_contract = core._canonical_json_bytes({
+    fake_contract = core.canonical_json_bytes({
         "registration_contract_version": "mw_perf.p0a_contract.v8",
         "artifacts": [], "artifact_schemas": {}}, newline=True)
     files[formal_anchor._CONTRACT] = fake_contract
-    evidence = json.loads(files[formal_anchor._EVIDENCE])
+    evidence = json.loads(files[formal_anchor.EVIDENCE])
     evidence["registration_contract_sha256"] = hashlib.sha256(fake_contract).hexdigest()
-    files[formal_anchor._EVIDENCE] = core._canonical_json_bytes(evidence, newline=True)
+    files[formal_anchor.EVIDENCE] = core.canonical_json_bytes(evidence, newline=True)
     untrusted = campaign.build_companion_object_from_snapshot(
         campaign.PayloadSnapshot(files), store,
         _metadata("exact_anchor",
                   contract_hash=hashlib.sha256(fake_contract).hexdigest(),
                   root_hash=descriptor["root_manifest_sha256"],
-                  evidence_hash=hashlib.sha256(files[formal_anchor._EVIDENCE]).hexdigest())
+                  evidence_hash=hashlib.sha256(files[formal_anchor.EVIDENCE]).hexdigest())
         | {"companion_id": "untrusted"})
     assert not campaign.validate_exact_anchor_companion(
         _object_path(store, untrusted), untrusted)["valid"]
@@ -610,11 +635,11 @@ def test_trusted_evidence_rejects_invalid_v8_placeholders_and_v9_incomplete_entr
     payload = tmp_path / "stage1"
     _stage1_v8_payload(payload)
     payloads = dict(campaign.capture_payload_snapshot(payload).files)
-    evidence_path = formal_anchor._EVIDENCE
+    evidence_path = formal_anchor.EVIDENCE
     allowed = {"validation/fault_injection.json", "validation/rollback.json"}
 
     def validate_v8(files, value):
-        campaign._validate_trusted_evidence_payload(
+        campaign.validate_trusted_evidence_payload(
             files, value, expected_version="mw_perf.p0a_contract.v8",
             expected_run_type="exact_run", expected_run_id="run-1",
             allowed_incomplete_paths=allowed)
@@ -631,7 +656,7 @@ def test_trusted_evidence_rejects_invalid_v8_placeholders_and_v9_incomplete_entr
         value = json.loads(changed[evidence_path])
         entry = next(item for item in value["entries"] if item["relative_path"] == relative)
         mutate(entry)
-        changed[evidence_path] = core._canonical_json_bytes(value, newline=True)
+        changed[evidence_path] = core.canonical_json_bytes(value, newline=True)
         with pytest.raises(ValueError):
             validate_v8(changed, value)
 
@@ -643,27 +668,27 @@ def test_trusted_evidence_rejects_invalid_v8_placeholders_and_v9_incomplete_entr
     missing = dict(payloads)
     value = json.loads(missing[evidence_path])
     value["entries"] = [item for item in value["entries"]
-                         if item["relative_path"] != "validation/rollback.json"]
+                        if item["relative_path"] != "validation/rollback.json"]
     value["required"] = [item for item in value["entries"] if item["status"] == "required"]
     value["conditional"] = [item for item in value["entries"] if item["status"] != "required"]
-    missing[evidence_path] = core._canonical_json_bytes(value, newline=True)
+    missing[evidence_path] = core.canonical_json_bytes(value, newline=True)
     with pytest.raises(ValueError):
         validate_v8(missing, value)
 
     formal_payloads, formal_descriptor, source, companions, _store = _archive_context(
         tmp_path / "v9", monkeypatch)
     formal_evidence = json.loads(formal_payloads[evidence_path])
-    campaign._validate_trusted_evidence_payload(
+    campaign.validate_trusted_evidence_payload(
         formal_payloads, formal_evidence, expected_version="mw_perf.p0a_contract.v9",
         expected_run_type="formal_p0a", expected_run_id=formal_descriptor["run_id"],
         allowed_incomplete_paths=frozenset())
     changed = dict(formal_payloads)
     changed_evidence = json.loads(changed[evidence_path])
     changed_evidence["entries"][0].update(finalization="incomplete", record_count=0,
-                                           sha256=None)
-    changed[evidence_path] = core._canonical_json_bytes(changed_evidence, newline=True)
+                                          sha256=None)
+    changed[evidence_path] = core.canonical_json_bytes(changed_evidence, newline=True)
     with pytest.raises(ValueError):
-        campaign._validate_trusted_evidence_payload(
+        campaign.validate_trusted_evidence_payload(
             changed, changed_evidence, expected_version="mw_perf.p0a_contract.v9",
             expected_run_type="formal_p0a", expected_run_id=formal_descriptor["run_id"],
             allowed_incomplete_paths=frozenset())
@@ -691,7 +716,7 @@ def test_formal_campaign_rejects_valid_public_object_outside_embedded_closure(
     registrations = {"exact_anchor": formal_descriptor, **companions}
     retained = source
     original = source if role == "exact_anchor" else companions[role]
-    original_payloads = campaign._read_canonical_payload_object(
+    original_payloads = campaign.read_canonical_payload_object(
         _object_path(store, original))
     metadata = {key: original[key] for key in campaign._METADATA_KEYS}
     metadata["companion_id"] = f"public-{role}"

@@ -23,14 +23,14 @@ warning. **R12** forbids this pattern.
 r12_validation/
 └── r12_runtime_use_fail/
     └── standalone/
-        └── main.cc         # ~39 lines, deliberately violates R12
+        └── main.cpp         # ~39 lines, deliberately violates R12
 ```
 
 There is **no** `CMakeLists.txt`. The file is intentionally not added to
 any build target — it only needs to exist on disk for
 `scripts/check_red_lines.sh --scan-path` to pick it up.
 
-## What `main.cc` does
+## What `main.cpp` does
 
 ```cpp
 #include "cpp/features.h"

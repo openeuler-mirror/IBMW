@@ -1,5 +1,17 @@
-// Copyright (c) 2025-2026, IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
-// All rights reserved.
+/*
+ * Copyright (c) 2025-2026 IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 
 #pragma once
 
@@ -54,7 +66,8 @@ using RequestedDeadlineMissedStatus = eprosima::fastrtps::RequestedDeadlineMisse
 using SampleRejectedStatus = eprosima::fastrtps::SampleRejectedStatus;
 inline constexpr auto kReturnCodeOk = eprosima::fastrtps::types::ReturnCode_t::RETCODE_OK;
 inline constexpr auto kReturnCodeNoData = eprosima::fastrtps::types::ReturnCode_t::RETCODE_NO_DATA;
-inline constexpr auto kReturnCodePreconditionNotMet = eprosima::fastrtps::types::ReturnCode_t::RETCODE_PRECONDITION_NOT_MET;
+inline constexpr auto kReturnCodePreconditionNotMet =
+    eprosima::fastrtps::types::ReturnCode_t::RETCODE_PRECONDITION_NOT_MET;
 #endif
 
 using SampleIdentity = rtps::SampleIdentity;
@@ -62,31 +75,32 @@ using WriteParams = rtps::WriteParams;
 
 // Fast DDS 3 returns ReturnCode_t (RETCODE_OK == 0) where 2.x returns bool,
 // so the raw result must never be read as a bool.
-inline bool Write(eprosima::fastdds::dds::DataWriter* writer, void* sample) {
+inline bool Write(eprosima::fastdds::dds::DataWriter* writer, void* sample)
+{
 #if IBMW_FASTDDS_V3_PLUS
-  return writer->write(sample) == kReturnCodeOk;
+    return writer->write(sample) == kReturnCodeOk;
 #else
-  return writer->write(sample);
+    return writer->write(sample);
 #endif
 }
 
-inline bool WriteWithParams(eprosima::fastdds::dds::DataWriter* writer,
-                            void* sample, WriteParams& params) {
+inline bool WriteWithParams(eprosima::fastdds::dds::DataWriter* writer, void* sample, WriteParams& params)
+{
 #if IBMW_FASTDDS_V3_PLUS
-  return writer->write(sample, params) == kReturnCodeOk;
+    return writer->write(sample, params) == kReturnCodeOk;
 #else
-  return writer->write(sample, params);
+    return writer->write(sample, params);
 #endif
 }
 
-inline const SampleIdentity& WrittenSampleIdentity(
-    const WriteParams& params) noexcept {
-  return params.sample_identity();
+inline const SampleIdentity& WrittenSampleIdentity(const WriteParams& params) noexcept
+{
+    return params.sample_identity();
 }
 
-inline const SampleIdentity& ReceivedSampleIdentity(
-    const eprosima::fastdds::dds::SampleInfo& info) noexcept {
-  return info.sample_identity;
+inline const SampleIdentity& ReceivedSampleIdentity(const eprosima::fastdds::dds::SampleInfo& info) noexcept
+{
+    return info.sample_identity;
 }
 
-}  // namespace ibmw::extensions::dds_extension::fastdds_compat
+} // namespace ibmw::extensions::dds_extension::fastdds_compat

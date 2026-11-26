@@ -1,7 +1,17 @@
 #!/usr/bin/env python3
-# Copyright (c) 2025-2026, IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
-# All rights reserved.
+# Copyright (c) 2025-2026 IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
 #
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
 # fastcdr_v2_to_v1.py - Post-process fastddsgen-generated CdrAux.ipp files
 # to replace FastCDR v2 member-function calls with v1-compatible code.
 #
@@ -303,7 +313,8 @@ def extract_field_reads(block, dcdr_var, cdr_var):
             type_match = re.search(r'(\w+)\s+' + re.escape(temp_var) + r'\s*;', case_body)
             if type_match:
                 var_type = type_match.group(1)
-                reads.append(f'{{ {var_type} _tmp; eprosima::fastcdr::deserialize({cdr_var}, _tmp); {field} = {cast_expr}(_tmp); }}')
+                reads.append(f'{{ {var_type} _tmp; eprosima::fastcdr::deserialize({cdr_var}, _tmp); {field} = '
+                             f'{cast_expr}(_tmp); }}')
             else:
                 reads.append(f'eprosima::fastcdr::deserialize({cdr_var}, {field});')
         elif read_match:

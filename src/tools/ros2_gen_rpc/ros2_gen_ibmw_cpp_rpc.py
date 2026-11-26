@@ -1,8 +1,17 @@
 #! /usr/bin/env python3
 # -*- coding: utf-8 -*-
-
-# Copyright (c) 2025-2026, IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
-# All rights reserved.
+# Copyright (c) 2025-2026 IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
 
 import argparse
 import os
@@ -55,7 +64,7 @@ class {{srv_filename}}SyncService : public ibmw::rpc::ServiceBase {
   ~{{srv_filename}}SyncService() override = default;
 
   virtual ibmw::rpc::Status {{srv_filename}}(
-      ibmw::rpc::ContextRef ctx_ref,
+      ibmw::rpc::ContextRef ctxRef,
       const {{srv_filename}}_Request& req,
       {{srv_filename}}_Response& rsp) {
     return ibmw::rpc::Status(IBMW_RPC_STATUS_SVR_NOT_IMPLEMENTED);
@@ -68,7 +77,7 @@ class {{srv_filename}}AsyncService : public ibmw::rpc::ServiceBase {
   ~{{srv_filename}}AsyncService() override = default;
 
   virtual void {{srv_filename}}(
-      ibmw::rpc::ContextRef ctx_ref,
+      ibmw::rpc::ContextRef ctxRef,
       const {{srv_filename}}_Request& req,
       {{srv_filename}}_Response& rsp,
       std::function<void(ibmw::rpc::Status)>&& callback) {
@@ -82,32 +91,32 @@ class {{srv_filename}}CoService : public ibmw::rpc::CoServiceBase {
   ~{{srv_filename}}CoService() override = default;
 
   virtual ibmw::co::Task<ibmw::rpc::Status> {{srv_filename}}(
-      ibmw::rpc::ContextRef ctx_ref,
+      ibmw::rpc::ContextRef ctxRef,
       const {{srv_filename}}_Request& req,
       {{srv_filename}}_Response& rsp) {
     co_return ibmw::rpc::Status(IBMW_RPC_STATUS_SVR_NOT_IMPLEMENTED);
   }
 };
 
-bool Register{{srv_filename}}ClientFunc(ibmw::rpc::ServiceRef service_ref, std::string_view service_name);
-bool Register{{srv_filename}}ClientFunc(ibmw::rpc::ServiceRef service_ref);
+bool Register{{srv_filename}}ClientFunc(ibmw::rpc::ServiceRef serviceRef, std::string_view serviceName);
+bool Register{{srv_filename}}ClientFunc(ibmw::rpc::ServiceRef serviceRef);
 
 class {{srv_filename}}SyncAccess : public ibmw::rpc::SyncAccessBase {
  public:
-  explicit {{srv_filename}}SyncAccess(ibmw::rpc::ServiceRef service_ref);
-  explicit {{srv_filename}}SyncAccess(ibmw::rpc::ServiceRef service_ref, std::string_view service_name);
+  explicit {{srv_filename}}SyncAccess(ibmw::rpc::ServiceRef serviceRef);
+  explicit {{srv_filename}}SyncAccess(ibmw::rpc::ServiceRef serviceRef, std::string_view serviceName);
   ~{{srv_filename}}SyncAccess() = default;
 
-  static bool RegisterClientFunc(ibmw::rpc::ServiceRef service_ref) {
-    return Register{{srv_filename}}ClientFunc(service_ref);
+  static bool RegisterClientFunc(ibmw::rpc::ServiceRef serviceRef) {
+    return Register{{srv_filename}}ClientFunc(serviceRef);
   }
 
-  static bool RegisterClientFunc(ibmw::rpc::ServiceRef service_ref, std::string_view service_name) {
-    return Register{{srv_filename}}ClientFunc(service_ref, service_name);
+  static bool RegisterClientFunc(ibmw::rpc::ServiceRef serviceRef, std::string_view serviceName) {
+    return Register{{srv_filename}}ClientFunc(serviceRef, serviceName);
   }
 
   ibmw::rpc::Status {{srv_filename}}(
-      ibmw::rpc::ContextRef ctx_ref,
+      ibmw::rpc::ContextRef ctxRef,
       const {{srv_filename}}_Request& req,
       {{srv_filename}}_Response& rsp);
 
@@ -120,20 +129,20 @@ class {{srv_filename}}SyncAccess : public ibmw::rpc::SyncAccessBase {
 
 class {{srv_filename}}AsyncAccess : public ibmw::rpc::AsyncAccessBase {
  public:
-  explicit {{srv_filename}}AsyncAccess(ibmw::rpc::ServiceRef service_ref);
-  explicit {{srv_filename}}AsyncAccess(ibmw::rpc::ServiceRef service_ref, std::string_view service_name);
+  explicit {{srv_filename}}AsyncAccess(ibmw::rpc::ServiceRef serviceRef);
+  explicit {{srv_filename}}AsyncAccess(ibmw::rpc::ServiceRef serviceRef, std::string_view serviceName);
   ~{{srv_filename}}AsyncAccess() = default;
 
-  static bool RegisterClientFunc(ibmw::rpc::ServiceRef service_ref) {
-    return Register{{srv_filename}}ClientFunc(service_ref);
+  static bool RegisterClientFunc(ibmw::rpc::ServiceRef serviceRef) {
+    return Register{{srv_filename}}ClientFunc(serviceRef);
   }
 
-  static bool RegisterClientFunc(ibmw::rpc::ServiceRef service_ref, std::string_view service_name) {
-    return Register{{srv_filename}}ClientFunc(service_ref, service_name);
+  static bool RegisterClientFunc(ibmw::rpc::ServiceRef serviceRef, std::string_view serviceName) {
+    return Register{{srv_filename}}ClientFunc(serviceRef, serviceName);
   }
 
   void {{srv_filename}}(
-      ibmw::rpc::ContextRef ctx_ref,
+      ibmw::rpc::ContextRef ctxRef,
       const {{srv_filename}}_Request& req,
       {{srv_filename}}_Response& rsp,
       std::function<void(ibmw::rpc::Status)>&& callback);
@@ -147,7 +156,7 @@ class {{srv_filename}}AsyncAccess : public ibmw::rpc::AsyncAccessBase {
 
   // Keeps req and rsp alive until the call completes.
   void {{srv_filename}}(
-      ibmw::rpc::ContextRef ctx_ref,
+      ibmw::rpc::ContextRef ctxRef,
       std::shared_ptr<const {{srv_filename}}_Request> req,
       std::shared_ptr<{{srv_filename}}_Response> rsp,
       std::function<void(ibmw::rpc::Status)>&& callback);
@@ -162,20 +171,20 @@ class {{srv_filename}}AsyncAccess : public ibmw::rpc::AsyncAccessBase {
 
 class {{srv_filename}}FutureAccess : public ibmw::rpc::FutureAccessBase {
  public:
-  explicit {{srv_filename}}FutureAccess(ibmw::rpc::ServiceRef service_ref);
-  explicit {{srv_filename}}FutureAccess(ibmw::rpc::ServiceRef service_ref, std::string_view service_name);
+  explicit {{srv_filename}}FutureAccess(ibmw::rpc::ServiceRef serviceRef);
+  explicit {{srv_filename}}FutureAccess(ibmw::rpc::ServiceRef serviceRef, std::string_view serviceName);
   ~{{srv_filename}}FutureAccess() = default;
 
-  static bool RegisterClientFunc(ibmw::rpc::ServiceRef service_ref) {
-    return Register{{srv_filename}}ClientFunc(service_ref);
+  static bool RegisterClientFunc(ibmw::rpc::ServiceRef serviceRef) {
+    return Register{{srv_filename}}ClientFunc(serviceRef);
   }
 
-  static bool RegisterClientFunc(ibmw::rpc::ServiceRef service_ref, std::string_view service_name) {
-    return Register{{srv_filename}}ClientFunc(service_ref, service_name);
+  static bool RegisterClientFunc(ibmw::rpc::ServiceRef serviceRef, std::string_view serviceName) {
+    return Register{{srv_filename}}ClientFunc(serviceRef, serviceName);
   }
 
   std::future<ibmw::rpc::Status> {{srv_filename}}(
-      ibmw::rpc::ContextRef ctx_ref,
+      ibmw::rpc::ContextRef ctxRef,
       const {{srv_filename}}_Request& req,
       {{srv_filename}}_Response& rsp);
 
@@ -187,7 +196,7 @@ class {{srv_filename}}FutureAccess : public ibmw::rpc::FutureAccessBase {
 
   // Keeps req and rsp alive until the call completes.
   std::future<ibmw::rpc::Status> {{srv_filename}}(
-      ibmw::rpc::ContextRef ctx_ref,
+      ibmw::rpc::ContextRef ctxRef,
       std::shared_ptr<const {{srv_filename}}_Request> req,
       std::shared_ptr<{{srv_filename}}_Response> rsp);
 
@@ -200,20 +209,20 @@ class {{srv_filename}}FutureAccess : public ibmw::rpc::FutureAccessBase {
 
 class {{srv_filename}}CoAccess : public ibmw::rpc::CoAccessBase {
  public:
-  explicit {{srv_filename}}CoAccess(ibmw::rpc::ServiceRef service_ref);
-  explicit {{srv_filename}}CoAccess(ibmw::rpc::ServiceRef service_ref, std::string_view service_name);
+  explicit {{srv_filename}}CoAccess(ibmw::rpc::ServiceRef serviceRef);
+  explicit {{srv_filename}}CoAccess(ibmw::rpc::ServiceRef serviceRef, std::string_view serviceName);
   ~{{srv_filename}}CoAccess() = default;
 
-  static bool RegisterClientFunc(ibmw::rpc::ServiceRef service_ref) {
-    return Register{{srv_filename}}ClientFunc(service_ref);
+  static bool RegisterClientFunc(ibmw::rpc::ServiceRef serviceRef) {
+    return Register{{srv_filename}}ClientFunc(serviceRef);
   }
 
-  static bool RegisterClientFunc(ibmw::rpc::ServiceRef service_ref, std::string_view service_name) {
-    return Register{{srv_filename}}ClientFunc(service_ref, service_name);
+  static bool RegisterClientFunc(ibmw::rpc::ServiceRef serviceRef, std::string_view serviceName) {
+    return Register{{srv_filename}}ClientFunc(serviceRef, serviceName);
   }
 
   ibmw::co::Task<ibmw::rpc::Status> {{srv_filename}}(
-      ibmw::rpc::ContextRef ctx_ref,
+      ibmw::rpc::ContextRef ctxRef,
       const {{srv_filename}}_Request& req,
       {{srv_filename}}_Response& rsp);
 
@@ -226,13 +235,13 @@ class {{srv_filename}}CoAccess : public ibmw::rpc::CoAccessBase {
 
 class {{srv_filename}}CoClient {
  public:
-  void Init(const std::shared_ptr<::ibmw::context::Context> & ctx_ptr, std::string service_name = "");
+  void Init(const std::shared_ptr<::ibmw::context::Context> & ctxPtr, std::string serviceName = "");
 
  public:
   ::ibmw::context::res::Client<{{srv_filename}}_Request, {{srv_filename}}_Response> {{srv_filename}};
 
  public:
-  static std::vector<std::string> GetMethodNames(std::string service_name = {});
+  static std::vector<std::string> GetMethodNames(std::string serviceName = {});
 
 };
 
@@ -240,13 +249,13 @@ class {{srv_filename}}IbmwImpl;
 
 class {{srv_filename}}CoServer : public std::enable_shared_from_this<{{srv_filename}}CoServer> {
  public:
-  void Init(const std::shared_ptr<::ibmw::context::Context> & ctx_ptr, std::string service_name = "");
+  void Init(const std::shared_ptr<::ibmw::context::Context> & ctxPtr, std::string serviceName = "");
 
  public:
   ::ibmw::context::res::Server<{{srv_filename}}_Request, {{srv_filename}}_Response> {{srv_filename}};
 
  public:
-  static std::vector<std::string> GetMethodNames(std::string service_name = {});
+  static std::vector<std::string> GetMethodNames(std::string serviceName = {});
 
  private:
   std::weak_ptr<::ibmw::context::Context> ctx_weak_ptr_;
@@ -256,11 +265,11 @@ class {{srv_filename}}CoServer : public std::enable_shared_from_this<{{srv_filen
 class {{srv_filename}}IbmwImpl final : public {{srv_filename}}CoService {
  public:
   explicit {{srv_filename}}IbmwImpl(
-      std::weak_ptr<::ibmw::context::Context> weak_ctx_ptr,
+      std::weak_ptr<::ibmw::context::Context> weakCtxPtr,
       std::shared_ptr<{{srv_filename}}CoServer> res);
 
   ibmw::co::Task<ibmw::rpc::Status> {{srv_filename}}(
-      ibmw::rpc::ContextRef ctx_ref,
+      ibmw::rpc::ContextRef ctxRef,
       const {{srv_filename}}_Request& req,
       {{srv_filename}}_Response& rsp) override;
 
@@ -273,7 +282,7 @@ class {{srv_filename}}IbmwImpl final : public {{srv_filename}}CoService {
 }  // namespace {{pkg_name}}
 '''
 
-    h_file = str = t_h_file \
+    h_file = t_h_file \
         .replace("{{srv_filename}}", srv_filename) \
         .replace("{{snake_case_srv_filename}}", get_snake_case_name(srv_filename)) \
         .replace("{{pkg_name}}", pkg_name)  \
@@ -284,7 +293,7 @@ class {{srv_filename}}IbmwImpl final : public {{srv_filename}}CoService {
 
 
 def gen_cc_file(pkg_name, srv_filename):
-    t_cc_file = '''/**
+    t_cc_file = ('''/**
  * @file {{srv_filename}}.ibmw_rpc.srv.cc
  * @brief This file was generated by ros2-ibmw_rpc-gen-code-tool, do not edit it!!!
  */
@@ -310,40 +319,42 @@ static constexpr std::string_view kServiceName = "{{pkg_name}}/srv";
 static constexpr std::string_view kFuncName = "{{srv_filename}}";
 
 {{srv_filename}}SyncService::{{srv_filename}}SyncService() : ibmw::rpc::ServiceBase(kRpcType, kServiceName) {
-  ibmw::rpc::ServiceFunc service_callback(
-      [this](const ibmw_service_context_base_t* ctx, const void* req, void* rsp, ibmw_function_base_t* result_callback_ptr) {
-        ibmw::rpc::ServiceCallback result_callback(result_callback_ptr);
+  ibmw::rpc::ServiceFunc serviceCallback(
+      [this](const ibmw_service_context_base_t* ctx, const void* req, void* rsp, '''
+                 '''ibmw_function_base_t* resultCallbackPtr) {
+        ibmw::rpc::ServiceCallback resultCallback(resultCallbackPtr);
 
-        ibmw::rpc::ContextRef ctx_ref(ctx);
+        ibmw::rpc::ContextRef ctxRef(ctx);
 
         auto status = {{srv_filename}}(
-            ctx_ref,
+            ctxRef,
             *static_cast<const {{srv_filename}}_Request*>(req),
             *static_cast<{{srv_filename}}_Response*>(rsp));
 
-        result_callback(status.Code());
+        resultCallback(status.Code());
       });
   RegisterServiceFunc(
       kFuncName,
       rosidl_typesupport_cpp::get_service_type_support_handle<{{pkg_name}}::srv::{{srv_filename}}>(),
       ibmw::GetRos2MessageTypeSupport<{{srv_filename}}_Request>(),
       ibmw::GetRos2MessageTypeSupport<{{srv_filename}}_Response>(),
-      std::move(service_callback));
+      std::move(serviceCallback));
 }
 
 {{srv_filename}}AsyncService::{{srv_filename}}AsyncService() : ibmw::rpc::ServiceBase(kRpcType, kServiceName) {
-  ibmw::rpc::ServiceFunc service_callback(
-      [this](const ibmw_service_context_base_t* ctx, const void* req, void* rsp, ibmw_function_base_t* result_callback_ptr) {
-        auto result_callback_func_ptr = std::make_shared<ibmw::rpc::ServiceCallback>(result_callback_ptr);
+  ibmw::rpc::ServiceFunc serviceCallback(
+      [this](const ibmw_service_context_base_t* ctx, const void* req, void* rsp, '''
+                 '''ibmw_function_base_t* resultCallbackPtr) {
+        auto resultCallbackFuncPtr = std::make_shared<ibmw::rpc::ServiceCallback>(resultCallbackPtr);
 
-        ibmw::rpc::ContextRef ctx_ref(ctx);
+        ibmw::rpc::ContextRef ctxRef(ctx);
 
         {{srv_filename}}(
-            ctx_ref,
+            ctxRef,
             *static_cast<const {{srv_filename}}_Request*>(req),
             *static_cast<{{srv_filename}}_Response*>(rsp),
-            [result_callback_func_ptr{std::move(result_callback_func_ptr)}](ibmw::rpc::Status status) {
-              (*result_callback_func_ptr)(status.Code());
+            [resultCallbackFuncPtr{std::move(resultCallbackFuncPtr)}](ibmw::rpc::Status status) {
+              (*resultCallbackFuncPtr)(status.Code());
             });
       });
   RegisterServiceFunc(
@@ -351,37 +362,38 @@ static constexpr std::string_view kFuncName = "{{srv_filename}}";
       rosidl_typesupport_cpp::get_service_type_support_handle<{{pkg_name}}::srv::{{srv_filename}}>(),
       ibmw::GetRos2MessageTypeSupport<{{srv_filename}}_Request>(),
       ibmw::GetRos2MessageTypeSupport<{{srv_filename}}_Response>(),
-      std::move(service_callback));
+      std::move(serviceCallback));
 }
 
 {{srv_filename}}CoService::{{srv_filename}}CoService() : ibmw::rpc::CoServiceBase(kRpcType, kServiceName) {
-  ibmw::rpc::ServiceFunc service_callback(
-      [this](const ibmw_service_context_base_t* ctx, const void* req, void* rsp, ibmw_function_base_t* result_callback_ptr) {
-        auto handle_ptr = std::make_shared<ibmw::rpc::CoRpcHandle>(
-            [this](ibmw::rpc::ContextRef ctx_ref, const void* req_ptr, void* rsp_ptr)
+  ibmw::rpc::ServiceFunc serviceCallback(
+      [this](const ibmw_service_context_base_t* ctx, const void* req, void* rsp, '''
+                 '''ibmw_function_base_t* resultCallbackPtr) {
+        auto handlePtr = std::make_shared<ibmw::rpc::CoRpcHandle>(
+            [this](ibmw::rpc::ContextRef ctxRef, const void* reqPtr, void* rspPtr)
                 -> ibmw::co::Task<ibmw::rpc::Status> {
               return {{srv_filename}}(
-                  ctx_ref,
-                  *static_cast<const {{srv_filename}}_Request*>(req_ptr),
-                  *static_cast<{{srv_filename}}_Response*>(rsp_ptr));
+                  ctxRef,
+                  *static_cast<const {{srv_filename}}_Request*>(reqPtr),
+                  *static_cast<{{srv_filename}}_Response*>(rspPtr));
             });
 
-        auto result_callback = std::make_shared<ibmw::rpc::ServiceCallback>(result_callback_ptr);
+        auto resultCallback = std::make_shared<ibmw::rpc::ServiceCallback>(resultCallbackPtr);
 
-        auto ctx_owner = std::make_shared<ibmw::rpc::Context>(ibmw::rpc::ContextRef(ctx));
-        ibmw::rpc::ContextRef ctx_ref(ctx_owner->NativeHandle());
-        auto req_owner = std::make_shared<{{srv_filename}}_Request>(*static_cast<const {{srv_filename}}_Request*>(req));
-        auto rsp_owner = std::make_shared<{{srv_filename}}_Response>(*static_cast<{{srv_filename}}_Response*>(rsp));
+        auto ctxOwner = std::make_shared<ibmw::rpc::Context>(ibmw::rpc::ContextRef(ctx));
+        ibmw::rpc::ContextRef ctxRef(ctxOwner->NativeHandle());
+        auto reqOwner = std::make_shared<{{srv_filename}}_Request>(*static_cast<const {{srv_filename}}_Request*>(req));
+        auto rspOwner = std::make_shared<{{srv_filename}}_Response>(*static_cast<{{srv_filename}}_Response*>(rsp));
 
         ibmw::co::StartDetached(
             ibmw::co::On(
                 ibmw::co::InlineExecutor(),
-                filter_mgr_.InvokeRpc(handle_ptr, ctx_ref, req_owner.get(), rsp_owner.get())) |
+                filter_mgr_.InvokeRpc(handlePtr, ctxRef, reqOwner.get(), rspOwner.get())) |
             ibmw::co::Then(
-                [handle_ptr, ctx_owner, rsp, req_owner, rsp_owner,
-                 result_callback{std::move(result_callback)}](ibmw::rpc::Status status) {
-                  *static_cast<{{srv_filename}}_Response*>(rsp) = *rsp_owner;
-                  (*result_callback)(status.Code());
+                [handlePtr, ctxOwner, rsp, reqOwner, rspOwner,
+                 resultCallback{std::move(resultCallback)}](ibmw::rpc::Status status) {
+                  *static_cast<{{srv_filename}}_Response*>(rsp) = *rspOwner;
+                  (*resultCallback)(status.Code());
                 }));
       });
   RegisterServiceFunc(
@@ -389,174 +401,175 @@ static constexpr std::string_view kFuncName = "{{srv_filename}}";
       rosidl_typesupport_cpp::get_service_type_support_handle<{{pkg_name}}::srv::{{srv_filename}}>(),
       ibmw::GetRos2MessageTypeSupport<{{srv_filename}}_Request>(),
       ibmw::GetRos2MessageTypeSupport<{{srv_filename}}_Response>(),
-      std::move(service_callback));
+      std::move(serviceCallback));
 }
 
-bool Register{{srv_filename}}ClientFunc(ibmw::rpc::ServiceRef service_ref, std::string_view service_name) {
-  return service_ref.RegisterClientFunc(
+bool Register{{srv_filename}}ClientFunc(ibmw::rpc::ServiceRef serviceRef, std::string_view serviceName) {
+  return serviceRef.RegisterClientFunc(
       kRpcType,
-      service_name,
+      serviceName,
       kFuncName,
       rosidl_typesupport_cpp::get_service_type_support_handle<{{pkg_name}}::srv::{{srv_filename}}>(),
       ibmw::GetRos2MessageTypeSupport<{{srv_filename}}_Request>(),
       ibmw::GetRos2MessageTypeSupport<{{srv_filename}}_Response>());
 }
 
-bool Register{{srv_filename}}ClientFunc(ibmw::rpc::ServiceRef service_ref) {
-  return Register{{srv_filename}}ClientFunc(service_ref, kServiceName);
+bool Register{{srv_filename}}ClientFunc(ibmw::rpc::ServiceRef serviceRef) {
+  return Register{{srv_filename}}ClientFunc(serviceRef, kServiceName);
 }
 
-{{srv_filename}}SyncAccess::{{srv_filename}}SyncAccess(ibmw::rpc::ServiceRef service_ref)
-    : ibmw::rpc::SyncAccessBase(service_ref, kRpcType, kServiceName) {}
+{{srv_filename}}SyncAccess::{{srv_filename}}SyncAccess(ibmw::rpc::ServiceRef serviceRef)
+    : ibmw::rpc::SyncAccessBase(serviceRef, kRpcType, kServiceName) {}
 
-{{srv_filename}}SyncAccess::{{srv_filename}}SyncAccess(ibmw::rpc::ServiceRef service_ref, std::string_view service_name)
-    : ibmw::rpc::SyncAccessBase(service_ref, kRpcType, service_name) {}
+{{srv_filename}}SyncAccess::{{srv_filename}}SyncAccess(ibmw::rpc::ServiceRef serviceRef, std::string_view serviceName)
+    : ibmw::rpc::SyncAccessBase(serviceRef, kRpcType, serviceName) {}
 
 ibmw::rpc::Status {{srv_filename}}SyncAccess::{{srv_filename}}(
-    ibmw::rpc::ContextRef ctx_ref,
+    ibmw::rpc::ContextRef ctxRef,
     const {{srv_filename}}_Request& req,
     {{srv_filename}}_Response& rsp) {
-  const std::string& full_func_name = ibmw::rpc::GetFullFuncName(rpc_type_, service_name_, kFuncName);
-  return Call(full_func_name, ctx_ref, req, rsp);
+  const std::string& fullFuncName = ibmw::rpc::GetFullFuncName(rpc_type_, service_name_, kFuncName);
+  return Call(fullFuncName, ctxRef, req, rsp);
 }
 
-{{srv_filename}}AsyncAccess::{{srv_filename}}AsyncAccess(ibmw::rpc::ServiceRef service_ref)
-    : ibmw::rpc::AsyncAccessBase(service_ref, kRpcType, kServiceName) {}
+{{srv_filename}}AsyncAccess::{{srv_filename}}AsyncAccess(ibmw::rpc::ServiceRef serviceRef)
+    : ibmw::rpc::AsyncAccessBase(serviceRef, kRpcType, kServiceName) {}
 
-{{srv_filename}}AsyncAccess::{{srv_filename}}AsyncAccess(ibmw::rpc::ServiceRef service_ref, std::string_view service_name)
-    : ibmw::rpc::AsyncAccessBase(service_ref, kRpcType, service_name) {}
+{{srv_filename}}AsyncAccess::{{srv_filename}}AsyncAccess(ibmw::rpc::ServiceRef serviceRef, std::string_view serviceName)
+    : ibmw::rpc::AsyncAccessBase(serviceRef, kRpcType, serviceName) {}
 
 void {{srv_filename}}AsyncAccess::{{srv_filename}}(
-    ibmw::rpc::ContextRef ctx_ref,
+    ibmw::rpc::ContextRef ctxRef,
     const {{srv_filename}}_Request& req,
     {{srv_filename}}_Response& rsp,
     std::function<void(ibmw::rpc::Status)>&& callback) {
-  const std::string& full_func_name = ibmw::rpc::GetFullFuncName(rpc_type_, service_name_, kFuncName);
-  Call(full_func_name, ctx_ref, req, rsp, std::move(callback));
+  const std::string& fullFuncName = ibmw::rpc::GetFullFuncName(rpc_type_, service_name_, kFuncName);
+  Call(fullFuncName, ctxRef, req, rsp, std::move(callback));
 }
 
 void {{srv_filename}}AsyncAccess::{{srv_filename}}(
-    ibmw::rpc::ContextRef ctx_ref,
+    ibmw::rpc::ContextRef ctxRef,
     std::shared_ptr<const {{srv_filename}}_Request> req,
     std::shared_ptr<{{srv_filename}}_Response> rsp,
     std::function<void(ibmw::rpc::Status)>&& callback) {
-  const std::string& full_func_name = ibmw::rpc::GetFullFuncName(rpc_type_, service_name_, kFuncName);
-  Call(full_func_name, ctx_ref, std::move(req), std::move(rsp), std::move(callback));
+  const std::string& fullFuncName = ibmw::rpc::GetFullFuncName(rpc_type_, service_name_, kFuncName);
+  Call(fullFuncName, ctxRef, std::move(req), std::move(rsp), std::move(callback));
 }
 
-{{srv_filename}}FutureAccess::{{srv_filename}}FutureAccess(ibmw::rpc::ServiceRef service_ref)
-    : ibmw::rpc::FutureAccessBase(service_ref, kRpcType, kServiceName) {}
+{{srv_filename}}FutureAccess::{{srv_filename}}FutureAccess(ibmw::rpc::ServiceRef serviceRef)
+    : ibmw::rpc::FutureAccessBase(serviceRef, kRpcType, kServiceName) {}
 
-{{srv_filename}}FutureAccess::{{srv_filename}}FutureAccess(ibmw::rpc::ServiceRef service_ref, std::string_view service_name)
-    : ibmw::rpc::FutureAccessBase(service_ref, kRpcType, service_name) {}
+{{srv_filename}}FutureAccess::{{srv_filename}}FutureAccess(ibmw::rpc::ServiceRef serviceRef, '''
+                 '''std::string_view serviceName)
+    : ibmw::rpc::FutureAccessBase(serviceRef, kRpcType, serviceName) {}
 
 std::future<ibmw::rpc::Status> {{srv_filename}}FutureAccess::{{srv_filename}}(
-    ibmw::rpc::ContextRef ctx_ref,
+    ibmw::rpc::ContextRef ctxRef,
     const {{srv_filename}}_Request& req,
     {{srv_filename}}_Response& rsp) {
-  const std::string& full_func_name = ibmw::rpc::GetFullFuncName(rpc_type_, service_name_, kFuncName);
-  return Call(full_func_name, ctx_ref, req, rsp);
+  const std::string& fullFuncName = ibmw::rpc::GetFullFuncName(rpc_type_, service_name_, kFuncName);
+  return Call(fullFuncName, ctxRef, req, rsp);
 }
 
 std::future<ibmw::rpc::Status> {{srv_filename}}FutureAccess::{{srv_filename}}(
-    ibmw::rpc::ContextRef ctx_ref,
+    ibmw::rpc::ContextRef ctxRef,
     std::shared_ptr<const {{srv_filename}}_Request> req,
     std::shared_ptr<{{srv_filename}}_Response> rsp) {
-  const std::string& full_func_name = ibmw::rpc::GetFullFuncName(rpc_type_, service_name_, kFuncName);
-  return Call(full_func_name, ctx_ref, std::move(req), std::move(rsp));
+  const std::string& fullFuncName = ibmw::rpc::GetFullFuncName(rpc_type_, service_name_, kFuncName);
+  return Call(fullFuncName, ctxRef, std::move(req), std::move(rsp));
 }
 
-{{srv_filename}}CoAccess::{{srv_filename}}CoAccess(ibmw::rpc::ServiceRef service_ref)
-    : ibmw::rpc::CoAccessBase(service_ref, kRpcType, kServiceName) {}
+{{srv_filename}}CoAccess::{{srv_filename}}CoAccess(ibmw::rpc::ServiceRef serviceRef)
+    : ibmw::rpc::CoAccessBase(serviceRef, kRpcType, kServiceName) {}
 
-{{srv_filename}}CoAccess::{{srv_filename}}CoAccess(ibmw::rpc::ServiceRef service_ref, std::string_view service_name)
-    : ibmw::rpc::CoAccessBase(service_ref, kRpcType, service_name) {}
+{{srv_filename}}CoAccess::{{srv_filename}}CoAccess(ibmw::rpc::ServiceRef serviceRef, std::string_view serviceName)
+    : ibmw::rpc::CoAccessBase(serviceRef, kRpcType, serviceName) {}
 
 ibmw::co::Task<ibmw::rpc::Status> {{srv_filename}}CoAccess::{{srv_filename}}(
-    ibmw::rpc::ContextRef ctx_ref,
+    ibmw::rpc::ContextRef ctxRef,
     const {{srv_filename}}_Request& req,
     {{srv_filename}}_Response& rsp) {
-  const std::string& full_func_name = ibmw::rpc::GetFullFuncName(rpc_type_, service_name_, kFuncName);
-  co_return co_await Call(full_func_name, ctx_ref, req, rsp);
+  const std::string& fullFuncName = ibmw::rpc::GetFullFuncName(rpc_type_, service_name_, kFuncName);
+  co_return co_await Call(fullFuncName, ctxRef, req, rsp);
 }
 
-void {{srv_filename}}CoClient::Init(const std::shared_ptr<::ibmw::context::Context> & ctx_ptr, std::string service_name) {
-  const ::ibmw::rpc::ServiceRef rpc_handle = ::ibmw::context::Context::GetRawRef(*ctx_ptr).GetService();
+void {{srv_filename}}CoClient::Init(const std::shared_ptr<::ibmw::context::Context> & ctxPtr, std::string serviceName) {
+  const ::ibmw::rpc::ServiceRef rpcHandle = ::ibmw::context::Context::GetRawRef(*ctxPtr).GetService();
 
-  if (not service_name.empty())
-    Register{{srv_filename}}ClientFunc(rpc_handle, service_name);
+  if (not serviceName.empty())
+    Register{{srv_filename}}ClientFunc(rpcHandle, serviceName);
   else {
-    Register{{srv_filename}}ClientFunc(rpc_handle);
-    service_name = std::string(kServiceName);
+    Register{{srv_filename}}ClientFunc(rpcHandle);
+    serviceName = std::string(kServiceName);
   }
 
-  auto access = std::make_shared<{{srv_filename}}CoAccess>(rpc_handle);
-  access->SetServiceName(service_name);
+  auto access = std::make_shared<{{srv_filename}}CoAccess>(rpcHandle);
+  access->SetServiceName(serviceName);
 
-  this->{{srv_filename}} = ctx_ptr->cli().Init<{{srv_filename}}_Request, {{srv_filename}}_Response>(
-    std::string(kRpcType) + ":/" + service_name + "/" + std::string(kFuncName),
-    [access](ibmw::rpc::ContextRef ctx_ref, const {{srv_filename}}_Request& req, {{srv_filename}}_Response& rsp)
+  this->{{srv_filename}} = ctxPtr->cli().Init<{{srv_filename}}_Request, {{srv_filename}}_Response>(
+    std::string(kRpcType) + ":/" + serviceName + "/" + std::string(kFuncName),
+    [access](ibmw::rpc::ContextRef ctxRef, const {{srv_filename}}_Request& req, {{srv_filename}}_Response& rsp)
       -> ::ibmw::co::Task<::ibmw::rpc::Status>
     {
-      co_return co_await access->{{srv_filename}}(ctx_ref, req, rsp);
+      co_return co_await access->{{srv_filename}}(ctxRef, req, rsp);
     }
   );
 }
 
-std::vector<std::string> {{srv_filename}}CoClient::GetMethodNames(std::string service_name) {
-  if (service_name.empty())
-    service_name = std::string(kServiceName);
+std::vector<std::string> {{srv_filename}}CoClient::GetMethodNames(std::string serviceName) {
+  if (serviceName.empty())
+    serviceName = std::string(kServiceName);
 
   return {
-    std::string(kRpcType) + ":/" + service_name + "/" + std::string(kFuncName),
+    std::string(kRpcType) + ":/" + serviceName + "/" + std::string(kFuncName),
   };
 }
 
-void {{srv_filename}}CoServer::Init(const std::shared_ptr<::ibmw::context::Context> & ctx_ptr, std::string service_name) {
-  if (service_name.empty())
-    service_name = std::string(kServiceName);
+void {{srv_filename}}CoServer::Init(const std::shared_ptr<::ibmw::context::Context> & ctxPtr, std::string serviceName) {
+  if (serviceName.empty())
+    serviceName = std::string(kServiceName);
 
-  ctx_weak_ptr_ = ctx_ptr;
+  ctx_weak_ptr_ = ctxPtr;
 
   impl_ = std::make_shared<{{srv_filename}}IbmwImpl>(
-      std::weak_ptr<::ibmw::context::Context>(ctx_ptr), shared_from_this());
+      std::weak_ptr<::ibmw::context::Context>(ctxPtr), shared_from_this());
 
-  this->{{srv_filename}} = ctx_ptr->srv().Init<{{srv_filename}}_Request, {{srv_filename}}_Response>(
-    std::string(kRpcType) + ":/" + service_name + "/" + std::string(kFuncName)
+  this->{{srv_filename}} = ctxPtr->srv().Init<{{srv_filename}}_Request, {{srv_filename}}_Response>(
+    std::string(kRpcType) + ":/" + serviceName + "/" + std::string(kFuncName)
   );
 
-  ::ibmw::context::Context::GetRawRef(*ctx_ptr).GetService().RegisterService(service_name, impl_.get());
+  ::ibmw::context::Context::GetRawRef(*ctxPtr).GetService().RegisterService(serviceName, impl_.get());
 }
 
-std::vector<std::string> {{srv_filename}}CoServer::GetMethodNames(std::string service_name) {
-  if (service_name.empty())
-    service_name = std::string(kServiceName);
+std::vector<std::string> {{srv_filename}}CoServer::GetMethodNames(std::string serviceName) {
+  if (serviceName.empty())
+    serviceName = std::string(kServiceName);
 
   return {
-    std::string(kRpcType) + ":/" + service_name + "/" + std::string(kFuncName),
+    std::string(kRpcType) + ":/" + serviceName + "/" + std::string(kFuncName),
   };
 }
 
 {{srv_filename}}IbmwImpl::{{srv_filename}}IbmwImpl(
-    std::weak_ptr<::ibmw::context::Context> weak_ctx_ptr,
+    std::weak_ptr<::ibmw::context::Context> weakCtxPtr,
     std::shared_ptr<{{srv_filename}}CoServer> res)
-    : weak_ctx_ptr_(std::move(weak_ctx_ptr)), res_(std::move(res)) {}
+    : weak_ctx_ptr_(std::move(weakCtxPtr)), res_(std::move(res)) {}
 
 ibmw::co::Task<ibmw::rpc::Status> {{srv_filename}}IbmwImpl::{{srv_filename}}(
-    ibmw::rpc::ContextRef ctx_ref,
+    ibmw::rpc::ContextRef ctxRef,
     const {{srv_filename}}_Request& req,
     {{srv_filename}}_Response& rsp) {
-  auto ctx_ptr = weak_ctx_ptr_.lock();
+  auto ctxPtr = weak_ctx_ptr_.lock();
 
-  ctx_ptr->LetMe();
-  co_return co_await ctx_ptr->srv().Serving(res_->{{srv_filename}}, ctx_ref, req, rsp);
+  ctxPtr->LetMe();
+  co_return co_await ctxPtr->srv().Serving(res_->{{srv_filename}}, ctxRef, req, rsp);
 }
 
 }  // namespace srv
 }  // namespace {{pkg_name}}
-'''
+''')
 
-    cc_file = str = t_cc_file \
+    cc_file = t_cc_file \
         .replace("{{srv_filename}}", srv_filename) \
         .replace("{{pkg_name}}", pkg_name)
     return cc_file

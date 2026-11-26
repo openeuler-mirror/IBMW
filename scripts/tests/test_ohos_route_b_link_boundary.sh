@@ -1,6 +1,17 @@
 #!/usr/bin/env bash
-# Copyright (c) 2025-2026, IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
+# Copyright (c) 2025-2026 IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
 #
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
 # Synthetic test harness for scripts/check_ohos_route_b_link_boundary.sh.
 
 set -euo pipefail
@@ -49,11 +60,11 @@ build clean_target: CXX_LINKER__clean_target
 EOF
   cat > "$build_dir/compile_commands.json" <<'EOF'
 [
-  {"directory":"/tmp/synthetic","command":"/ohos/toolchain/clang++ -target aarch64-linux-ohos -c clean.cc","file":"clean.cc"}
+  {"directory":"/tmp/synthetic","command":"/ohos/toolchain/clang++ -target aarch64-linux-ohos -c clean.cpp","file":"clean.cpp"}
 ]
 EOF
   cat > "$build_dir/CMakeFiles/clean_target.dir/link.txt" <<'EOF'
-/ohos/toolchain/clang++ clean.cc.o -L/ohos/arm64/lib -libmw_core -lfastcdr -lfastdds
+/ohos/toolchain/clang++ clean.cpp.o -L/ohos/arm64/lib -libmw_core -lfastcdr -lfastdds
 EOF
 }
 
@@ -123,7 +134,7 @@ make_clean_build "$fastrtps_build"
 make_fake_elf "$fastrtps_build/libgenerated.so" aarch64
 mkdir -p "$fastrtps_build/CMakeFiles/ibmw_msgs__rosidl_typesupport_fastrtps_c.dir"
 cat > "$fastrtps_build/CMakeFiles/ibmw_msgs__rosidl_typesupport_fastrtps_c.dir/link.txt" <<'EOF'
-/ohos/toolchain/clang++ generated.cc.o /target/ros2/lib/librmw.so -lrosidl_typesupport_fastrtps_c
+/ohos/toolchain/clang++ generated.cpp.o /target/ros2/lib/librmw.so -lrosidl_typesupport_fastrtps_c
 EOF
 OUT="$(run_expect_pass 'generated FastRTPS librmw carve-out' "$fastrtps_build")"
 echo "$OUT" | grep -F 'generated ROSIDL FastRTPS librmw/rmw::rmw link hits are isolated and non-fatal' >/dev/null \
@@ -158,7 +169,7 @@ dds_extension_build="$SCRATCH/dds-extension-rmw"
 make_clean_build "$dds_extension_build"
 mkdir -p "$dds_extension_build/CMakeFiles/ibmw_dds_extension.dir"
 cat > "$dds_extension_build/CMakeFiles/ibmw_dds_extension.dir/link.txt" <<'EOF'
-/ohos/toolchain/clang++ dds_extension.cc.o /target/ros2/lib/librmw.so -libmw_core
+/ohos/toolchain/clang++ dds_extension.cpp.o /target/ros2/lib/librmw.so -libmw_core
 EOF
 OUT="$(run_expect_fail 'dds extension librmw link' "$dds_extension_build")"
 echo "$OUT" | grep -F 'librmw.so' >/dev/null \

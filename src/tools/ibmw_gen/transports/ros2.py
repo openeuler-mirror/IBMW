@@ -1,6 +1,16 @@
-# Copyright (c) 2025-2026, IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
-# All rights reserved.
+# Copyright (c) 2025-2026 IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
 #
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
 # ROS 2 transport plugin with ownership of its generator function bodies.
 #
 # This module holds every code-generator function that produces ROS 2
@@ -11,12 +21,17 @@
 
 """ROS 2 transport plugin for ibmw_gen."""
 
-from generators._common import _snake, _COPYRIGHT
+from generators._common import _snake, _COPYRIGHT, src_ext
 from generators.marker_preserve import (
     extract_marker_regions,
     preserve_marker_regions,
 )
 from . import TransportSpec, register
+# Shared helpers that lay out emitted C++ the way the repository .clang-format does.
+from .json import (  # noqa: E402
+    _COLUMN_LIMIT, _MACRO_LIMIT, _cxx_assign, _cxx_def_head, _cxx_inline_fn, _cxx_macro, _cxx_wrap,
+    _sender_access_member,
+)
 
 
 _ROS2_RPC_SERVER_MARKERS = ["IBMW_RPC_SERVER_HANDLER_BODY"]
@@ -44,9 +59,14 @@ def _ros2_rpc_client_method_marker(marker: str, method_name: str) -> str:
 def _gen_ros2_publisher_header(mod: dict, ns: str) -> str:
     name = mod["name"]
     msg_type = mod["message_type"]  # e.g. "example_ros2::msg::RosTestMsg"
+    info = "\n".join(_cxx_inline_fn(
+        "    ", "ibmw::ModuleDescriptor Info() const override",
+        f'return ibmw::ModuleDescriptor{{.module_name = "{name}"}};'))
+    access_member = f"    std::optional<ibmw::transport::SenderAccess<{msg_type}>> access_;"
+    if len(access_member) > _COLUMN_LIMIT:
+        access_member = access_member.replace(">> access_;", ">>\n        access_;")
 
     return f"""{_COPYRIGHT}
-//
 // ROS2 Pub/Sub demo — Publisher module.
 
 #pragma once
@@ -62,30 +82,28 @@ def _gen_ros2_publisher_header(mod: dict, ns: str) -> str:
 namespace {ns} {{
 
 class {name} : public ibmw::Module {{
- public:
-  {name}() = default;
-  ~{name}() override = default;
+public:
+    {name}() = default;
+    ~{name}() override = default;
 
-  ibmw::ModuleDescriptor Info() const override {{
-    return ibmw::ModuleDescriptor{{.module_name = "{name}"}};
-  }}
+{info}
 
-  bool Setup(ibmw::Runtime core) override;
-  bool Run() override;
-  void Stop() override;
+    bool Setup(ibmw::Runtime core) override;
+    bool Run() override;
+    void Stop() override;
 
- private:
-  void PublishLoop();
-  auto GetLogger() {{ return core_.GetLogger(); }}
+private:
+    void PublishLoop();
+    auto GetLogger() {{ return core_.GetLogger(); }}
 
-  ibmw::Runtime core_;
-  // SenderAccess<T> bundles publisher + type info into one object.
-  std::optional<ibmw::transport::SenderAccess<{msg_type}>> access_;
-  uint32_t msg_count_ = 0;
-  std::atomic<bool> running_{{false}};
+    ibmw::Runtime core_;
+    // SenderAccess<T> bundles publisher + type info into one object.
+{access_member}
+    uint32_t msg_count_ = 0;
+    std::atomic<bool> running_{{false}};
 }};
 
-}}  // namespace {ns}
+}} // namespace {ns}
 """
 
 
@@ -93,6 +111,8 @@ def _gen_ros2_publisher_cc(mod: dict, ns: str, snake_dir: str) -> str:
     name = mod["name"]
     msg_type = mod["message_type"]
     topic = mod["topic"]
+    get_publisher = "\n".join(_cxx_assign(
+        "    ", "auto publisher", "core_.GetTransport().GetPublisher(", [f'"{topic}"'], ");"))
 
     return f"""{_COPYRIGHT}
 #include "{snake_dir}/{_snake(name)}.h"
@@ -104,60 +124,66 @@ namespace {ns} {{
 
 using {msg_type};
 
-bool {name}::Setup(ibmw::Runtime core) {{
-  core_ = core;
+bool {name}::Setup(ibmw::Runtime core)
+{{
+    core_ = core;
 
-  auto publisher = core_.GetTransport().GetPublisher("{topic}");
+{get_publisher}
 
-  // Construct SenderAccess — bundles publisher + type name.
-  access_.emplace(publisher);
+    // Construct SenderAccess — bundles publisher + type name.
+    access_.emplace(publisher);
 
-  if (!access_->RegisterSendType()) {{
-    MW_ERROR("Register ROS2 publish type failed!");
-    return false;
-  }}
+    if (!access_->RegisterSendType()) {{
+        MW_ERROR("Register ROS2 publish type failed!");
+        return false;
+    }}
 
-  MW_INFO("{name}::Setup succeeded.");
-  return true;
+    MW_INFO("{name}::Setup succeeded.");
+    return true;
 }}
 
-bool {name}::Run() {{
-  running_ = true;
-  std::thread([this]() {{ PublishLoop(); }}).detach();
-  MW_INFO("{name}::Run succeeded.");
-  return true;
+bool {name}::Run()
+{{
+    running_ = true;
+    std::thread([this]() {{ PublishLoop(); }}).detach();
+    MW_INFO("{name}::Run succeeded.");
+    return true;
 }}
 
-void {name}::Stop() {{
-  running_ = false;
-  std::this_thread::sleep_for(std::chrono::milliseconds(100));
-  MW_INFO("{name}::Stop succeeded.");
+void {name}::Stop()
+{{
+    running_ = false;
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    MW_INFO("{name}::Stop succeeded.");
 }}
 
-void {name}::PublishLoop() {{
-  while (running_) {{
-    auto msg = {msg_type.rsplit('::', 1)[-1] if '::' in msg_type else msg_type}();
-    // TODO: populate msg fields here
+void {name}::PublishLoop()
+{{
+    while (running_) {{
+        auto msg = {msg_type.rsplit('::', 1)[-1] if '::' in msg_type else msg_type}();
+        // Fill in the msg fields here.
 
-    // One-line typed send via SenderAccess
-    access_->Send(msg);
+        // One-line typed send via SenderAccess
+        access_->Send(msg);
 
-    MW_INFO("Published ROS2 message #{{}}", msg_count_);
+        MW_INFO("Published ROS2 message #{{}}", msg_count_);
 
-    ++msg_count_;
-    std::this_thread::sleep_for(std::chrono::seconds(1));
-  }}
+        ++msg_count_;
+        std::this_thread::sleep_for(std::chrono::seconds(1));
+    }}
 }}
 
-}}  // namespace {ns}
+}} // namespace {ns}
 """
 
 
 def _gen_ros2_subscriber_header(mod: dict, ns: str) -> str:
     name = mod["name"]
+    info = "\n".join(_cxx_inline_fn(
+        "    ", "ibmw::ModuleDescriptor Info() const override",
+        f'return ibmw::ModuleDescriptor{{.module_name = "{name}"}};'))
 
     return f"""{_COPYRIGHT}
-//
 // ROS2 Pub/Sub demo — Subscriber module.
 
 #pragma once
@@ -168,25 +194,23 @@ def _gen_ros2_subscriber_header(mod: dict, ns: str) -> str:
 namespace {ns} {{
 
 class {name} : public ibmw::Module {{
- public:
-  {name}() = default;
-  ~{name}() override = default;
+public:
+    {name}() = default;
+    ~{name}() override = default;
 
-  ibmw::ModuleDescriptor Info() const override {{
-    return ibmw::ModuleDescriptor{{.module_name = "{name}"}};
-  }}
+{info}
 
-  bool Setup(ibmw::Runtime core) override;
-  bool Run() override;
-  void Stop() override;
+    bool Setup(ibmw::Runtime core) override;
+    bool Run() override;
+    void Stop() override;
 
- private:
-  auto GetLogger() {{ return core_.GetLogger(); }}
+private:
+    auto GetLogger() {{ return core_.GetLogger(); }}
 
-  ibmw::Runtime core_;
+    ibmw::Runtime core_;
 }};
 
-}}  // namespace {ns}
+}} // namespace {ns}
 """
 
 
@@ -196,6 +220,8 @@ def _gen_ros2_subscriber_cc(mod: dict, ns: str, snake_dir: str) -> str:
     topic = mod["topic"]
     # Short type name for local using
     short_type = msg_type.rsplit("::", 1)[-1] if "::" in msg_type else msg_type
+    get_subscriber = "\n".join(_cxx_assign(
+        "    ", "auto subscriber", "core_.GetTransport().GetSubscriber(", [f'"{topic}"'], ");"))
 
     return f"""{_COPYRIGHT}
 #include "{snake_dir}/{_snake(name)}.h"
@@ -206,39 +232,40 @@ namespace {ns} {{
 
 using {msg_type};
 
-bool {name}::Setup(ibmw::Runtime core) {{
-  core_ = core;
+bool {name}::Setup(ibmw::Runtime core)
+{{
+    core_ = core;
 
-  auto subscriber = core_.GetTransport().GetSubscriber("{topic}");
+{get_subscriber}
 
-  // ReceiverAccess<T> wraps subscribe + type dispatch in one object.
-  ibmw::transport::ReceiverAccess<{short_type}> access(subscriber);
+    // ReceiverAccess<T> wraps subscribe + type dispatch in one object.
+    ibmw::transport::ReceiverAccess<{short_type}> access(subscriber);
 
-  bool ret = access.OnMessage(
-      [this](const std::shared_ptr<const {short_type}>& msg) {{
+    bool ret = access.OnMessage([this](const std::shared_ptr<const {short_type}>& msg) {{
         MW_INFO("Received ROS2 message.");
-        // TODO: process msg fields here
-      }});
+        // Handle the msg fields here.
+    }});
+    if (!ret) {{
+        MW_ERROR("Subscribe to ROS2 type failed!");
+        return false;
+    }}
 
-  if (!ret) {{
-    MW_ERROR("Subscribe to ROS2 type failed!");
-    return false;
-  }}
-
-  MW_INFO("{name}::Setup succeeded.");
-  return true;
+    MW_INFO("{name}::Setup succeeded.");
+    return true;
 }}
 
-bool {name}::Run() {{
-  MW_INFO("{name}::Run succeeded.");
-  return true;
+bool {name}::Run()
+{{
+    MW_INFO("{name}::Run succeeded.");
+    return true;
 }}
 
-void {name}::Stop() {{
-  MW_INFO("{name}::Stop succeeded.");
+void {name}::Stop()
+{{
+    MW_INFO("{name}::Stop succeeded.");
 }}
 
-}}  // namespace {ns}
+}} // namespace {ns}
 """
 
 
@@ -252,7 +279,7 @@ _ROS2_GENERATORS = {
 
 
 def _emit_module(mod: dict, ns: str, mod_dir):
-    """Emit the .h / .cc pair for a ROS 2 transport module.
+    """Emit the .h / .cpp pair for a ROS 2 transport module.
 
     Returns ``list[(rel_path, content)]`` or ``None`` if this plugin does
     not handle the given ``(mod['type'], "ros2")`` pair. Called by
@@ -280,7 +307,7 @@ def _emit_module(mod: dict, ns: str, mod_dir):
     src = cc_fn(mod, ns, mod_dir)
     return [
         (f"src/{mod_dir}/{snake}.h", hdr),
-        (f"src/{mod_dir}/{snake}.cc", src),
+        (f"src/{mod_dir}/{snake}{src_ext()}", src),
     ]
 
 
@@ -293,8 +320,8 @@ def _emit_publisher_typesupport(mod: dict, ns: str):
     same SenderAccess<MsgType> binding, same Send() hot path.
     """
     msg_type = mod["message_type"]  # e.g. "example_ros2::msg::RosTestMsg"
-    topic = mod["topic"]
     msg_include = mod.get("ros2_msg_include", "")
+    sender_macros = _sender_access_member(msg_type)
 
     inc_h = f"""{_COPYRIGHT}
 #pragma once
@@ -307,15 +334,7 @@ def _emit_publisher_typesupport(mod: dict, ns: str):
 #include "type_support/ros2/ros2_transport.h"
 #include "{msg_include}"
 
-#define IBMW_TS_SENDER_ACCESS_MEMBER \\
-  std::optional<ibmw::transport::SenderAccess<{msg_type}>>
-
-#define IBMW_TS_SENDER_ACCESS_INIT(access_expr, core_expr)        \\
-  do {{                                                            \\
-    auto _ibmw_pub = (core_expr).GetTransport().GetPublisher(     \\
-        "{topic}");                                                \\
-    (access_expr).emplace(_ibmw_pub);                             \\
-  }} while (0)
+{sender_macros}
 """
 
     inc_cc = f"""{_COPYRIGHT}
@@ -342,7 +361,6 @@ def _emit_subscriber_typesupport(mod: dict, ns: str):
     same ReceiverAccess<MsgType> stack-local, same OnMessage wiring.
     """
     msg_type = mod["message_type"]  # e.g. "example_ros2::msg::RosTestMsg"
-    topic = mod["topic"]
     msg_include = mod.get("ros2_msg_include", "")
 
     inc_h = f"""{_COPYRIGHT}
@@ -355,11 +373,6 @@ def _emit_subscriber_typesupport(mod: dict, ns: str):
 #include "{msg_include}"
 
 #define IBMW_TS_RECEIVER_MSG_TYPE {msg_type}
-
-#define IBMW_TS_RECEIVER_ACCESS_SETUP(core_expr, access_var)        \\
-  auto _ibmw_sub = (core_expr).GetTransport().GetSubscriber(        \\
-      "{topic}");                                                   \\
-  ibmw::transport::ReceiverAccess<{msg_type}> access_var(_ibmw_sub)
 """
 
     inc_cc = f"""{_COPYRIGHT}
@@ -413,7 +426,7 @@ def _gen_ros2_rpc_server_markerized_typesupport(
         else f'"{svc}.ibmw_rpc.srv.h"'
     )
     override_name = f"Handle{svc}" if use_imported_srv_adapter else svc
-    helper_name = f"_IbmwRos2RpcServer{name}{svc}SyncServiceImpl"
+    helper_name = f"IbmwRos2RpcServer{name}{svc}SyncServiceImpl"
     handler_name = f"Handle{svc}"
     handler_marker = _ros2_rpc_server_method_marker(svc)
     handler_begin = _format_marker_anchor(handler_marker, "BEGIN")
@@ -422,13 +435,65 @@ def _gen_ros2_rpc_server_markerized_typesupport(
         f"_ibmw_ros2_rpc_server_marshalling_helper_{_snake(svc)}"
     )
     if use_imported_srv_adapter:
-        default_handler_body = """  // Keep the generated default field-agnostic so imported .srv adapters work
-  // for primitive, string, nested, array, and sequence service shapes.
-  return ibmw::rpc::Status(IBMW_RPC_STATUS_SVR_NOT_IMPLEMENTED);"""
+        default_handler_body = """    // Keep the generated default field-agnostic so imported .srv adapters work
+    // for primitive, string, nested, array, and sequence service shapes.
+    return ibmw::rpc::Status(IBMW_RPC_STATUS_SVR_NOT_IMPLEMENTED);"""
     else:
-        default_handler_body = """  // Example: echo back request data
-  rsp.code = 0;
-  return ibmw::rpc::Status();"""
+        default_handler_body = """    // Example: echo back request data
+    rsp.code = 0;
+    return ibmw::rpc::Status();"""
+
+    handler_args = ["ibmw::rpc::ContextRef ctx", f"const {request_cpp}& req", f"{response_cpp}& rsp"]
+    ctor_decl = f"    explicit {helper_name}({name}* owner) : owner_(owner) {{}}"
+    if len(ctor_decl) > _COLUMN_LIMIT and len(ctor_decl) - 3 <= _COLUMN_LIMIT:
+        ctor_decl = f"{ctor_decl[:-3]}\n    {{}}"
+    elif len(ctor_decl) > _COLUMN_LIMIT:
+        ctor_decl = "\n".join([
+            *_cxx_wrap(f"    explicit {helper_name}(", [f"{name}* owner"], ")"), "        : owner_(owner)", "    {}"])
+    class_head = f"class {helper_name} : public {service_base_cpp} {{"
+    if len(class_head) > _COLUMN_LIMIT:
+        class_head = f"class {helper_name}\n    : public {service_base_cpp} {{"
+    service_member = f"    std::shared_ptr<{helper_name}> service_ptr_;"
+    if len(service_member) > _COLUMN_LIMIT:
+        service_member = f"    std::shared_ptr<{helper_name}>\n        service_ptr_;"
+    override_decl = "\n".join(_cxx_wrap(f"    ibmw::rpc::Status {override_name}(", handler_args, ") override;"))
+    service_assign = _cxx_assign(
+        "        ", "service_ptr_", f"std::make_shared<{helper_name}>(", ["this"], ");")
+    if any(len(line) > _COLUMN_LIMIT for line in service_assign):
+        service_assign = ["        service_ptr_ = std::make_shared<", f"            {helper_name}>(this);"]
+    server_setup = "\n".join([
+        f"bool {name}::SetupRpcServer()",
+        "{",
+        "    try {",
+        *service_assign,
+        "        bool ret = core_.GetService().RegisterService(service_ptr_.get());",
+        "        MW_REQUIRE(ret, \"Register ROS2 RPC service failed.\");",
+        "        MW_INFO(\"Register service succeeded.\");",
+        "    } catch (const std::exception& e) {",
+        "        MW_ERROR(\"Setup failed: {}\", e.what());",
+        "        return false;",
+        "    }",
+        "    return true;",
+        "}",
+    ])
+    member_lines = service_member.split("\n")
+    # The module class writes the semicolon after the macro.
+    member_lines[-1] = member_lines[-1][:-1]
+    handler_decl = _cxx_macro([
+        "#define IBMW_TS_RPC_SERVER_HANDLER_DECL",
+        *_cxx_wrap(f"    ibmw::rpc::Status {handler_name}(", handler_args, ");", limit=_MACRO_LIMIT),
+        *member_lines,
+    ])
+    marshalling_head = "\n".join(_cxx_wrap(
+        f"inline ibmw::rpc::Status {marshalling_helper_name}(", ["ServerT* self", *handler_args], ")"))
+    override_head = "\n".join(_cxx_def_head(
+        "ibmw::rpc::Status", f"{helper_name}::", override_name, handler_args))
+    handler_impl = "\n".join([
+        *_cxx_def_head("ibmw::rpc::Status", f"{name}::", handler_name, handler_args),
+        "{",
+        *_cxx_wrap(f"    return {marshalling_helper_name}(", ["this", "ctx", "req", "rsp"], ");", call=True),
+        "}",
+    ])
 
     inc_h = f"""{_COPYRIGHT}
 #pragma once
@@ -441,44 +506,20 @@ namespace {ns} {{
 
 class {name};
 
-class {helper_name} : public {service_base_cpp} {{
- public:
-  explicit {helper_name}({name}* owner) : owner_(owner) {{}}
-  ~{helper_name}() override = default;
+{class_head}
+public:
+{ctor_decl}
+    ~{helper_name}() override = default;
 
-  ibmw::rpc::Status {override_name}(
-      ibmw::rpc::ContextRef ctx,
-      const {request_cpp}& req,
-      {response_cpp}& rsp) override;
+{override_decl}
 
- private:
-  {name}* owner_;
+private:
+    {name}* owner_;
 }};
 
-}}  // namespace {ns}
+}} // namespace {ns}
 
-#define IBMW_TS_RPC_SERVER_SETUP(core_expr)                                   \\
-  do {{                                                                       \\
-    core_ = (core_expr);                                                      \\
-    try {{                                                                    \\
-      service_ptr_ = std::make_shared<{helper_name}>(this);                   \\
-      bool ret = core_.GetService().RegisterService(service_ptr_.get());      \\
-      MW_REQUIRE(ret, "Register ROS2 RPC service failed.");                  \\
-      MW_INFO("Register service succeeded.");                                \\
-    }} catch (const std::exception& e) {{                                     \\
-      MW_ERROR("Setup failed: {{}}", e.what());                              \\
-      return false;                                                           \\
-    }}                                                                        \\
-  }} while (0)
-
-#define IBMW_TS_RPC_SERVER_HANDLER_DECL                                        \\
-  ibmw::rpc::Status {handler_name}(                                           \\
-      ibmw::rpc::ContextRef ctx,                                              \\
-      const {request_cpp}& req,                                               \\
-      {response_cpp}& rsp);                                                   \\
-  std::shared_ptr<{helper_name}> service_ptr_;
-
-#define IBMW_TS_RPC_SERVER_HANDLER_IMPL(name) /* defined in inc.cc */
+{handler_decl}
 """
 
     method_markers = [handler_marker]
@@ -486,39 +527,28 @@ class {helper_name} : public {service_base_cpp} {{
 namespace {ns} {{
 
 template <typename ServerT>
-inline ibmw::rpc::Status {marshalling_helper_name}(
-    ServerT* self,
-    ibmw::rpc::ContextRef ctx,
-    const {request_cpp}& req,
-    {response_cpp}& rsp) {{
-  (void)self;
-  (void)ctx;
-  (void)req;
-  (void)rsp;
-  {handler_begin}
-  // TODO: implement your service logic here
+{marshalling_head}
+{{
+    (void)self;
+    (void)ctx;
+    (void)req;
+    (void)rsp;
+    {handler_begin}
+    // Write the service logic here.
 {default_handler_body}
-  {handler_end}
+    {handler_end}
 }}
 
-ibmw::rpc::Status {helper_name}::{override_name}(
-    ibmw::rpc::ContextRef ctx,
-    const {request_cpp}& req,
-    {response_cpp}& rsp) {{
-  return owner_->{handler_name}(ctx, req, rsp);
+{override_head}
+{{
+    return owner_->{handler_name}(ctx, req, rsp);
 }}
 
-}}  // namespace {ns}
+{server_setup}
 
-#undef IBMW_TS_RPC_SERVER_HANDLER_IMPL
+{handler_impl}
 
-#define IBMW_TS_RPC_SERVER_HANDLER_IMPL(name)                                  \\
-  ibmw::rpc::Status name::{handler_name}(                                     \\
-      ibmw::rpc::ContextRef ctx,                                              \\
-      const {request_cpp}& req,                                               \\
-      {response_cpp}& rsp) {{                                                 \\
-    return {marshalling_helper_name}(this, ctx, req, rsp);                    \\
-  }}
+}} // namespace {ns}
 """
     if previous_inc_cc and method_markers:
         preserved = extract_marker_regions(previous_inc_cc, method_markers)
@@ -583,47 +613,77 @@ def _gen_ros2_rpc_client_markerized_typesupport(
     status_begin = _format_marker_anchor(status_marker, "BEGIN")
     status_end = _format_marker_anchor(status_marker, "END")
 
+    req_log = "\n".join(_cxx_wrap(
+        "        MW_INFO(", ['"start new service call. req:\\n{}"', f"{pkg}::srv::to_yaml(req)"], ");", call=True))
+    rsp_log = "\n".join(_cxx_wrap(
+        "            MW_INFO(",
+        ['"Client get rpc ret, status: {}, rsp: {}"', "status.ToString()", f"{pkg}::srv::to_yaml(rsp)"], ");",
+        call=True))
+    status_call = "\n".join(_cxx_assign(
+        "        ", "auto status", f"self->access_->{svc}(", ["ctx_ptr", "req", "rsp"], ");"))
     helper_block = f"""template <typename SelfT>
-inline void _ibmw_ros2_rpc_client_loop_body_impl(SelfT* self) {{
-  MW_INFO("Start RpcLoop.");
+inline void IbmwRos2RpcClientLoopBodyImpl(SelfT* self)
+{{
+    constexpr int msPerSecond = 1000;
+    // Deadline of one service call.
+    constexpr std::chrono::seconds callTimeout{{3}};
+    MW_INFO("Start RpcLoop.");
 
-  uint32_t count = 0;
-  while (self->run_flag_) {{
-    std::this_thread::sleep_for(
-        std::chrono::milliseconds(static_cast<uint32_t>(1000 / self->rpc_frq_)));
-    count++;
+    uint32_t count = 0;
+    while (self->run_flag_) {{
+        std::this_thread::sleep_for(std::chrono::milliseconds(static_cast<uint32_t>(msPerSecond / self->rpc_frq_)));
+        count++;
 
-    MW_INFO("Loop count : {{}} -------------------------", count);
+        MW_INFO("Loop count : {{}} -------------------------", count);
 
-    {request_cpp} req;
-    {response_cpp} rsp;
+        {request_cpp} req;
+        {response_cpp} rsp;
 
-    {request_begin}
-    // TODO: populate req fields here
-    {request_end}
+        {request_begin}
+        // Fill in the req fields here.
+        {request_end}
 
-    auto ctx_ptr = self->access_->NewContextSharedPtr();
-    ctx_ptr->SetTimeout(std::chrono::seconds(3));
+        // Kept as ctx_ptr: existing user code regions below refer to it.
+        auto ctx_ptr = self->access_->NewContextSharedPtr(); // NOLINT(readability-identifier-naming)
+        ctx_ptr->SetTimeout(callTimeout);
 
-    MW_INFO("start new service call. req:\\n{{}}", {pkg}::srv::to_yaml(req));
+{req_log}
 
-    auto status = self->access_->{svc}(ctx_ptr, req, rsp);
-
-    if (status.OK()) {{
-      {response_begin}
-      MW_INFO("Client get rpc ret, status: {{}}, rsp: {{}}",
-              status.ToString(), {pkg}::srv::to_yaml(rsp));
-      {response_end}
-    }} else {{
-      {status_begin}
-      MW_ERROR("Client get rpc error ret, status: {{}}",
-               status.ToString());
-      {status_end}
+{status_call}
+        if (status.OK()) {{
+            {response_begin}
+{rsp_log}
+            {response_end}
+        }} else {{
+            {status_begin}
+            MW_ERROR("Client get rpc error ret, status: {{}}", status.ToString());
+            {status_end}
+        }}
     }}
-  }}
 
-  MW_INFO("Exit RpcLoop.");
+    MW_INFO("Exit RpcLoop.");
 }}"""
+    access_member = f"    std::shared_ptr<{access_cpp}> access_;"
+    if len(access_member) > _MACRO_LIMIT:
+        access_member = f"    std::shared_ptr<{access_cpp}>\n        access_;"
+    loop_macros = "\n\n".join([
+        _cxx_macro([
+            "#define IBMW_TS_RPC_CLIENT_LOOP_DECL",
+            "    void RpcLoop();",
+            "",
+            "private:",
+            "    template <typename SelfT>",
+            "    friend void IbmwRos2RpcClientLoopBodyImpl(SelfT*);",
+            "    auto GetLogger()",
+            "    {",
+            "        return core_.GetLogger();",
+            "    }",
+            *access_member.split("\n"),
+            "    std::atomic_bool run_flag_{true};",
+            "    double rpc_frq_{1.0};",
+            "    std::thread loop_thread_",
+        ]),
+    ])
 
     inc_h = f"""{_COPYRIGHT}
 #pragma once
@@ -636,37 +696,27 @@ inline void _ibmw_ros2_rpc_client_loop_body_impl(SelfT* self) {{
 #include {service_include}
 
 // Thread-form client loop uses std::this_thread::sleep_for in the
-// transport-owned helper emitted in the companion inc.cc.
+// transport-owned helper emitted in the companion inc.cpp.
 
-#define IBMW_TS_RPC_CLIENT_LOOP_DECL                                           \\
-  void RpcLoop();                                                              \\
-                                                                                  \\
- private:                                                                      \\
-  template <typename SelfT>                                                    \\
-  friend void _ibmw_ros2_rpc_client_loop_body_impl(SelfT*);                    \\
-  auto GetLogger() {{ return core_.GetLogger(); }}                             \\
-  std::shared_ptr<{access_cpp}> access_;                                        \\
-  std::thread loop_thread_;                                                    \\
-  std::atomic_bool run_flag_{{true}};                                          \\
-  double rpc_frq_{{1.0}};
-
-#define IBMW_TS_RPC_CLIENT_LOOP_IMPL(name)                                     \\
-  void name::RpcLoop() {{                                                      \\
-    _ibmw_ros2_rpc_client_loop_body_impl(this);                                \\
-  }}
+{loop_macros}
 """
 
     template_inc_cc = f"""{_COPYRIGHT}
 // Transport-specific typesupport TU fragment for a ros2 rpc_client.
-// Auto-generated by ibmw_gen. The thread-form RpcLoop helper
-// and IBMW_TS_RPC_CLIENT_LOOP_* macro pair live in the companion inc.h so the
-// ROS2 path stays distinct from the DDS coroutine form.
+// Auto-generated by ibmw_gen. The thread-form RpcLoop lives here and its
+// members come from IBMW_TS_RPC_CLIENT_LOOP_DECL in the companion inc.h, so
+// the ROS2 path stays distinct from the DDS coroutine form.
 
 namespace {ns} {{
 
 {helper_block}
 
-}}  // namespace {ns}
+void {mod["name"]}::RpcLoop()
+{{
+    IbmwRos2RpcClientLoopBodyImpl(this);
+}}
+
+}} // namespace {ns}
 """
     if previous_inc_cc and method_markers:
         preserved = extract_marker_regions(previous_inc_cc, method_markers)

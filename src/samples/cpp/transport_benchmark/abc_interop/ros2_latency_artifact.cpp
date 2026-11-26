@@ -1,0 +1,129 @@
+/*
+ * Copyright (c) 2025-2026 IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+#include "ros2_latency_artifact.h"
+#include <fstream>
+#include <sstream>
+namespace ibmw::abc {
+namespace {
+// /proc/<pid>/stat numbers its fields from 1; after the ")" closing comm come
+// field 3 (state) up to field 22 (starttime).
+constexpr int FIRST_FIELD_AFTER_COMM = 3;
+constexpr int START_TIME_FIELD = 22;
+// A \u00XX escape writes the byte as two hex digits.
+constexpr unsigned HEX_DIGIT_BITS = 4;
+constexpr unsigned HEX_DIGIT_MASK = 0xF;
+} // namespace
+bool ParseProcStartTimeTicks(const std::string& stat, uint64_t* ticks)
+{
+    if (!ticks) {
+        return false;
+    }
+    const auto close = stat.rfind(')');
+    if (close == std::string::npos) {
+        return false;
+    }
+    std::istringstream fields(stat.substr(close + 1));
+    std::string field;
+    for (int index = FIRST_FIELD_AFTER_COMM; index <= START_TIME_FIELD; ++index) {
+        if (!(fields >> field)) {
+            return false;
+        }
+    }
+    try {
+        size_t used = 0;
+        auto value = std::stoull(field, &used);
+        if (used != field.size() || value == 0) {
+            return false;
+        }
+        *ticks = value;
+        return true;
+    } catch (...) {
+        return false;
+    }
+}
+bool ReadSelfStartTimeTicks(uint64_t* ticks)
+{
+    std::ifstream in("/proc/self/stat");
+    std::string stat;
+    return static_cast<bool>(std::getline(in, stat)) && ParseProcStartTimeTicks(stat, ticks);
+}
+std::string JsonString(const std::string& value)
+{
+    static constexpr char hex[] = "0123456789abcdef";
+    std::string result;
+    result.reserve(value.size() + 2);
+    result += '"';
+    for (unsigned char c : value) {
+        switch (c) {
+            case '"':
+                result += "\\\"";
+                break;
+            case '\\':
+                result += "\\\\";
+                break;
+            case '\b':
+                result += "\\b";
+                break;
+            case '\f':
+                result += "\\f";
+                break;
+            case '\n':
+                result += "\\n";
+                break;
+            case '\r':
+                result += "\\r";
+                break;
+            case '\t':
+                result += "\\t";
+                break;
+            default:
+                if (c < 0x20) {
+                    result += "\\u00";
+                    result += hex[c >> HEX_DIGIT_BITS];
+                    result += hex[c & HEX_DIGIT_MASK];
+                } else {
+                    result += static_cast<char>(c);
+                }
+        }
+    }
+    result += '"';
+    return result;
+}
+bool WriteLatencyArtifact(std::ostream& out, const std::vector<LatencyRecord>& records, const std::string& runId,
+                          uint64_t producerPid, uint64_t producerStartTimeTicks, const std::string& topic,
+                          bool complete)
+{
+    if (!out || runId.empty() || topic.empty() || producerPid == 0 || producerStartTimeTicks == 0) {
+        return false;
+    }
+    for (const auto& r : records) {
+        if (!r.sendNs || r.receiveNs < r.sendNs) {
+            return false;
+        }
+        out << "{\"schema\":\"" << LATENCY_SCHEMA << "\",\"seq\":" << r.seq << ",\"send_ns\":" << r.sendNs;
+        out << ",\"receive_ns\":" << r.receiveNs << ",\"latency_ns\":" << r.receiveNs - r.sendNs;
+        out << ",\"topic\":" << JsonString(topic) << ",\"type\":\"" << ROS2_PAYLOAD_TYPE;
+        out << "\",\"payload_bytes\":" << r.payloadBytes << ",\"valid\":true}\n";
+    }
+    out << "{\"schema\":\"" << LATENCY_SCHEMA << "\",\"kind\":\"completion\",\"run_id\":" << JsonString(runId);
+    out << ",\"producer_pid\":" << producerPid << ",\"producer_start_time_ticks\":" << producerStartTimeTicks;
+    out << ",\"record_count\":" << records.size() << ",\"topic\":" << JsonString(topic) << ",\"type\":\"";
+    out << ROS2_PAYLOAD_TYPE << "\",\"complete\":" << (complete ? "true" : "false") << ",\"clock_domain\":\"";
+    out << LATENCY_CLOCK_DOMAIN << "\"}\n";
+    out.flush();
+    return static_cast<bool>(out);
+}
+} // namespace ibmw::abc

@@ -1,7 +1,20 @@
+# Copyright (c) 2025-2026 IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
 cmake_minimum_required(VERSION 3.20)
 get_filename_component(IBMW_SOURCE_DIR "${CMAKE_CURRENT_LIST_DIR}/../../../../../.." ABSOLUTE CACHE PATH "IBMW repository source root")
 set(IBMW_OHOS_ROS2_PREFIX "" CACHE PATH "External full ROS2 installation prefix built for OHOS")
-if(NOT EXISTS "${IBMW_SOURCE_DIR}/src/samples/cpp/transport_benchmark/topology_interop/ros2_endpoint.cc")
+if(NOT EXISTS "${IBMW_SOURCE_DIR}/src/samples/cpp/transport_benchmark/topology_interop/ros2_endpoint.cpp")
   message(FATAL_ERROR "IBMW_SOURCE_DIR is not an IBMW checkout")
 endif()
 if(NOT DEFINED CMAKE_TOOLCHAIN_FILE OR CMAKE_TOOLCHAIN_FILE STREQUAL "")
@@ -42,7 +55,7 @@ foreach(_target IN LISTS _imported_targets)
     set_target_properties("${_target}" PROPERTIES INTERFACE_LINK_LIBRARIES "${_valid_links}")
   endif()
 endforeach()
-add_executable(ibmw_topology_ros2_endpoint "${IBMW_SOURCE_DIR}/src/samples/cpp/transport_benchmark/topology_interop/ros2_endpoint.cc" "${IBMW_SOURCE_DIR}/src/samples/cpp/transport_benchmark/topology_interop/topology_artifact.cc")
+add_executable(ibmw_topology_ros2_endpoint "${IBMW_SOURCE_DIR}/src/samples/cpp/transport_benchmark/topology_interop/ros2_endpoint.cpp" "${IBMW_SOURCE_DIR}/src/samples/cpp/transport_benchmark/topology_interop/topology_artifact.cpp")
 target_compile_features(ibmw_topology_ros2_endpoint PRIVATE cxx_std_20)
 target_include_directories(ibmw_topology_ros2_endpoint PRIVATE "${IBMW_SOURCE_DIR}/src" "${IBMW_SOURCE_DIR}/src/samples/cpp/transport_benchmark/topology_interop")
 target_link_libraries(ibmw_topology_ros2_endpoint PRIVATE rclcpp::rclcpp std_msgs::std_msgs__rosidl_generator_cpp std_msgs::std_msgs__rosidl_typesupport_cpp)

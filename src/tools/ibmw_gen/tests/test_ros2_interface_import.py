@@ -1,6 +1,16 @@
 #!/usr/bin/env python3
-# Copyright (c) 2025-2026, IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
-# All rights reserved.
+# Copyright (c) 2025-2026 IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
 
 import pathlib
 import json
@@ -15,7 +25,12 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 IBMW_GEN = ROOT / "ibmw_gen.py"
 sys.path.insert(0, str(ROOT))
 
-from ros2_interface_import import InterfaceParseError, audit_target_artifacts, build_ros2_compatibility_lock, collect_ros2_compatibility, diagnose_interface, diagnose_interface_json, emit_reference_existing_discovery_report, emit_reference_existing_interface_report, emit_rosidl_artifact_package, emit_workspace_interface_discovery_report, format_ros2_compatibility_lock_yaml, parse_interface_file, resolve_reference_existing_prefix_from_environment  # noqa: E402
+from ros2_interface_import import (InterfaceParseError, audit_target_artifacts,  # noqa: E402
+                                   build_ros2_compatibility_lock, collect_ros2_compatibility, diagnose_interface,
+                                   diagnose_interface_json, emit_reference_existing_discovery_report,
+                                   emit_reference_existing_interface_report, emit_rosidl_artifact_package,
+                                   emit_workspace_interface_discovery_report, format_ros2_compatibility_lock_yaml,
+                                   parse_interface_file, resolve_reference_existing_prefix_from_environment)
 
 
 class Ros2InterfaceImportTests(unittest.TestCase):
@@ -237,11 +252,13 @@ string name
             )
             out = root / "out"
 
-            report = emit_rosidl_artifact_package(str(src), str(out), targets=["dds_ros2", "dds_native", "iceoryx", "json"])
+            report = emit_rosidl_artifact_package(str(src), str(out),
+                                                  targets=["dds_ros2", "dds_native", "iceoryx", "json"])
 
             self.assertTrue(report["ok"])
             self.assertEqual(report["package"], "demo_interfaces")
-            self.assertEqual(report["files"], ["msg/Empty.msg", "msg/Plain.msg", "msg/Widget.msg", "srv/Add.srv", "srv/SetMode.srv"])
+            self.assertEqual(report["files"],
+                             ["msg/Empty.msg", "msg/Plain.msg", "msg/Widget.msg", "srv/Add.srv", "srv/SetMode.srv"])
             self.assertEqual(report["external_dependencies"], ["std_msgs"])
             self.assertEqual(report["targets"], ["dds_native", "dds_ros2", "iceoryx", "json"])
             self.assertEqual(
@@ -281,12 +298,16 @@ string name
                 report["rosidl_targets"]["typesupport_fastrtps_c"],
                 "demo_interfaces::demo_interfaces__rosidl_typesupport_fastrtps_c",
             )
-            self.assertEqual(out.joinpath("msg", "Widget.msg").read_text(encoding="utf-8"), "std_msgs/Header header\nint32 count\n")
+            self.assertEqual(out.joinpath("msg", "Widget.msg").read_text(encoding="utf-8"),
+                             "std_msgs/Header header\nint32 count\n")
             package_xml = out.joinpath("package.xml").read_text(encoding="utf-8")
             cmake_lists = out.joinpath("CMakeLists.txt").read_text(encoding="utf-8")
-            wrapper_header = out.joinpath("include", "demo_interfaces", "ibmw_interface_types.hpp").read_text(encoding="utf-8")
-            rpc_bridge_header = out.joinpath("include", "demo_interfaces", "ibmw_rpc_bridge_skeleton.hpp").read_text(encoding="utf-8")
-            rpc_runtime_header = out.joinpath("include", "demo_interfaces", "ibmw_rpc_bridge_runtime.hpp").read_text(encoding="utf-8")
+            wrapper_header = out.joinpath("include", "demo_interfaces",
+                                          "ibmw_interface_types.hpp").read_text(encoding="utf-8")
+            rpc_bridge_header = out.joinpath("include", "demo_interfaces",
+                                             "ibmw_rpc_bridge_skeleton.hpp").read_text(encoding="utf-8")
+            rpc_runtime_header = out.joinpath("include", "demo_interfaces",
+                                              "ibmw_rpc_bridge_runtime.hpp").read_text(encoding="utf-8")
             report_json = json.loads(out.joinpath("ibmw_interface_report.json").read_text(encoding="utf-8"))
             self.assertIn("<member_of_group>rosidl_interface_packages</member_of_group>", package_xml)
             self.assertIn("<depend>std_msgs</depend>", package_xml)
@@ -321,8 +342,8 @@ string name
             self.assertIn("ibmw::GetRos2MessageTypeSupport<Request>()", rpc_runtime_header)
             self.assertIn("class AddSyncServiceAdapter : public ibmw::rpc::ServiceBase", rpc_runtime_header)
             self.assertIn("class SetModeSyncServiceAdapter : public ibmw::rpc::ServiceBase", rpc_runtime_header)
-            self.assertIn("inline bool RegisterAddClientFunc(ibmw::rpc::ServiceRef service_ref", rpc_runtime_header)
-            self.assertIn("inline bool RegisterSetModeClientFunc(ibmw::rpc::ServiceRef service_ref", rpc_runtime_header)
+            self.assertIn("inline bool RegisterAddClientFunc(ibmw::rpc::ServiceRef serviceRef", rpc_runtime_header)
+            self.assertIn("inline bool RegisterSetModeClientFunc(ibmw::rpc::ServiceRef serviceRef", rpc_runtime_header)
             self.assertIn("class AddSyncClientAdapter : public ibmw::rpc::SyncAccessBase", rpc_runtime_header)
             self.assertIn("class SetModeSyncClientAdapter : public ibmw::rpc::SyncAccessBase", rpc_runtime_header)
             self.assertIn("HandleAdd(", rpc_runtime_header)
@@ -359,25 +380,32 @@ string name
             self.assertIn("runtime_lowering_generated: false", json_scaffold)
             self.assertIn("include_contract: ros2_import_json_types_header", json_scaffold)
             self.assertIn("add a JSON pub/sub runtime smoke", json_scaffold)
-            dds_native_backend = json.loads(out.joinpath("demo_interfaces_dds_native_backend_metadata.json").read_text(encoding="utf-8"))
+            dds_native_backend = json.loads(
+                out.joinpath("demo_interfaces_dds_native_backend_metadata.json").read_text(encoding="utf-8"))
             self.assertEqual(dds_native_backend["target"], "dds_native")
             self.assertEqual(dds_native_backend["status"], "degraded")
             self.assertIn("demo_interfaces/msg/Widget", dds_native_backend["degraded_interfaces"])
             self.assertFalse(dds_native_backend["runtime_lowering_generated"])
-            dds_native_plan = json.loads(out.joinpath("demo_interfaces_dds_native_lowering_plan.json").read_text(encoding="utf-8"))
+            dds_native_plan = json.loads(
+                out.joinpath("demo_interfaces_dds_native_lowering_plan.json").read_text(encoding="utf-8"))
             self.assertEqual(dds_native_plan["artifact"], "dds_native_lowering_plan")
             self.assertFalse(dds_native_plan["runtime_lowering_generated"])
-            self.assertIn("demo_interfaces/msg/Plain", [entry["canonical"] for entry in dds_native_plan["eligible_interfaces"]])
-            iceoryx_backend = json.loads(out.joinpath("demo_interfaces_iceoryx_backend_metadata.json").read_text(encoding="utf-8"))
+            self.assertIn("demo_interfaces/msg/Plain",
+                          [entry["canonical"] for entry in dds_native_plan["eligible_interfaces"]])
+            iceoryx_backend = json.loads(
+                out.joinpath("demo_interfaces_iceoryx_backend_metadata.json").read_text(encoding="utf-8"))
             self.assertEqual(iceoryx_backend["target"], "iceoryx")
             self.assertEqual(iceoryx_backend["status"], "degraded")
             self.assertIn("demo_interfaces/srv/SetMode", iceoryx_backend["blocked_interfaces"])
             self.assertFalse(iceoryx_backend["runtime_lowering_generated"])
-            iceoryx_plan = json.loads(out.joinpath("demo_interfaces_iceoryx_lowering_plan.json").read_text(encoding="utf-8"))
+            iceoryx_plan = json.loads(
+                out.joinpath("demo_interfaces_iceoryx_lowering_plan.json").read_text(encoding="utf-8"))
             self.assertEqual(iceoryx_plan["artifact"], "iceoryx_lowering_plan")
             self.assertFalse(iceoryx_plan["runtime_lowering_generated"])
-            self.assertIn("demo_interfaces/msg/Plain", [entry["canonical"] for entry in iceoryx_plan["eligible_interfaces"]])
-            json_backend = json.loads(out.joinpath("demo_interfaces_json_backend_metadata.json").read_text(encoding="utf-8"))
+            self.assertIn("demo_interfaces/msg/Plain",
+                          [entry["canonical"] for entry in iceoryx_plan["eligible_interfaces"]])
+            json_backend = json.loads(
+                out.joinpath("demo_interfaces_json_backend_metadata.json").read_text(encoding="utf-8"))
             self.assertEqual(json_backend["target"], "json")
             self.assertEqual(json_backend["status"], "degraded")
             self.assertTrue(json_backend["metadata_only"])
@@ -398,16 +426,21 @@ string name
             self.assertEqual(widget["messages"][0]["fields"][0]["type"], "std_msgs/Header")
             self.assertEqual(report_json["dependency_resolution"]["mode"], "generate_package")
             self.assertEqual(report_json["dependency_resolution"]["closure_status"], "incomplete")
-            source_closure = json.loads(out.joinpath("demo_interfaces_dependency_closure.json").read_text(encoding="utf-8"))
+            source_closure = json.loads(
+                out.joinpath("demo_interfaces_dependency_closure.json").read_text(encoding="utf-8"))
             self.assertEqual(source_closure["mode"], "generate_package_dependency_closure")
             self.assertIn("std_msgs/msg/Header", source_closure["unresolved"])
-            source_migration = json.loads(out.joinpath("demo_interfaces_migration_manifest.json").read_text(encoding="utf-8"))
+            source_migration = json.loads(
+                out.joinpath("demo_interfaces_migration_manifest.json").read_text(encoding="utf-8"))
             self.assertEqual(source_migration["recommended_mode"], "generate_package")
             self.assertFalse(source_migration["uses_ros2_cli"])
             self.assertFalse(source_migration["uses_ament_index_python"])
-            self.assertEqual(source_migration["verification"]["entrypoint"], "scripts/verify_ros2_interface_import_live.sh")
-            self.assertEqual(source_migration["verification"]["selected_lanes"], ["msg", "imported_srv", "json_scaffold", "perf_boundary"])
-            self.assertIn("IBMW_JSON_SMOKE_IBMW_PREFIX", source_migration["verification"]["lanes"][2]["requires_ibmw_prefix_env"])
+            self.assertEqual(source_migration["verification"]["entrypoint"],
+                             "scripts/verify_ros2_interface_import_live.sh")
+            self.assertEqual(source_migration["verification"]["selected_lanes"],
+                             ["msg", "imported_srv", "json_scaffold", "perf_boundary"])
+            self.assertIn("IBMW_JSON_SMOKE_IBMW_PREFIX",
+                          source_migration["verification"]["lanes"][2]["requires_ibmw_prefix_env"])
             self.assertEqual(source_migration["verification"]["lanes"][3]["guards_targets"], ["dds_native", "iceoryx"])
             self.assertEqual(source_migration["verification"]["optional_lanes"], ["route_b"])
             self.assertEqual(
@@ -432,7 +465,8 @@ string name
                 ],
             )
             self.assertEqual(report_json["verification"], source_migration["verification"])
-            runtime_project_yaml = out.joinpath("demo_interfaces_imported_srv_runtime.ibmw.yaml").read_text(encoding="utf-8")
+            runtime_project_yaml = out.joinpath(
+                "demo_interfaces_imported_srv_runtime.ibmw.yaml").read_text(encoding="utf-8")
             self.assertIn("name: demo_interfaces_imported_srv_runtime", runtime_project_yaml)
             self.assertIn("name: AddRpcServerModule", runtime_project_yaml)
             self.assertIn("name: AddRpcClientModule", runtime_project_yaml)
@@ -444,14 +478,18 @@ string name
             self.assertIn("name: set_mode_imported_srv_server_app", runtime_project_yaml)
             self.assertIn("name: set_mode_imported_srv_client_app", runtime_project_yaml)
             self.assertEqual(report_json["ibmw_wrapper"]["header"], "include/demo_interfaces/ibmw_interface_types.hpp")
-            self.assertEqual(report_json["ibmw_wrapper"]["conversion_header"], "include/demo_interfaces/ibmw_ros2_conversion.hpp")
+            self.assertEqual(report_json["ibmw_wrapper"]["conversion_header"],
+                             "include/demo_interfaces/ibmw_ros2_conversion.hpp")
             self.assertEqual(report_json["ibmw_wrapper"]["conversion_mode"], "identity_rosidl_alias")
-            self.assertEqual(report_json["ibmw_wrapper"]["rpc_bridge_skeleton"]["header"], "include/demo_interfaces/ibmw_rpc_bridge_skeleton.hpp")
+            self.assertEqual(report_json["ibmw_wrapper"]["rpc_bridge_skeleton"]["header"],
+                             "include/demo_interfaces/ibmw_rpc_bridge_skeleton.hpp")
             self.assertTrue(report_json["ibmw_wrapper"]["rpc_bridge_skeleton"]["generated"])
             self.assertFalse(report_json["ibmw_wrapper"]["rpc_bridge_skeleton"]["runtime_glue_generated"])
-            self.assertEqual(report_json["ibmw_wrapper"]["rpc_bridge_runtime"]["header"], "include/demo_interfaces/ibmw_rpc_bridge_runtime.hpp")
+            self.assertEqual(report_json["ibmw_wrapper"]["rpc_bridge_runtime"]["header"],
+                             "include/demo_interfaces/ibmw_rpc_bridge_runtime.hpp")
             self.assertTrue(report_json["ibmw_wrapper"]["rpc_bridge_runtime"]["generated"])
-            self.assertEqual(report_json["ibmw_wrapper"]["rpc_bridge_runtime"]["kind"], "typed_server_client_adapter_header")
+            self.assertEqual(report_json["ibmw_wrapper"]["rpc_bridge_runtime"]["kind"],
+                             "typed_server_client_adapter_header")
             self.assertEqual(
                 report_json["ibmw_wrapper"]["rpc_bridge_runtime"]["consumer_contract"],
                 "requires_ibmw_api_and_rosidl_typesupport_cpp",
@@ -572,7 +610,8 @@ string name
                 summary["checked_lowering_plan_files"],
                 ["demo_interfaces_dds_native_lowering_plan.json", "demo_interfaces_iceoryx_lowering_plan.json"],
             )
-            iceoryx_backend = json.loads(out.joinpath("demo_interfaces_iceoryx_backend_metadata.json").read_text(encoding="utf-8"))
+            iceoryx_backend = json.loads(
+                out.joinpath("demo_interfaces_iceoryx_backend_metadata.json").read_text(encoding="utf-8"))
             self.assertEqual(iceoryx_backend["interfaces"][0]["capability"]["max_serialized_size_bytes"], 16)
 
     def test_verify_wrapper_guards_srv_action_summary_artifacts(self) -> None:
@@ -653,22 +692,28 @@ string name
             report = emit_rosidl_artifact_package(str(src), str(out), package_name="action_interfaces")
 
             traits = out.joinpath("include", "action_interfaces", "ibmw_action_traits.hpp").read_text(encoding="utf-8")
-            binding = out.joinpath("include", "action_interfaces", "ibmw_action_binding_skeleton.hpp").read_text(encoding="utf-8")
-            lifecycle = out.joinpath("include", "action_interfaces", "ibmw_action_lifecycle_runtime_skeleton.hpp").read_text(encoding="utf-8")
-            handler = out.joinpath("include", "action_interfaces", "ibmw_action_handler_skeleton.hpp").read_text(encoding="utf-8")
-            server_runtime = out.joinpath("include", "action_interfaces", "ibmw_action_server_runtime.hpp").read_text(encoding="utf-8")
+            binding = out.joinpath("include", "action_interfaces",
+                                   "ibmw_action_binding_skeleton.hpp").read_text(encoding="utf-8")
+            lifecycle = out.joinpath("include", "action_interfaces",
+                                     "ibmw_action_lifecycle_runtime_skeleton.hpp").read_text(encoding="utf-8")
+            handler = out.joinpath("include", "action_interfaces",
+                                   "ibmw_action_handler_skeleton.hpp").read_text(encoding="utf-8")
+            server_runtime = out.joinpath("include", "action_interfaces",
+                                          "ibmw_action_server_runtime.hpp").read_text(encoding="utf-8")
             contract = out.joinpath("action_interfaces_action_runtime_contract.yaml").read_text(encoding="utf-8")
             report_json = json.loads(out.joinpath("ibmw_interface_report.json").read_text(encoding="utf-8"))
             self.assertEqual(report["files"], ["action/DoThing.action"])
             self.assertIn("include/action_interfaces/ibmw_action_traits.hpp", report["generated_files"])
             self.assertIn("include/action_interfaces/ibmw_ros2_conversion.hpp", report["generated_files"])
             self.assertIn("include/action_interfaces/ibmw_action_binding_skeleton.hpp", report["generated_files"])
-            self.assertIn("include/action_interfaces/ibmw_action_lifecycle_runtime_skeleton.hpp", report["generated_files"])
+            self.assertIn("include/action_interfaces/ibmw_action_lifecycle_runtime_skeleton.hpp",
+                          report["generated_files"])
             self.assertIn("include/action_interfaces/ibmw_action_handler_skeleton.hpp", report["generated_files"])
             self.assertIn("include/action_interfaces/ibmw_action_server_runtime.hpp", report["generated_files"])
             self.assertIn("action_interfaces_action_runtime_contract.yaml", report["generated_files"])
             self.assertIn("struct DoThingActionTraits", traits)
-            conversion = out.joinpath("include", "action_interfaces", "ibmw_ros2_conversion.hpp").read_text(encoding="utf-8")
+            conversion = out.joinpath("include", "action_interfaces",
+                                      "ibmw_ros2_conversion.hpp").read_text(encoding="utf-8")
             self.assertIn("ToIbmwRos2Compatible", conversion)
             self.assertIn("CopyRos2Compatible", conversion)
             self.assertIn("ToIbmwDoThingGoal", conversion)
@@ -678,10 +723,14 @@ string name
             self.assertIn("using GetResultService = Action::Impl::GetResultService;", traits)
             self.assertIn("using CancelGoalService = Action::Impl::CancelGoalService;", traits)
             self.assertIn("using CancelGoalResponse = Action::Impl::CancelGoalService::Response;", traits)
-            self.assertIn("#include <action_interfaces/action/detail/do_thing__rosidl_typesupport_fastrtps_cpp.hpp>", traits)
-            self.assertIn("struct Ros2FastTypeTraits<::action_interfaces::action::DoThing::Impl::SendGoalService::Request>", traits)
+            self.assertIn("#include <action_interfaces/action/detail/do_thing__rosidl_typesupport_fastrtps_cpp.hpp>",
+                          traits)
+            self.assertIn("struct "
+                          "Ros2FastTypeTraits<::action_interfaces::action::DoThing::Impl::SendGoalService::Request>",
+                          traits)
             self.assertIn("action_interfaces::action::dds_::DoThing_SendGoal_Request_", traits)
-            self.assertIn("return ::action_interfaces::action::typesupport_fastrtps_cpp::cdr_serialize(msg, cdr);", traits)
+            self.assertIn("return ::action_interfaces::action::typesupport_fastrtps_cpp::cdr_serialize(msg, cdr);",
+                          traits)
             self.assertIn('kGoalType = "action_interfaces/action/DoThing_Goal"', traits)
             self.assertIn('kSendGoalServiceType = "action_interfaces/action/DoThing_SendGoal"', traits)
             self.assertIn('kCancelGoalServiceType = "action_msgs/srv/CancelGoal"', traits)
@@ -716,13 +765,15 @@ string name
             self.assertIn("::ibmw::action::ActionServerNode<DoThingActionTraits", server_runtime)
             self.assertIn("kRclFreeRuntime = true", server_runtime)
             self.assertIn("kUsesRcl = false", server_runtime)
-            self.assertIn("bool Start(uint32_t domain_id = 0U)", server_runtime)
-            self.assertEqual(report_json["ibmw_wrapper"]["action_runtime"]["status"], "rcl_free_server_runtime_template")
+            self.assertIn("bool Start(uint32_t domainId = 0U)", server_runtime)
+            self.assertEqual(report_json["ibmw_wrapper"]["action_runtime"]["status"],
+                             "rcl_free_server_runtime_template")
             self.assertEqual(
                 report_json["ibmw_wrapper"]["action_runtime"]["lifecycle_runtime_skeleton_header"],
                 "include/action_interfaces/ibmw_action_lifecycle_runtime_skeleton.hpp",
             )
-            self.assertEqual(report_json["ibmw_wrapper"]["action_runtime"]["kind"], "action_server_node_template_header")
+            self.assertEqual(report_json["ibmw_wrapper"]["action_runtime"]["kind"],
+                             "action_server_node_template_header")
             self.assertEqual(
                 report_json["ibmw_wrapper"]["action_runtime"]["handler_skeleton_header"],
                 "include/action_interfaces/ibmw_action_handler_skeleton.hpp",
@@ -733,9 +784,12 @@ string name
             )
             self.assertTrue(report_json["ibmw_wrapper"]["action_runtime"]["generic_runtime_claimed"])
             self.assertFalse(report_json["ibmw_wrapper"]["action_runtime"]["live_runtime_claimed"])
-            self.assertEqual(report_json["ibmw_wrapper"]["actions"][0]["runtime_glue"], "rcl_free_server_runtime_template")
-            self.assertEqual(report_json["ibmw_wrapper"]["actions"][0]["rejecting_runtime_alias"], "DoThingRejectingActionServerRuntime")
-            self.assertEqual(report_json["ibmw_wrapper"]["actions"][0]["send_goal_service"], "/do_thing/_action/send_goal")
+            self.assertEqual(report_json["ibmw_wrapper"]["actions"][0]["runtime_glue"],
+                             "rcl_free_server_runtime_template")
+            self.assertEqual(report_json["ibmw_wrapper"]["actions"][0]["rejecting_runtime_alias"],
+                             "DoThingRejectingActionServerRuntime")
+            self.assertEqual(report_json["ibmw_wrapper"]["actions"][0]["send_goal_service"],
+                             "/do_thing/_action/send_goal")
             self.assertEqual(report_json["ibmw_wrapper"]["actions"][0]["feedback_topic"], "/do_thing/_action/feedback")
             self.assertEqual(
                 report_json["ibmw_wrapper"]["actions"][0]["hidden_rosidl_types"]["send_goal_service"],
@@ -750,8 +804,10 @@ string name
                 "action_interfaces_action_runtime_contract.yaml",
             )
             self.assertIn("kind: ros2_action_rcl_free_server_runtime_template_contract", contract)
-            self.assertIn("lifecycle_runtime_skeleton_header: include/action_interfaces/ibmw_action_lifecycle_runtime_skeleton.hpp", contract)
-            self.assertIn("handler_skeleton_header: include/action_interfaces/ibmw_action_handler_skeleton.hpp", contract)
+            self.assertIn("lifecycle_runtime_skeleton_header: "
+                          "include/action_interfaces/ibmw_action_lifecycle_runtime_skeleton.hpp", contract)
+            self.assertIn("handler_skeleton_header: include/action_interfaces/ibmw_action_handler_skeleton.hpp",
+                          contract)
             self.assertIn("server_runtime_header: include/action_interfaces/ibmw_action_server_runtime.hpp", contract)
             self.assertIn("generic_runtime_claimed: true", contract)
             self.assertIn("live_runtime_claimed: false", contract)
@@ -831,7 +887,8 @@ string name
             self.assertTrue(out.joinpath("ibmw_interface_report.json").is_file())
             self.assertTrue(out.joinpath("include", "existing_interfaces", "ibmw_ros2_conversion.hpp").is_file())
             self.assertTrue(out.joinpath("include", "existing_interfaces", "ibmw_rpc_bridge_runtime.hpp").is_file())
-            runtime_yaml = out.joinpath("existing_interfaces_reference_existing_srv_runtime.ibmw.yaml").read_text(encoding="utf-8")
+            runtime_yaml = out.joinpath(
+                "existing_interfaces_reference_existing_srv_runtime.ibmw.yaml").read_text(encoding="utf-8")
             self.assertIn("SetFlagRpcServerModule", runtime_yaml)
             self.assertIn("ros2_package: existing_interfaces", runtime_yaml)
             self.assertIn("ros2_service_name: /set_flag", runtime_yaml)
@@ -842,10 +899,13 @@ string name
             )
             self.assertEqual(report["ibmw_wrapper"]["services"][0]["ros2_service_name"], "/set_flag")
             self.assertEqual(report["ibmw_wrapper"]["conversion_mode"], "identity_rosidl_alias")
-            self.assertEqual(report["dependency_resolution"]["closure_manifest"], "existing_interfaces_dependency_closure.json")
+            self.assertEqual(report["dependency_resolution"]["closure_manifest"],
+                             "existing_interfaces_dependency_closure.json")
             self.assertEqual(report["dependency_closure"]["status"], "incomplete")
-            self.assertEqual(report["dependency_resolution"]["migration_manifest"], "existing_interfaces_migration_manifest.json")
-            migration_manifest = json.loads(out.joinpath("existing_interfaces_migration_manifest.json").read_text(encoding="utf-8"))
+            self.assertEqual(report["dependency_resolution"]["migration_manifest"],
+                             "existing_interfaces_migration_manifest.json")
+            migration_manifest = json.loads(
+                out.joinpath("existing_interfaces_migration_manifest.json").read_text(encoding="utf-8"))
             self.assertEqual(migration_manifest["recommended_mode"], "reference_existing")
             self.assertFalse(migration_manifest["build_behavior_changed"])
             self.assertEqual(migration_manifest["verification"]["selected_lanes"], ["msg", "reference_srv"])
@@ -883,15 +943,18 @@ string name
             self.assertIn("existing_interfaces_json_backend_metadata.json", report["generated_files"])
             self.assertIn("existing_interfaces_json_types.hpp", report["generated_files"])
             self.assertIn("existing_interfaces_json_runtime_scaffold.ibmw.yaml", report["generated_files"])
-            migration_manifest = json.loads(out.joinpath("existing_interfaces_migration_manifest.json").read_text(encoding="utf-8"))
+            migration_manifest = json.loads(
+                out.joinpath("existing_interfaces_migration_manifest.json").read_text(encoding="utf-8"))
             self.assertEqual(migration_manifest["target_backend_status"]["summary"]["json"], "degraded")
             self.assertEqual(migration_manifest["verification"]["selected_lanes"], ["msg", "json_scaffold"])
-            self.assertEqual(migration_manifest["backend_metadata_files"], ["existing_interfaces_json_backend_metadata.json"])
+            self.assertEqual(migration_manifest["backend_metadata_files"],
+                             ["existing_interfaces_json_backend_metadata.json"])
             self.assertEqual(
                 migration_manifest["backend_generated_files"],
                 ["existing_interfaces_json_types.hpp", "existing_interfaces_json_runtime_scaffold.ibmw.yaml"],
             )
-            json_backend = json.loads(out.joinpath("existing_interfaces_json_backend_metadata.json").read_text(encoding="utf-8"))
+            json_backend = json.loads(
+                out.joinpath("existing_interfaces_json_backend_metadata.json").read_text(encoding="utf-8"))
             self.assertEqual(json_backend["mode"], "reference_existing")
             self.assertTrue(json_backend["types_generated"])
             self.assertEqual(json_backend["types_header"], "existing_interfaces_json_types.hpp")
@@ -901,7 +964,8 @@ string name
             self.assertIn("struct Flag", json_types_header)
             self.assertIn('static constexpr const char* kTypeName = "existing_interfaces/msg/Flag";', json_types_header)
             self.assertIn("bool enabled{};", json_types_header)
-            json_scaffold = out.joinpath("existing_interfaces_json_runtime_scaffold.ibmw.yaml").read_text(encoding="utf-8")
+            json_scaffold = out.joinpath(
+                "existing_interfaces_json_runtime_scaffold.ibmw.yaml").read_text(encoding="utf-8")
             self.assertIn("message_type: ibmw::ros2_interfaces::json::existing_interfaces::Flag", json_scaffold)
             self.assertIn("include_contract: ros2_import_json_types_header", json_scaffold)
             self.assertIn(f"ros2_import_json_types_include_dir: {out}", json_scaffold)
@@ -930,7 +994,8 @@ string name
             self.assertIn("std::array<int32_t, 2> bins{};", json_types_header)
             self.assertIn("Detail detail{};", json_types_header)
             self.assertIn("NLOHMANN_DEFINE_TYPE_INTRUSIVE_WITH_DEFAULT(Nested, detail, ok)", json_types_header)
-            json_scaffold = out.joinpath("nested_interfaces_json_runtime_scaffold.ibmw.yaml").read_text(encoding="utf-8")
+            json_scaffold = out.joinpath(
+                "nested_interfaces_json_runtime_scaffold.ibmw.yaml").read_text(encoding="utf-8")
             self.assertIn("name: DetailJsonPublisherModule", json_scaffold)
             self.assertIn("name: NestedJsonPublisherModule", json_scaffold)
             manifest = json.loads(out.joinpath("nested_interfaces_migration_manifest.json").read_text(encoding="utf-8"))
@@ -963,10 +1028,13 @@ string name
             self.assertIn("std::string label{};", json_types_header)
             self.assertIn("std::vector<uint8_t> payload{};", json_types_header)
             self.assertIn("std::vector<double> samples{};", json_types_header)
-            self.assertIn("NLOHMANN_DEFINE_TYPE_INTRUSIVE_WITH_DEFAULT(Bounded, label, payload, samples)", json_types_header)
-            json_scaffold = out.joinpath("bounded_interfaces_json_runtime_scaffold.ibmw.yaml").read_text(encoding="utf-8")
+            self.assertIn("NLOHMANN_DEFINE_TYPE_INTRUSIVE_WITH_DEFAULT(Bounded, label, payload, samples)",
+                          json_types_header)
+            json_scaffold = out.joinpath(
+                "bounded_interfaces_json_runtime_scaffold.ibmw.yaml").read_text(encoding="utf-8")
             self.assertIn("name: BoundedJsonPublisherModule", json_scaffold)
-            manifest = json.loads(out.joinpath("bounded_interfaces_migration_manifest.json").read_text(encoding="utf-8"))
+            manifest = json.loads(
+                out.joinpath("bounded_interfaces_migration_manifest.json").read_text(encoding="utf-8"))
             self.assertEqual(manifest["verification"]["selected_lanes"], ["msg", "json_scaffold"])
 
     def test_generate_package_json_backend_supports_unbounded_sequence(self) -> None:
@@ -996,10 +1064,13 @@ string name
             self.assertIn("std::string name{};", json_types_header)
             self.assertIn("std::vector<uint8_t> payload{};", json_types_header)
             self.assertIn("std::vector<double> samples{};", json_types_header)
-            self.assertIn("NLOHMANN_DEFINE_TYPE_INTRUSIVE_WITH_DEFAULT(Dynamic, name, payload, samples)", json_types_header)
-            json_scaffold = out.joinpath("dynamic_interfaces_json_runtime_scaffold.ibmw.yaml").read_text(encoding="utf-8")
+            self.assertIn("NLOHMANN_DEFINE_TYPE_INTRUSIVE_WITH_DEFAULT(Dynamic, name, payload, samples)",
+                          json_types_header)
+            json_scaffold = out.joinpath(
+                "dynamic_interfaces_json_runtime_scaffold.ibmw.yaml").read_text(encoding="utf-8")
             self.assertIn("name: DynamicJsonPublisherModule", json_scaffold)
-            manifest = json.loads(out.joinpath("dynamic_interfaces_migration_manifest.json").read_text(encoding="utf-8"))
+            manifest = json.loads(
+                out.joinpath("dynamic_interfaces_migration_manifest.json").read_text(encoding="utf-8"))
             self.assertEqual(manifest["verification"]["selected_lanes"], ["msg", "json_scaffold"])
 
     def test_generate_package_json_backend_supports_external_nested_messages(self) -> None:
@@ -1029,11 +1100,15 @@ string name
                 ["robot_interfaces_json_types.hpp", "robot_interfaces_json_runtime_scaffold.ibmw.yaml"],
             )
             json_types_header = out.joinpath("robot_interfaces_json_types.hpp").read_text(encoding="utf-8")
-            self.assertLess(json_types_header.index("namespace builtin_interfaces"), json_types_header.index("namespace std_msgs"))
-            self.assertLess(json_types_header.index("namespace std_msgs"), json_types_header.index("namespace robot_interfaces"))
-            self.assertIn("static constexpr const char* kTypeName = \"builtin_interfaces/msg/Time\";", json_types_header)
+            self.assertLess(json_types_header.index("namespace builtin_interfaces"),
+                            json_types_header.index("namespace std_msgs"))
+            self.assertLess(json_types_header.index("namespace std_msgs"),
+                            json_types_header.index("namespace robot_interfaces"))
+            self.assertIn("static constexpr const char* kTypeName = \"builtin_interfaces/msg/Time\";",
+                          json_types_header)
             self.assertIn("static constexpr const char* kTypeName = \"std_msgs/msg/Header\";", json_types_header)
-            self.assertIn("static constexpr const char* kTypeName = \"robot_interfaces/msg/Stamped\";", json_types_header)
+            self.assertIn("static constexpr const char* kTypeName = \"robot_interfaces/msg/Stamped\";",
+                          json_types_header)
             self.assertIn("::ibmw::ros2_interfaces::json::builtin_interfaces::Time stamp{};", json_types_header)
             self.assertIn("::ibmw::ros2_interfaces::json::std_msgs::Header header{};", json_types_header)
             json_scaffold = out.joinpath("robot_interfaces_json_runtime_scaffold.ibmw.yaml").read_text(encoding="utf-8")
@@ -1074,14 +1149,17 @@ string name
                 ["std_msgs_json_types.hpp", "std_msgs_json_runtime_scaffold.ibmw.yaml"],
             )
             json_types_header = out.joinpath("std_msgs_json_types.hpp").read_text(encoding="utf-8")
-            self.assertLess(json_types_header.index("namespace builtin_interfaces"), json_types_header.index("namespace std_msgs"))
-            self.assertIn("static constexpr const char* kTypeName = \"builtin_interfaces/msg/Time\";", json_types_header)
+            self.assertLess(json_types_header.index("namespace builtin_interfaces"),
+                            json_types_header.index("namespace std_msgs"))
+            self.assertIn("static constexpr const char* kTypeName = \"builtin_interfaces/msg/Time\";",
+                          json_types_header)
             self.assertIn("static constexpr const char* kTypeName = \"std_msgs/msg/Header\";", json_types_header)
             self.assertIn("::ibmw::ros2_interfaces::json::builtin_interfaces::Time stamp{};", json_types_header)
             json_scaffold = out.joinpath("std_msgs_json_runtime_scaffold.ibmw.yaml").read_text(encoding="utf-8")
             self.assertIn("name: HeaderJsonPublisherModule", json_scaffold)
             self.assertNotIn("name: TimeJsonPublisherModule", json_scaffold)
-            migration_manifest = json.loads(out.joinpath("std_msgs_migration_manifest.json").read_text(encoding="utf-8"))
+            migration_manifest = json.loads(
+                out.joinpath("std_msgs_migration_manifest.json").read_text(encoding="utf-8"))
             self.assertEqual(migration_manifest["verification"]["selected_lanes"], ["msg", "json_scaffold"])
             self.assertEqual(migration_manifest["dependency_closure_status"], "complete")
 
@@ -1106,23 +1184,29 @@ string name
                 targets=["dds_ros2", "dds_native"],
             )
 
-            self.assertEqual(report["target_backend_status"]["summary"], {"dds_native": "degraded", "dds_ros2": "supported"})
+            self.assertEqual(report["target_backend_status"]["summary"],
+                             {"dds_native": "degraded", "dds_ros2": "supported"})
             self.assertEqual(report["backend_metadata_files"], ["existing_interfaces_dds_native_backend_metadata.json"])
             self.assertIn("existing_interfaces_dds_native_backend_metadata.json", report["generated_files"])
-            migration_manifest = json.loads(out.joinpath("existing_interfaces_migration_manifest.json").read_text(encoding="utf-8"))
+            migration_manifest = json.loads(
+                out.joinpath("existing_interfaces_migration_manifest.json").read_text(encoding="utf-8"))
             self.assertEqual(migration_manifest["target_backend_status"]["summary"]["dds_native"], "degraded")
             self.assertEqual(migration_manifest["verification"]["selected_lanes"], ["msg", "perf_boundary"])
             self.assertEqual(migration_manifest["verification"]["lanes"][1]["guards_targets"], ["dds_native"])
-            self.assertEqual(migration_manifest["backend_metadata_files"], ["existing_interfaces_dds_native_backend_metadata.json"])
-            self.assertEqual(migration_manifest["backend_generated_files"], ["existing_interfaces_dds_native_lowering_plan.json"])
-            dds_native_backend = json.loads(out.joinpath("existing_interfaces_dds_native_backend_metadata.json").read_text(encoding="utf-8"))
+            self.assertEqual(migration_manifest["backend_metadata_files"],
+                             ["existing_interfaces_dds_native_backend_metadata.json"])
+            self.assertEqual(migration_manifest["backend_generated_files"],
+                             ["existing_interfaces_dds_native_lowering_plan.json"])
+            dds_native_backend = json.loads(
+                out.joinpath("existing_interfaces_dds_native_backend_metadata.json").read_text(encoding="utf-8"))
             self.assertEqual(dds_native_backend["mode"], "reference_existing")
             self.assertEqual(dds_native_backend["target"], "dds_native")
             self.assertIn("existing_interfaces/msg/Plain", dds_native_backend["eligible_interfaces"])
             self.assertIn("existing_interfaces/msg/Dynamic", dds_native_backend["degraded_interfaces"])
             dynamic = next(entry for entry in dds_native_backend["interfaces"] if entry["name"] == "Dynamic")
             self.assertEqual(dynamic["capability"]["transports"]["dds_native"], "warn")
-            dds_native_plan = json.loads(out.joinpath("existing_interfaces_dds_native_lowering_plan.json").read_text(encoding="utf-8"))
+            dds_native_plan = json.loads(
+                out.joinpath("existing_interfaces_dds_native_lowering_plan.json").read_text(encoding="utf-8"))
             self.assertEqual(dds_native_plan["totals"], {"eligible": 1, "degraded": 1})
             self.assertEqual(dds_native_plan["eligible_interfaces"][0]["max_serialized_size_bytes"], 16)
 
@@ -1147,23 +1231,28 @@ string name
                 targets=["dds_ros2", "iceoryx"],
             )
 
-            self.assertEqual(report["target_backend_status"]["summary"], {"dds_ros2": "supported", "iceoryx": "degraded"})
+            self.assertEqual(report["target_backend_status"]["summary"],
+                             {"dds_ros2": "supported", "iceoryx": "degraded"})
             self.assertEqual(report["backend_metadata_files"], ["existing_interfaces_iceoryx_backend_metadata.json"])
             status_by_target = {entry["target"]: entry for entry in report["target_backend_status"]["entries"]}
             self.assertEqual(status_by_target["iceoryx"]["runtime_boundary"], "metadata_only_no_iceoryx_lowering")
-            migration_manifest = json.loads(out.joinpath("existing_interfaces_migration_manifest.json").read_text(encoding="utf-8"))
+            migration_manifest = json.loads(
+                out.joinpath("existing_interfaces_migration_manifest.json").read_text(encoding="utf-8"))
             self.assertEqual(migration_manifest["target_backend_status"]["summary"]["iceoryx"], "degraded")
             self.assertEqual(migration_manifest["verification"]["selected_lanes"], ["msg", "perf_boundary"])
             self.assertEqual(migration_manifest["verification"]["lanes"][1]["guards_targets"], ["iceoryx"])
-            self.assertEqual(migration_manifest["backend_generated_files"], ["existing_interfaces_iceoryx_lowering_plan.json"])
-            iceoryx_backend = json.loads(out.joinpath("existing_interfaces_iceoryx_backend_metadata.json").read_text(encoding="utf-8"))
+            self.assertEqual(migration_manifest["backend_generated_files"],
+                             ["existing_interfaces_iceoryx_lowering_plan.json"])
+            iceoryx_backend = json.loads(
+                out.joinpath("existing_interfaces_iceoryx_backend_metadata.json").read_text(encoding="utf-8"))
             self.assertEqual(iceoryx_backend["mode"], "reference_existing")
             self.assertEqual(iceoryx_backend["target"], "iceoryx")
             self.assertIn("existing_interfaces/msg/Plain", iceoryx_backend["eligible_interfaces"])
             self.assertIn("existing_interfaces/msg/Dynamic", iceoryx_backend["blocked_interfaces"])
             dynamic = next(entry for entry in iceoryx_backend["interfaces"] if entry["name"] == "Dynamic")
             self.assertEqual(dynamic["capability"]["zero_copy"]["iceoryx"], "no")
-            iceoryx_plan = json.loads(out.joinpath("existing_interfaces_iceoryx_lowering_plan.json").read_text(encoding="utf-8"))
+            iceoryx_plan = json.loads(
+                out.joinpath("existing_interfaces_iceoryx_lowering_plan.json").read_text(encoding="utf-8"))
             self.assertEqual(iceoryx_plan["totals"], {"eligible": 1, "blocked": 1})
             self.assertEqual(iceoryx_plan["eligible_interfaces"][0]["max_serialized_size_bytes"], 16)
 
@@ -1201,7 +1290,8 @@ string name
             self.assertIn("include/action_interfaces/ibmw_ros2_conversion.hpp", report["generated_files"])
             self.assertIn("include/action_interfaces/ibmw_action_traits.hpp", report["generated_files"])
             self.assertIn("include/action_interfaces/ibmw_action_binding_skeleton.hpp", report["generated_files"])
-            self.assertIn("include/action_interfaces/ibmw_action_lifecycle_runtime_skeleton.hpp", report["generated_files"])
+            self.assertIn("include/action_interfaces/ibmw_action_lifecycle_runtime_skeleton.hpp",
+                          report["generated_files"])
             self.assertIn("include/action_interfaces/ibmw_action_handler_skeleton.hpp", report["generated_files"])
             self.assertIn("include/action_interfaces/ibmw_action_server_runtime.hpp", report["generated_files"])
             self.assertIn("action_interfaces_action_runtime_contract.yaml", report["generated_files"])
@@ -1211,15 +1301,18 @@ string name
             self.assertTrue(out.joinpath("include", "action_interfaces", "ibmw_interface_types.hpp").is_file())
             self.assertTrue(out.joinpath("include", "action_interfaces", "ibmw_ros2_conversion.hpp").is_file())
             self.assertTrue(out.joinpath("include", "action_interfaces", "ibmw_action_traits.hpp").is_file())
-            self.assertTrue(out.joinpath("include", "action_interfaces", "ibmw_action_lifecycle_runtime_skeleton.hpp").is_file())
+            self.assertTrue(out.joinpath("include", "action_interfaces",
+                                         "ibmw_action_lifecycle_runtime_skeleton.hpp").is_file())
             self.assertTrue(out.joinpath("include", "action_interfaces", "ibmw_action_handler_skeleton.hpp").is_file())
             self.assertTrue(out.joinpath("include", "action_interfaces", "ibmw_action_server_runtime.hpp").is_file())
             self.assertTrue(out.joinpath("action_interfaces_action_runtime_contract.yaml").is_file())
             self.assertTrue(out.joinpath("action_interfaces_dependency_closure.json").is_file())
             self.assertTrue(out.joinpath("action_interfaces_migration_manifest.json").is_file())
             persisted = json.loads(out.joinpath("ibmw_interface_report.json").read_text(encoding="utf-8"))
-            self.assertEqual(persisted["ibmw_wrapper"]["action_runtime"]["consumer_contract"], "requires_ibmw_action_runtime_and_rosidl_typesupport_cpp")
-            self.assertEqual(persisted["ibmw_wrapper"]["action_runtime"]["contract_manifest"], "action_interfaces_action_runtime_contract.yaml")
+            self.assertEqual(persisted["ibmw_wrapper"]["action_runtime"]["consumer_contract"],
+                             "requires_ibmw_action_runtime_and_rosidl_typesupport_cpp")
+            self.assertEqual(persisted["ibmw_wrapper"]["action_runtime"]["contract_manifest"],
+                             "action_interfaces_action_runtime_contract.yaml")
 
     def test_reference_existing_dependency_closure_manifest_resolves_transitive_msgs(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -1231,16 +1324,21 @@ string name
             (robot_pkg / "msg").mkdir(parents=True)
             (geometry_pkg / "msg").mkdir(parents=True)
             (std_pkg / "msg").mkdir(parents=True)
-            robot_pkg.joinpath("package.xml").write_text("<package format='3'><name>robot_interfaces</name><version>0.1.0</version></package>\n", encoding="utf-8")
-            geometry_pkg.joinpath("package.xml").write_text("<package format='3'><name>geometry_msgs</name><version>0.1.0</version></package>\n", encoding="utf-8")
-            std_pkg.joinpath("package.xml").write_text("<package format='3'><name>std_msgs</name><version>0.1.0</version></package>\n", encoding="utf-8")
+            robot_pkg.joinpath("package.xml").write_text(
+                "<package format='3'><name>robot_interfaces</name><version>0.1.0</version></package>\n",
+                encoding="utf-8")
+            geometry_pkg.joinpath("package.xml").write_text(
+                "<package format='3'><name>geometry_msgs</name><version>0.1.0</version></package>\n", encoding="utf-8")
+            std_pkg.joinpath("package.xml").write_text(
+                "<package format='3'><name>std_msgs</name><version>0.1.0</version></package>\n", encoding="utf-8")
             robot_pkg.joinpath("msg", "StampedPose.msg").write_text(
                 "std_msgs/Header header\ngeometry_msgs/Pose pose\n",
                 encoding="utf-8",
             )
             geometry_pkg.joinpath("msg", "Pose.msg").write_text("geometry_msgs/Point position\n", encoding="utf-8")
             geometry_pkg.joinpath("msg", "Point.msg").write_text("float64 x\nfloat64 y\nfloat64 z\n", encoding="utf-8")
-            std_pkg.joinpath("msg", "Header.msg").write_text("builtin_interfaces/Time stamp\nstring frame_id\n", encoding="utf-8")
+            std_pkg.joinpath("msg", "Header.msg").write_text("builtin_interfaces/Time stamp\nstring frame_id\n",
+                                                             encoding="utf-8")
             out = root / "out"
 
             report = emit_reference_existing_interface_report(
@@ -1259,9 +1357,12 @@ string name
             self.assertEqual(manifest["status"], "incomplete")
             self.assertEqual(report["dependency_closure"], manifest)
             self.assertEqual(report["dependency_resolution"]["closure_status"], "incomplete")
-            self.assertEqual(report["dependency_closure"]["external_packages"], ["builtin_interfaces", "geometry_msgs", "std_msgs"])
-            migration_manifest = json.loads(out.joinpath("robot_interfaces_migration_manifest.json").read_text(encoding="utf-8"))
-            self.assertEqual(migration_manifest["dependency_closure_manifest"], "robot_interfaces_dependency_closure.json")
+            self.assertEqual(report["dependency_closure"]["external_packages"],
+                             ["builtin_interfaces", "geometry_msgs", "std_msgs"])
+            migration_manifest = json.loads(
+                out.joinpath("robot_interfaces_migration_manifest.json").read_text(encoding="utf-8"))
+            self.assertEqual(migration_manifest["dependency_closure_manifest"],
+                             "robot_interfaces_dependency_closure.json")
             self.assertEqual(migration_manifest["dependency_count"], len(manifest["dependencies"]))
             self.assertEqual(migration_manifest["unresolved_dependencies"], ["builtin_interfaces/msg/Time"])
             self.assertEqual(migration_manifest["selected"][0]["selector"], "msg/StampedPose")
@@ -1538,7 +1639,8 @@ string name
             )
             demo_pkg.joinpath("msg", "Status.msg").write_text("uint32 code\n", encoding="utf-8")
             demo_pkg.joinpath("srv", "SetFlag.srv").write_text("bool enable\n---\nbool accepted\n", encoding="utf-8")
-            other_pkg.joinpath("action", "DoThing.action").write_text("int32 order\n---\nbool ok\n---\nint32 progress\n", encoding="utf-8")
+            other_pkg.joinpath("action", "DoThing.action").write_text("int32 order\n---\nbool ok\n---\nint32 "
+                                                                      "progress\n", encoding="utf-8")
 
             report = emit_reference_existing_discovery_report(str(prefix))
 
@@ -1553,7 +1655,8 @@ string name
                 [entry["selector"] for entry in report["packages"][0]["available_types"]],
                 ["msg/Status", "srv/SetFlag"],
             )
-            self.assertEqual(report["packages"][1]["available_types"][0]["canonical"], "other_interfaces/action/DoThing")
+            self.assertEqual(report["packages"][1]["available_types"][0]["canonical"],
+                             "other_interfaces/action/DoThing")
 
     def test_emit_reference_existing_discovery_report_filters_package(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -1620,7 +1723,8 @@ string name
             )
             robot_pkg.joinpath("msg", "Pose.msg").write_text("float64 x\n", encoding="utf-8")
             robot_pkg.joinpath("srv", "SetMode.srv").write_text("bool enable\n---\nbool ok\n", encoding="utf-8")
-            other_pkg.joinpath("action", "DoThing.action").write_text("int32 order\n---\nbool ok\n---\nint32 progress\n", encoding="utf-8")
+            other_pkg.joinpath("action", "DoThing.action").write_text("int32 order\n---\nbool ok\n---\nint32 "
+                                                                      "progress\n", encoding="utf-8")
 
             report = emit_workspace_interface_discovery_report(str(ws))
 
@@ -1873,7 +1977,8 @@ string name
                 encoding="utf-8",
             )
             pkg_a.joinpath("msg", "Alpha.msg").write_text("int32 value\n", encoding="utf-8")
-            pkg_b.joinpath("srv", "Beta.srv").write_text("alpha_interfaces/Alpha input\n---\nbool ok\n", encoding="utf-8")
+            pkg_b.joinpath("srv", "Beta.srv").write_text("alpha_interfaces/Alpha input\n---\nbool ok\n",
+                                                         encoding="utf-8")
             out = root / "generated"
 
             report = emit_rosidl_artifact_package(str(ws), str(out))
@@ -1958,7 +2063,8 @@ string name
         self.assertEqual(report["host_tools"]["status"], "complete")
         self.assertEqual(report["target_runtime"]["status"], "complete")
         self.assertEqual(report["boundary_status"], "mismatch")
-        self.assertTrue(any("host tools distro humble != target runtime distro jazzy" in reason for reason in report["boundary_reasons"]))
+        self.assertTrue(any("host tools distro humble != target runtime distro jazzy" in reason
+                            for reason in report["boundary_reasons"]))
         self.assertTrue(any("target runtime distro jazzy" in reason for reason in report["reasons"]))
 
     def test_collect_ros2_compatibility_reports_missing_versions(self) -> None:
@@ -2134,7 +2240,7 @@ string name
         repo_root = ROOT.parents[2]
         with tempfile.TemporaryDirectory() as tmp:
             root = pathlib.Path(tmp)
-            src = root / "main.cc"
+            src = root / "main.cpp"
             src.write_text(
                 r'''
 #include <array>
@@ -2257,7 +2363,7 @@ find_package(fastrtps REQUIRED)
 find_package(nav_msgs REQUIRED)
 find_package(rosidl_typesupport_fastrtps_cpp REQUIRED)
 find_package(sensor_msgs REQUIRED)
-add_executable(probe main.cc)
+add_executable(probe main.cpp)
 target_include_directories(probe PRIVATE {repo_root / 'src' / 'api'})
 target_link_libraries(probe PRIVATE
   builtin_interfaces::builtin_interfaces__rosidl_generator_cpp
@@ -2342,7 +2448,7 @@ target_link_libraries(probe PRIVATE
             )
             self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
 
-            src = root / "main.cc"
+            src = root / "main.cpp"
             src.write_text(
                 r'''
 #include <example_interfaces/ibmw_action_server_runtime.hpp>
@@ -2371,7 +2477,7 @@ find_package(fastcdr REQUIRED)
 find_package(fastrtps REQUIRED)
 find_package(rmw REQUIRED)
 find_package(unique_identifier_msgs REQUIRED)
-add_executable(probe main.cc)
+add_executable(probe main.cpp)
 target_include_directories(probe PRIVATE
   {import_dir / 'include'}
   {repo_root / 'src' / 'api'}

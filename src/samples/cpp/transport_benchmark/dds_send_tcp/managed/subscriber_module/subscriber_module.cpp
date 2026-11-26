@@ -1,0 +1,142 @@
+/*
+ * Copyright (c) 2025-2026 IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+#include "subscriber_module/subscriber_module.h"
+
+#include <memory>
+
+#include "bench_send_payloads.h"
+
+namespace ibmw::samples::transport_benchmark::dds_send_tcp {
+
+namespace {
+// Latency sample reserve: expected count plus 20% (expected / 5) plus a fixed slack.
+constexpr size_t RESERVE_HEADROOM_DIVISOR = 5;
+constexpr size_t RESERVE_SLACK = 64;
+// MUST exactly match publisher_module.cpp.
+constexpr std::string_view kTopic = "dds_bench_send_tcp_topic";
+
+using dds_send_bank::ExtractBenchSendNs;
+using dds_send_bank::ExtractBenchSendSeq;
+using dds_send_bank::ForEachBenchSendType;
+using dds_send_bank::SendPayloadSizeLabel;
+} // namespace
+
+// Bookkeeping of one delivered sample; recvNs is taken by the caller on
+// delivery so this work stays out of the measured latency.
+void SubscriberModule::RecordSample(uint64_t recvNs, uint64_t sendNs, uint32_t seq)
+{
+    if (sendNs == 0) {
+        dropped_.fetch_add(1, std::memory_order_relaxed);
+        return;
+    }
+    uint64_t latencyNs = (recvNs >= sendNs) ? (recvNs - sendNs) : 0;
+    // Skip warmup samples to avoid first-publish JIT/COW
+    // penalties skewing the percentile tail.
+    if (seq < opts_.warmupMessages) {
+        return;
+    }
+    {
+        std::lock_guard<std::mutex> lk(stats_mu_);
+        stats_.Add(latencyNs);
+    }
+    received_.fetch_add(1, std::memory_order_relaxed);
+}
+
+bool SubscriberModule::Setup(ibmw::Runtime core)
+{
+    core_ = core;
+
+    auto cfgPath = core_.GetConfigurator().GetConfigFilePath();
+    opts_ = LoadBenchOptions(cfgPath);
+    stats_ = ibmw::common::util::LatencyStats(opts_.label);
+    size_t expected = static_cast<size_t>(opts_.durationSec) * static_cast<size_t>(opts_.hz);
+    stats_.Reserve(expected + expected / RESERVE_HEADROOM_DIVISOR + RESERVE_SLACK);
+
+    // Standard receive-side stack: GetSubscriber + OnMessage<T>. Must be
+    // wired in Setup() because the transport bus rejects new
+    // GetSubscriber/OnMessage calls "after start". The dds driver
+    // routes deliveries through the engine MessageHandler exactly the
+    // same way as dds_loaned -- only the publish path differs.
+    // We register one OnMessage<PlainT> for every Plain bench type so
+    // any payload size selection in publisher.yaml is honoured. The
+    // shared GetSubscriber(kTopic) call returns the same SubscriberRef
+    // each time (the transport bus de-dups on topic name); each typed
+    // OnMessage adds its own DDS DataReader keyed on (topic, msg_type).
+    auto subscriber = core_.GetTransport().GetSubscriber(std::string(kTopic));
+
+    bool registered = ForEachBenchSendType([this, &subscriber](auto typeTag) {
+        using SendT = typename decltype(typeTag)::type;
+        bool ok = ibmw::transport::OnMessage<SendT>(subscriber, [this](const std::shared_ptr<const SendT>& msg) {
+            // Capture recv_ns immediately to keep the gap to the engine
+            // delivery instant tight; defer all bookkeeping until after.
+            uint64_t recvNs = ibmw::common::util::MonotonicNs();
+            if (!msg) {
+                dropped_.fetch_add(1, std::memory_order_relaxed);
+                return;
+            }
+            uint64_t sendNs = ExtractBenchSendNs(*msg);
+            uint32_t seq = ExtractBenchSendSeq(*msg);
+            RecordSample(recvNs, sendNs, seq);
+        });
+        if (!ok) {
+            MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelError, "SubscriberModule: OnMessage<{}> failed",
+                   SendPayloadSizeLabel(SendT::kPayloadBytes));
+            return false;
+        }
+        return true;
+    });
+    if (!registered) {
+        return false;
+    }
+
+    MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelInfo,
+           "SubscriberModule Setup OK: label={} payload_bytes={} ({}) hz={} "
+           "duration_sec={} csv={}",
+           opts_.label, opts_.payloadBytes,
+           SendPayloadSizeLabel(opts_.payloadBytes) ? SendPayloadSizeLabel(opts_.payloadBytes) : "<unsupported>",
+           opts_.hz, opts_.durationSec, opts_.csvPath.empty() ? "<none>" : opts_.csvPath);
+    return true;
+}
+
+bool SubscriberModule::Run()
+{
+    // Nothing to do at Run(): deliveries already flow through the
+    // OnMessage handlers installed in Setup(). No driver pointer needed
+    // -- dds_send_tcp never calls extension-specific APIs.
+    return true;
+}
+
+void SubscriberModule::Stop()
+{
+    bool already = finalized_.exchange(true);
+    if (already) {
+        return;
+    }
+
+    std::lock_guard<std::mutex> lk(stats_mu_);
+    uint64_t received = received_.load();
+    uint64_t dropped = dropped_.load();
+    std::string human = stats_.ToHumanString();
+
+    MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelInfo, "SubscriberModule Stop: received={} dropped={} {}",
+           received, dropped, human);
+
+    if (!opts_.csvPath.empty()) {
+        BenchCsvWriter::FinalizeAndAppend(opts_.csvPath, stats_);
+    }
+}
+
+} // namespace ibmw::samples::transport_benchmark::dds_send_tcp

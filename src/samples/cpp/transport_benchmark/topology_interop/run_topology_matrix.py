@@ -1,6 +1,25 @@
 #!/usr/bin/env python3
+# Copyright (c) 2025-2026 IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
 """Run the four-process ROS2 or DDS topology locally with bounded cleanup."""
-import argparse, json, os, pathlib, signal, subprocess, time
+import argparse
+import json
+import os
+import pathlib
+import signal
+import subprocess
+import time
 
 
 def ticks(pid):
@@ -38,9 +57,12 @@ def main():
     p.add_argument('--cpu-start-seconds', type=float, default=5)
     p.add_argument('--cpu-end-seconds', type=float, default=20)
     a = p.parse_args()
-    if (a.timeout <= 0 or a.hz <= 0 or a.warmup_messages < 0 or
-            a.message_count <= 0 or a.cpu_start_seconds < 0 or
-            a.cpu_end_seconds <= a.cpu_start_seconds):
+    invalid_arguments = (
+        a.timeout <= 0 or a.hz <= 0 or a.warmup_messages < 0 or
+        a.message_count <= 0 or a.cpu_start_seconds < 0 or
+        a.cpu_end_seconds <= a.cpu_start_seconds
+    )
+    if invalid_arguments:
         p.error('timeout and hz must be positive; message counts must be valid')
 
     root = pathlib.Path(a.work).resolve()
@@ -82,8 +104,12 @@ def main():
             if config_dir is not None:
                 cmd += ['--config', str(config_dir / config_name)]
         f = out.open('w')
-        q = subprocess.Popen(cmd, env=base_env, stdout=f, stderr=subprocess.STDOUT,
-                             cwd=pathlib.Path(a.endpoint).resolve().parent)
+        try:
+            q = subprocess.Popen(cmd, env=base_env, stdout=f, stderr=subprocess.STDOUT,
+                                 cwd=pathlib.Path(a.endpoint).resolve().parent)
+        except BaseException:
+            f.close()
+            raise
         procs.append((q, f))
         return q
 

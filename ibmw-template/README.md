@@ -41,20 +41,20 @@ importantly -- **creating your own custom message types from scratch**.
 | # | Demo | Message System | What It Shows |
 |---|------|----------------|---------------|
 | 1 | Minimal module | -- | Module lifecycle (Setup / Run / Stop), pkg + app mode |
-| 2 | DDS Pub/Sub (schema-shipped) | DDS IDL | Reusing IBMW's pre-built `ExampleEventMsg` -- **no `.idl` and no `cdr_impl.cc` needed** |
-| 3 | DDS RPC (schema-shipped) | DDS IDL | Reusing IBMW's pre-built `ExampleService` -- **no `.idl` and no `cdr_impl.cc` needed** |
+| 2 | DDS Pub/Sub (schema-shipped) | DDS IDL | Reusing IBMW's pre-built `ExampleEventMsg` -- **no `.idl` and no `cdr_impl.cpp` needed** |
+| 3 | DDS RPC (schema-shipped) | DDS IDL | Reusing IBMW's pre-built `ExampleService` -- **no `.idl` and no `cdr_impl.cpp` needed** |
 | 4 | ROS2 Pub/Sub | ROS2 msg | Publishing and subscribing with ROS2 message types **(deprecated -- requires rcl)** |
 | 5 | ROS2 RPC | ROS2 srv | ROS2 service-type RPC with generated coroutine server and client **(deprecated -- use Demo 3 DDS RPC instead)** |
 | 6 | JSON Pub/Sub | JSON | Custom C++ structs with JSON serialization, no IDL needed |
 | 7 | JSON RPC | JSON | JSON-based RPC using ServiceBase + ServiceRef::Call |
-| 8 | DDS Pub/Sub (bring-your-own-IDL) | DDS IDL | **Defining your own `.idl` end-to-end**: fastddsgen codegen + hand-written `cdr_impl.cc` + type bridge |
+| 8 | DDS Pub/Sub (bring-your-own-IDL) | DDS IDL | **Defining your own `.idl` end-to-end**: fastddsgen codegen + hand-written `cdr_impl.cpp` + type bridge |
 | - | Extension loading | -- | Loading an IBMW extension (.so plugin) from YAML config |
 
 > **Two DDS workflows.** Demos 2 / 3 show the *schema-shipped* path: when the
 > message type already lives inside an installed IBMW schema package
 > (`ibmw::schema::example_idl_gencode`, `ibmw::schema::example_rpc_gencode`),
 > the CDR serialization object code is shipped inside the package itself, so
-> downstream projects don't write a single line of `cdr_impl.cc`. Demo 8 shows
+> downstream projects don't write a single line of `cdr_impl.cpp`. Demo 8 shows
 > the full *bring-your-own-IDL* path that you need whenever you define a new
 > `.idl` file in your own project.
 
@@ -231,7 +231,7 @@ make -j$(nproc)
 
 | Manual (this template) | ibmw-gen |
 |------------------------|----------|
-| Write module `.h`/`.cc`, CMake targets, YAML configs, type bridges by hand | Declare everything in one `.ibmw.yaml`, generate the rest |
+| Write module `.h`/`.cpp`, CMake targets, YAML configs, type bridges by hand | Declare everything in one `.ibmw.yaml`, generate the rest |
 | Full control over every line | Business logic in `user_code` (or the generated TODO regions) |
 | Good for learning IBMW internals | Good for quickly bootstrapping new projects |
 
@@ -284,7 +284,7 @@ ibmw-template/
     rpc_pkg/ rpc_app/
     my_msg/                    # Demo 8: bring-your-own-IDL
       MyMsg.idl                #   user-defined IDL file
-      my_msg_cdr_impl.cc       #   CDR impl TU (the only place .ipp is compiled)
+      my_msg_cdr_impl.cpp       #   CDR impl TU (the only place .ipp is compiled)
       my_msg_dds_types.h       #   type bridge header
     my_msg_publisher_module/   # Demo 8: publisher
     my_msg_subscriber_module/  # Demo 8: subscriber
@@ -326,7 +326,7 @@ ibmw:
         log_level: INFO
 ```
 
-**Entry point** (`pkg_main.cc`):
+**Entry point** (`pkg_main.cpp`):
 ```cpp
 #include "pkg/pkg_macro.h"
 #include "my_module/my_module.h"
@@ -352,7 +352,7 @@ The string `"MyModule"` **must match** the `name:` in the YAML modules list.
 Your module compiles into a self-contained executable that embeds the IBMW
 engine. No `.so` loading needed.
 
-**Entry point** (`main.cc`):
+**Entry point** (`main.cpp`):
 ```cpp
 #include "cpp/core.h"
 #include "engine/engine.h"
@@ -386,16 +386,16 @@ int32_t main(int32_t argc, char** argv) {
 
 ```cmake
 # Shared module library
-add_library(my_module STATIC src/my_module/my_module.cc)
+add_library(my_module STATIC src/my_module/my_module.cpp)
 target_link_libraries(my_module PUBLIC ibmw::api::cpp)
 set_target_properties(my_module PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
 # Pkg mode (.so plugin)
-add_library(my_module_pkg SHARED src/my_module_pkg/pkg_main.cc)
+add_library(my_module_pkg SHARED src/my_module_pkg/pkg_main.cpp)
 target_link_libraries(my_module_pkg PRIVATE ibmw::api::pkg my_module)
 
 # App mode (executable)
-add_executable(my_app src/my_app/main.cc)
+add_executable(my_app src/my_app/main.cpp)
 target_link_libraries(my_app PRIVATE ibmw::core::engine my_module)
 ```
 
@@ -433,7 +433,7 @@ class MyModule : public ibmw::Module {
 ```
 
 ```cpp
-// my_module.cc
+// my_module.cpp
 #include "my_module/my_module.h"
 
 namespace my_project {
@@ -479,7 +479,7 @@ IBMW supports three distinct serialization systems. You choose per-topic/service
 | **Type name prefix** | `dds:` | `ros2:` | `json:` |
 | **Registration** | `IBMW_DDS_TYPE_NAME` macro | Automatic via rosidl traits | `kTypeName` + `GetJsonMessageTypeSupport` |
 | **Field access** | Getter/setter: `msg.num()` | Direct member: `msg.num` | Direct member: `msg.num` |
-| **Extra files needed** | Type bridge `.h` + CDR impl `.cc` | None | None |
+| **Extra files needed** | Type bridge `.h` + CDR impl `.cpp` | None | None |
 | **Best for** | High-perf, DDS interop | ROS2 ecosystem compat | Rapid prototyping, debugging |
 
 ---
@@ -519,7 +519,7 @@ The full pipeline for DDS IDL types:
 
 - **CdrAux.ipp files** contain inline template functions for CDR
   serialization. To avoid ODR (One Definition Rule) violations, you must
-  compile them in **exactly one** `.cc` file, then link that object to all
+  compile them in **exactly one** `.cpp` file, then link that object to all
   targets using the type. This is the "CDR impl file" pattern.
 
 - **Type bridge header** -- a single `.h` that includes the generated
@@ -594,7 +594,7 @@ If your IDL `#include`s other IDL files, add their directories to
 IBMW_DDS_TYPE_NAME(my_project::RobotPose, "my_project::RobotPose")
 ```
 
-**Step 4: Write the CDR impl file** (`src/robot_pose_cdr_impl.cc`):
+**Step 4: Write the CDR impl file** (`src/robot_pose_cdr_impl.cpp`):
 
 ```cpp
 // Compile CDR serialization for RobotPose.
@@ -605,7 +605,7 @@ IBMW_DDS_TYPE_NAME(my_project::RobotPose, "my_project::RobotPose")
 **Step 5: CMake library for the CDR impl**:
 
 ```cmake
-add_library(robot_pose_cdr STATIC src/robot_pose_cdr_impl.cc)
+add_library(robot_pose_cdr STATIC src/robot_pose_cdr_impl.cpp)
 target_include_directories(robot_pose_cdr
   PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src>)
 set_target_properties(robot_pose_cdr PROPERTIES POSITION_INDEPENDENT_CODE ON)
@@ -690,7 +690,7 @@ add_dds_idl_gencode_target(
   DEPENDENCIES robot_pose_idl_gencode
 )
 
-# Then: generate RPC wrappers (reads the YAML, produces .ibmw_rpc.dds.h/.cc)
+# Then: generate RPC wrappers (reads the YAML, produces .ibmw_rpc.dds.h/.cpp)
 add_dds_idl_rpc_gencode_target(
   TARGET_NAME     my_service_rpc_gencode
   SERVICE_FILE    ${CMAKE_CURRENT_SOURCE_DIR}/idl/MyService.yaml
@@ -760,12 +760,12 @@ IBMW_DDS_TYPE_NAME(ibmw::protocols::example::ExampleEventMsg,
                     "my_project::ExampleEventMsg")
 ```
 
-> **Where is `cdr_impl.cc`?** Demos 2 and 3 reuse IBMW's own schema packages
+> **Where is `cdr_impl.cpp`?** Demos 2 and 3 reuse IBMW's own schema packages
 > (`ibmw::schema::example_idl_gencode` and `ibmw::schema::example_rpc_gencode`).
 > When IBMW was built, those packages internally compiled their own CDR
 > wrapper translation units and shipped the resulting object code inside the
 > installed static archive. Therefore this template **does not** need a
-> per-type `cdr_impl.cc` file for the example types -- linking against the
+> per-type `cdr_impl.cpp` file for the example types -- linking against the
 > schema target is enough. See [Demo 8](#demo-8-dds-pubsub-with-your-own-idl)
 > for the full *bring-your-own-IDL* workflow where you do write one.
 
@@ -901,7 +901,7 @@ Use [`cfg/rpc_app.yaml`](cfg/rpc_app.yaml) as the maintained app configuration.
  .srv file
    |  ros2_gen_ibmw_cpp_rpc.py  (IBMW tool)
    v
- RosTestRpc.ibmw_rpc.srv.h / .cc
+ RosTestRpc.ibmw_rpc.srv.h / .cpp
    |
    v
  ibmw::schema::example_ros2_ibmw_rpc_gencode  (CMake target)
@@ -1285,7 +1285,7 @@ Use [`cfg/json_rpc_app.yaml`](cfg/json_rpc_app.yaml) as the maintained app confi
 Demos 2 and 3 deliberately *avoided* writing any new IDL or CDR plumbing --
 they just consume `ibmw::schema::example_idl_gencode`, which already
 contains the compiled CDR code. **Demo 8 is the opposite end of the
-spectrum**: it shows the complete `.idl` -> `cdr_impl.cc` -> CMake -> module
+spectrum**: it shows the complete `.idl` -> `cdr_impl.cpp` -> CMake -> module
 chain that you need every time you introduce a brand-new message type in
 your own project.
 
@@ -1294,7 +1294,7 @@ your own project.
 ```
 src/my_msg/
   MyMsg.idl                 # Your IDL definition
-  my_msg_cdr_impl.cc        # The single CDR translation unit (ODR-safe)
+  my_msg_cdr_impl.cpp        # The single CDR translation unit (ODR-safe)
   my_msg_dds_types.h        # Type bridge: includes generated headers + IBMW_DDS_TYPE_NAME
 
 src/my_msg_publisher_module/   # Sends MyMsg every second
@@ -1317,7 +1317,7 @@ module my_project {
 };
 ```
 
-### Step 2 -- Write the CDR impl translation unit (`src/my_msg/my_msg_cdr_impl.cc`)
+### Step 2 -- Write the CDR impl translation unit (`src/my_msg/my_msg_cdr_impl.cpp`)
 
 ```cpp
 // Compile MyMsg's CDR serialization in exactly ONE translation unit
@@ -1358,7 +1358,7 @@ add_dds_idl_gencode_target(
 ibmw_add_dds_messages(
   TARGET       my_msg_dds
   IDL_TARGETS  my_msg_idl_gencode
-  CDR_IMPLS    ${CMAKE_CURRENT_SOURCE_DIR}/src/my_msg/my_msg_cdr_impl.cc
+  CDR_IMPLS    ${CMAKE_CURRENT_SOURCE_DIR}/src/my_msg/my_msg_cdr_impl.cpp
 )
 
 # 4c. Modules just link the message library.
@@ -1374,12 +1374,12 @@ target_link_libraries(my_msg_subscriber_module PUBLIC ibmw::api::cpp my_msg_dds)
 >   forwarding target.
 > * **Bring-your-own-IDL (mode 2)** -- pass `CDR_IMPLS <files...>` whenever
 >   you introduce a new IDL in your own project. The helper compiles those
->   `.cc` files into a `STATIC` archive that bundles the CDR code and the
+>   `.cpp` files into a `STATIC` archive that bundles the CDR code and the
 >   generated IDL types together. Demo 8 uses this mode.
 
 ### Step 5 -- Use `MyMsg` in your modules
 
-Publisher (`src/my_msg_publisher_module/my_msg_publisher_module.cc`):
+Publisher (`src/my_msg_publisher_module/my_msg_publisher_module.cpp`):
 
 ```cpp
 #include "my_msg/my_msg_dds_types.h"
@@ -1393,7 +1393,7 @@ msg.values({1, 2, 3});
 ibmw::transport::Send(publisher_, msg);
 ```
 
-Subscriber (`src/my_msg_subscriber_module/my_msg_subscriber_module.cc`):
+Subscriber (`src/my_msg_subscriber_module/my_msg_subscriber_module.cpp`):
 
 ```cpp
 auto sub = core_.GetTransport().GetSubscriber("my_msg_topic");
@@ -1682,4 +1682,4 @@ cmake --build --preset release
 
 ## License
 
-Copyright (c) 2025-2026, IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame. All rights reserved.
+Copyright (c) 2025-2026 IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame. All rights reserved.

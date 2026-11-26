@@ -1,10 +1,20 @@
-# Copyright (c) 2025-2026, IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
-# All rights reserved.
+# Copyright (c) 2025-2026 IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
 
 include(AddWerror)
 
 if(IBMW_BUILD_RETAINED_LOAN_E2E)
-  add_executable(retained_loan_e2e retained_loan_e2e.cc)
+  add_executable(retained_loan_e2e retained_loan_e2e.cpp)
 
   target_link_libraries(retained_loan_e2e PRIVATE
     ibmw::core::engine
@@ -41,7 +51,7 @@ if(IBMW_BUILD_SHM_RETAINED_LOAN_E2E)
   # The same workloads on the self-developed shm driver: shm_ext is linked in
   # directly (ShmBus + ShmTransportDriver), no RouDi. IBMW_SHM_ROOT and
   # IBMW_SHM_DOMAIN select the discovery root of a run.
-  add_executable(shm_retained_loan_e2e retained_loan_e2e.cc)
+  add_executable(shm_retained_loan_e2e retained_loan_e2e.cpp)
   target_compile_definitions(shm_retained_loan_e2e PRIVATE IBMW_RETAINED_E2E_SHM)
   target_link_libraries(shm_retained_loan_e2e PRIVATE
     ibmw::core::engine

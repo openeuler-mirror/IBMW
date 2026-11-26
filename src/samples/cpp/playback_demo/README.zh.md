@@ -14,10 +14,10 @@ type 均为 `cdr`。
 ## 核心代码
 
 - [subscriber_module.h](./managed/subscriber_module/subscriber_module.h)
-- [subscriber_module.cc](./managed/subscriber_module/subscriber_module.cc)
+- [subscriber_module.cpp](./managed/subscriber_module/subscriber_module.cpp)
 - [playback_demo_subscriber.h](./generated/playback_demo_subscriber.h)
-- [playback_demo_subscriber.cc](./generated/playback_demo_subscriber.cc)
-- [pkg_main.cc](./package/playback_demo_pkg/pkg_main.cc)
+- [playback_demo_subscriber.cpp](./generated/playback_demo_subscriber.cpp)
+- [pkg_main.cpp](./package/playback_demo_pkg/pkg_main.cpp)
 
 ## 配置和 Bag
 
@@ -54,7 +54,7 @@ cmake --build build-playback-demo \
 `minimal` preset 提供 Runtime 的基础配置，后面的选项只打开本 demo 需要的 Examples、
 Protocols、DDS 和 record/playback extension，不要求 ROS2、Iceoryx 或 MQTT。聚合目标会
 重新构建 `ibmw`、DDS extension、record/playback extension、TypeSupport 和 subscriber
-package，并把配置、脚本及预置 bag 复制到构建目录。运行过程不依赖其他 build 目录中
+package，并把配置、脚本及预置 bag 复制到构建目录。运行过程不依赖别的 build 目录中
 的产物。
 
 ## 运行

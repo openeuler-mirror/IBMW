@@ -1,11 +1,24 @@
 #!/usr/bin/env python3
-# Copyright (c) 2025-2026, IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
+# Copyright (c) 2025-2026 IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
 """Validate IBMW public documentation links, authorities, and repository policy."""
 
 from __future__ import annotations
 
 import argparse
 import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -68,8 +81,11 @@ INLINE_CODE = re.compile(r"(`+)(.*?)\1")
 
 
 def git(repo: Path, args: list[str]) -> subprocess.CompletedProcess[str]:
+    executable = shutil.which("git")
+    if executable is None:
+        raise FileNotFoundError("git is not on PATH")
     return subprocess.run(
-        ["git", "-C", str(repo), *args],
+        [executable, "-C", str(repo), *args],
         capture_output=True,
         text=True,
         check=False,
@@ -90,7 +106,7 @@ def markdown_files(repo: Path) -> tuple[list[Path], list[str]]:
 def link_destination(raw: str) -> str:
     value = raw.strip()
     if value.startswith("<") and ">" in value:
-        return value[1 : value.index(">")]
+        return value[1: value.index(">")]
     return value.split(maxsplit=1)[0] if value else ""
 
 

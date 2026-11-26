@@ -1,5 +1,17 @@
-// Copyright (c) 2025-2026, IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
-// All rights reserved.
+/*
+ * Copyright (c) 2025-2026 IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 
 #pragma once
 
@@ -21,10 +33,10 @@
 // Calls from other DSOs into Start()/Finish() (two per co_await): GCC's noplt
 // calls through the GOT directly instead of through a PLT stub.
 #if defined(__has_attribute)
-  #if __has_attribute(noplt)
-    #define IBMW_SELFDEV_CORO_NOPLT __attribute__((noplt))
-  #endif
+#if __has_attribute(noplt)
+#define IBMW_SELFDEV_CORO_NOPLT __attribute__((noplt))
+#endif
 #endif
 #if !defined(IBMW_SELFDEV_CORO_NOPLT)
-  #define IBMW_SELFDEV_CORO_NOPLT
+#define IBMW_SELFDEV_CORO_NOPLT
 #endif

@@ -1,5 +1,17 @@
-// Copyright (c) 2025-2026, IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
-// All rights reserved.
+/*
+ * Copyright (c) 2025-2026 IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 
 #pragma once
 
@@ -13,7 +25,7 @@ namespace loaned_msg_compat = eprosima::fastdds::dds;
 namespace loaned_msg_compat {
 using ReturnCode_t = eprosima::fastrtps::types::ReturnCode_t;
 constexpr auto RETCODE_OK = eprosima::fastrtps::types::ReturnCode_t::RETCODE_OK;
-}  // namespace loaned_msg_compat
+} // namespace loaned_msg_compat
 #endif
 
 namespace ibmw::extensions::dds_extension {
@@ -23,62 +35,58 @@ namespace ibmw::extensions::dds_extension {
 // ============================================================================
 
 template <typename MsgType>
-LoanedMessage<MsgType> BorrowLoanedMessage(
-    eprosima::fastdds::dds::DataWriter* writer,
-    const std::string& topic_name,
-    bool is_plain,
-    const ZeroCopyConfig& config) {
-
-  // COMPAT mode: always use heap
-  if (config.mode == ZeroCopyConfig::Mode::COMPAT) {
-    MsgType* fallback = new (std::nothrow) MsgType();
-    if (fallback == nullptr) {
-      return LoanedMessage<MsgType>(nullptr, is_plain, "Failed to allocate fallback memory");
+LoanedMessage<MsgType> BorrowLoanedMessage(eprosima::fastdds::dds::DataWriter* writer, const std::string& topicName,
+                                           bool isPlain, const ZeroCopyConfig& config)
+{
+    // COMPAT mode: always use heap
+    if (config.mode == ZeroCopyConfig::Mode::COMPAT) {
+        MsgType* fallback = new (std::nothrow) MsgType();
+        if (fallback == nullptr) {
+            return LoanedMessage<MsgType>(nullptr, isPlain, "Failed to allocate fallback memory");
+        }
+        return LoanedMessage<MsgType>(fallback, isPlain, "", writer);
     }
-    return LoanedMessage<MsgType>(fallback, is_plain, "", writer);
-  }
 
-  // Non-plain type cannot use loan
-  if (!is_plain) {
+    // Non-plain type cannot use loan
+    if (!isPlain) {
+        if (config.mode == ZeroCopyConfig::Mode::STRICT) {
+            return LoanedMessage<MsgType>(nullptr, isPlain, "STRICT mode but type is not Plain");
+        }
+        MsgType* fallback = new (std::nothrow) MsgType();
+        if (fallback == nullptr) {
+            return LoanedMessage<MsgType>(nullptr, isPlain, "Failed to allocate fallback memory");
+        }
+        return LoanedMessage<MsgType>(fallback, isPlain, "Non-Plain type, using fallback", writer);
+    }
+
+    // Try loan from DDS
+    if (writer == nullptr) {
+        if (config.mode == ZeroCopyConfig::Mode::STRICT) {
+            return LoanedMessage<MsgType>(nullptr, isPlain, "DataWriter is null");
+        }
+        MsgType* fallback = new (std::nothrow) MsgType();
+        if (fallback == nullptr) {
+            return LoanedMessage<MsgType>(nullptr, isPlain, "Failed to allocate fallback memory");
+        }
+        return LoanedMessage<MsgType>(fallback, isPlain, "DataWriter is null, using fallback");
+    }
+
+    void* loanedPtr = nullptr;
+    auto ret = writer->loan_sample(loanedPtr);
+    if (ret == loaned_msg_compat::RETCODE_OK && loanedPtr != nullptr) {
+        return LoanedMessage<MsgType>(loanedPtr, writer, isPlain);
+    }
+
+    // Loan failed
     if (config.mode == ZeroCopyConfig::Mode::STRICT) {
-      return LoanedMessage<MsgType>(nullptr, is_plain, "STRICT mode but type is not Plain");
+        return LoanedMessage<MsgType>(nullptr, isPlain, "Failed to loan sample from DDS");
     }
+
     MsgType* fallback = new (std::nothrow) MsgType();
     if (fallback == nullptr) {
-      return LoanedMessage<MsgType>(nullptr, is_plain, "Failed to allocate fallback memory");
+        return LoanedMessage<MsgType>(nullptr, isPlain, "Failed to allocate fallback memory");
     }
-    return LoanedMessage<MsgType>(fallback, is_plain, "Non-Plain type, using fallback", writer);
-  }
-
-  // Try loan from DDS
-  if (writer == nullptr) {
-    if (config.mode == ZeroCopyConfig::Mode::STRICT) {
-      return LoanedMessage<MsgType>(nullptr, is_plain, "DataWriter is null");
-    }
-    MsgType* fallback = new (std::nothrow) MsgType();
-    if (fallback == nullptr) {
-      return LoanedMessage<MsgType>(nullptr, is_plain, "Failed to allocate fallback memory");
-    }
-    return LoanedMessage<MsgType>(fallback, is_plain, "DataWriter is null, using fallback");
-  }
-
-  void* loaned_ptr = nullptr;
-  auto ret = writer->loan_sample(loaned_ptr);
-
-  if (ret == loaned_msg_compat::RETCODE_OK && loaned_ptr != nullptr) {
-    return LoanedMessage<MsgType>(loaned_ptr, writer, is_plain);
-  }
-
-  // Loan failed
-  if (config.mode == ZeroCopyConfig::Mode::STRICT) {
-    return LoanedMessage<MsgType>(nullptr, is_plain, "Failed to loan sample from DDS");
-  }
-
-  MsgType* fallback = new (std::nothrow) MsgType();
-  if (fallback == nullptr) {
-    return LoanedMessage<MsgType>(nullptr, is_plain, "Failed to allocate fallback memory");
-  }
-  return LoanedMessage<MsgType>(fallback, is_plain, "Loan failed, using fallback", writer);
+    return LoanedMessage<MsgType>(fallback, isPlain, "Loan failed, using fallback", writer);
 }
 
 // ============================================================================
@@ -86,11 +94,12 @@ LoanedMessage<MsgType> BorrowLoanedMessage(
 // ============================================================================
 
 template <typename MsgType>
-bool CanLoanMessages(
-    eprosima::fastdds::dds::DataWriter* writer,
-    bool is_plain) {
-  if (writer == nullptr) return false;
-  return is_plain;
+bool CanLoanMessages(eprosima::fastdds::dds::DataWriter* writer, bool isPlain)
+{
+    if (writer == nullptr) {
+        return false;
+    }
+    return isPlain;
 }
 
 // ============================================================================
@@ -98,32 +107,37 @@ bool CanLoanMessages(
 // ============================================================================
 
 template <typename MsgType>
-bool SendLoaned(LoanedMessage<MsgType>&& loaned) {
-  if (!loaned.is_valid()) return false;
-
-  void* msg_ptr = loaned.GetRawPointer();
-  bool is_loaned = loaned.IsLoaned();
-  auto* writer = loaned.GetWriter();
-
-  loaned.MarkPublished();
-
-  if (is_loaned && writer != nullptr) {
-    bool success = fastdds_compat::Write(writer, msg_ptr);
-    if (success) return true;
-    writer->discard_loan(msg_ptr);
-    return false;
-  } else {
-    if (writer != nullptr) {
-      bool success = fastdds_compat::Write(writer, msg_ptr);
-      delete static_cast<MsgType*>(msg_ptr);
-      return success;
-    } else {
-      if (msg_ptr != nullptr) {
-        delete static_cast<MsgType*>(msg_ptr);
-      }
-      return false;
+bool SendLoaned(LoanedMessage<MsgType>&& loaned)
+{
+    if (!loaned.is_valid()) {
+        return false;
     }
-  }
+
+    void* msgPtr = loaned.GetRawPointer();
+    bool isLoaned = loaned.IsLoaned();
+    auto* writer = loaned.GetWriter();
+
+    loaned.MarkPublished();
+
+    if (isLoaned && writer != nullptr) {
+        bool success = fastdds_compat::Write(writer, msgPtr);
+        if (success) {
+            return true;
+        }
+        writer->discard_loan(msgPtr);
+        return false;
+    } else {
+        if (writer != nullptr) {
+            bool success = fastdds_compat::Write(writer, msgPtr);
+            delete static_cast<MsgType*>(msgPtr);
+            return success;
+        } else {
+            if (msgPtr != nullptr) {
+                delete static_cast<MsgType*>(msgPtr);
+            }
+            return false;
+        }
+    }
 }
 
-}  // namespace ibmw::extensions::dds_extension
+} // namespace ibmw::extensions::dds_extension

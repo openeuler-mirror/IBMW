@@ -284,15 +284,15 @@ ibmw::ros2::transport::Subscribe<std_msgs::msg::String>(
 本 demo 也可以通过 `ibmw-gen` 从
 [`ros2_interop_demo.ibmw.yaml`](./ros2_interop_demo.ibmw.yaml) 定义生成。
 
-### ibmw-gen 生成 vs 你自己写
+### ibmw-gen 生成 vs 手写
 
-| 生成（自动） | 你自己写 |
+| 生成（自动） | 手写 |
 |-------------------|-----------|
-| `CMakeLists.txt` —— 含 ros2_types_impl + whole-archive 链接的构建系统 | `publisher_module.cc` —— ROS2 publish 逻辑（RegisterSendType + Send） |
-| `cfg/ros2_interop_app.yaml` —— pub+sub 合并配置（含 DDS ROS2 兼容） | `subscriber_module.cc` —— ROS2 subscribe 回调（OnMessage） |
+| `CMakeLists.txt` —— 含 ros2_types_impl + whole-archive 链接的构建系统 | `publisher_module.cpp` —— ROS2 publish 逻辑（RegisterSendType + Send） |
+| `cfg/ros2_interop_app.yaml` —— pub+sub 合并配置（含 DDS ROS2 兼容） | `subscriber_module.cpp` —— ROS2 subscribe 回调（OnMessage） |
 | `cfg/ros2_pub_only_app.yaml`、`cfg/ros2_sub_only_app.yaml` | Module `.h` 头文件 |
 | `cfg/ros2_interop_pkg.yaml` —— Pkg 模式配置 | |
-| `src/ros2_interop_app/main.cc`、`src/*_pkg/pkg_main.cc` | |
+| `src/ros2_interop_app/main.cpp`、`src/*_pkg/pkg_main.cpp` | |
 
 ### 生成、构建、运行
 

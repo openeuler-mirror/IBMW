@@ -1,5 +1,17 @@
-// Copyright (c) 2025-2026, IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
-// All rights reserved.
+/*
+ * Copyright (c) 2025-2026 IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 
 #include <pthread.h>
 #include <signal.h>
@@ -62,17 +74,22 @@ using Fibonacci = example_interfaces::action::Fibonacci;
 using Traits = ibmw::action::ActionTraits<Fibonacci>;
 namespace action_common = ibmw::samples::ros2_action_fibonacci;
 
+// Period of the goal execution loop and of the goal status publisher.
+constexpr std::chrono::milliseconds EXECUTE_TICK_PERIOD{100};
+constexpr std::chrono::milliseconds STATUS_PUBLISH_PERIOD{500};
+
 template <typename T>
 using UuidMap = std::unordered_map<std::string, T>;
 
-builtin_interfaces::msg::Time NowTime() {
-  const auto now = SystemClock::now().time_since_epoch();
-  const auto seconds = std::chrono::duration_cast<std::chrono::seconds>(now);
-  const auto nanoseconds = std::chrono::duration_cast<std::chrono::nanoseconds>(now - seconds);
-  builtin_interfaces::msg::Time stamp;
-  stamp.sec = static_cast<int32_t>(seconds.count());
-  stamp.nanosec = static_cast<uint32_t>(nanoseconds.count());
-  return stamp;
+builtin_interfaces::msg::Time NowTime()
+{
+    const auto now = SystemClock::now().time_since_epoch();
+    const auto seconds = std::chrono::duration_cast<std::chrono::seconds>(now);
+    const auto nanoseconds = std::chrono::duration_cast<std::chrono::nanoseconds>(now - seconds);
+    builtin_interfaces::msg::Time stamp;
+    stamp.sec = static_cast<int32_t>(seconds.count());
+    stamp.nanosec = static_cast<uint32_t>(nanoseconds.count());
+    return stamp;
 }
 
 class FibonacciActionServer;
@@ -81,364 +98,380 @@ template <typename ReqT>
 using ServiceListener = action_server::ServiceListener<FibonacciActionServer, ReqT>;
 
 struct PendingResult {
-  rtps::SampleIdentity identity;
+    rtps::SampleIdentity identity;
 };
 
 using Runtime = action_common::FibonacciActionServerRuntime<unique_identifier_msgs::msg::UUID,
-                                                            builtin_interfaces::msg::Time,
-                                                            PendingResult,
-                                                            Clock>;
+                                                            builtin_interfaces::msg::Time, PendingResult, Clock>;
 
 class FibonacciActionServer {
- public:
-  FibonacciActionServer() = default;
-  ~FibonacciActionServer() { Stop(); }
+public:
+    FibonacciActionServer() = default;
+    ~FibonacciActionServer() { Stop(); }
 
-  bool Start(uint32_t domain_id) {
-    dds::DomainParticipantQos pqos;
-    pqos.name("ibmw_fibonacci_action_dds_server");
-    participant_ = dds::DomainParticipantFactory::get_instance()->create_participant(domain_id, pqos);
-    if (participant_ == nullptr) {
-      std::cerr << "[FAIL] create_participant failed" << std::endl;
-      return false;
-    }
-    publisher_ = participant_->create_publisher(dds::PUBLISHER_QOS_DEFAULT);
-    subscriber_ = participant_->create_subscriber(dds::SUBSCRIBER_QOS_DEFAULT);
-    if (publisher_ == nullptr || subscriber_ == nullptr) {
-      std::cerr << "[FAIL] create publisher/subscriber failed" << std::endl;
-      return false;
-    }
-
-    const auto endpoint_names = action_common::MakeEndpointNames("/fibonacci");
-    if (!CreateService<Traits::SendGoalRequest, Traits::SendGoalResponse>(
-            endpoint_names.send_goal_request, endpoint_names.send_goal_reply, send_goal_,
-            &FibonacciActionServer::OnSendGoal)) {
-      return false;
-    }
-    if (!CreateService<Traits::GetResultRequest, Traits::GetResultResponse>(
-            endpoint_names.get_result_request, endpoint_names.get_result_reply, get_result_,
-            &FibonacciActionServer::OnGetResult)) {
-      return false;
-    }
-    if (!CreateService<action_msgs::srv::CancelGoal::Request, action_msgs::srv::CancelGoal::Response>(
-            endpoint_names.cancel_goal_request, endpoint_names.cancel_goal_reply, cancel_goal_,
-            &FibonacciActionServer::OnCancelGoal)) {
-      return false;
-    }
-    if (!CreatePublisher<Traits::FeedbackMessage>(endpoint_names.feedback,
-                                                           action_common::FeedbackQosProfile(), feedback_topic_,
-                                                           feedback_writer_)) {
-      return false;
-    }
-    if (!CreatePublisher<action_msgs::msg::GoalStatusArray>(endpoint_names.status,
-                                                            action_common::StatusQosProfile(), status_topic_,
-                                                            status_writer_)) {
-      return false;
-    }
-
-    status_thread_ = std::thread([this] { StatusLoop(); });
-    std::cout << "[PASS] DDS-only Fibonacci action server started for /fibonacci" << std::endl;
-    return true;
-  }
-
-  void Stop() {
-    stopping_.store(true);
-    status_cv_.notify_all();
-    if (status_thread_.joinable()) {
-      status_thread_.join();
-    }
-    std::vector<std::thread> workers;
+    bool Start(uint32_t domainId)
     {
-      std::lock_guard<std::mutex> lock(mutex_);
-      runtime_.RequestStopAll();
-      for (auto& [_, worker] : workers_) {
-        if (worker.joinable()) {
-          workers.push_back(std::move(worker));
+        dds::DomainParticipantQos pqos;
+        pqos.name("ibmw_fibonacci_action_dds_server");
+        participant_ = dds::DomainParticipantFactory::get_instance()->create_participant(domainId, pqos);
+        if (participant_ == nullptr) {
+            std::cerr << "[FAIL] create_participant failed" << std::endl;
+            return false;
         }
-      }
-      workers_.clear();
-    }
-    for (auto& worker : workers) {
-      if (worker.joinable()) {
-        worker.join();
-      }
-    }
-
-    if (participant_ != nullptr) {
-      dds::DomainParticipantFactory::get_instance()->delete_participant(participant_);
-      participant_ = nullptr;
-      publisher_ = nullptr;
-      subscriber_ = nullptr;
-    }
-  }
-
-  void OnSendGoal(const Traits::SendGoalRequest& request,
-                  const rtps::SampleIdentity& identity) {
-    Traits::SendGoalResponse response;
-    response.accepted = false;
-    response.stamp = NowTime();
-    bool publish_status = false;
-    {
-      std::lock_guard<std::mutex> lock(mutex_);
-      const auto decision = runtime_.AcceptGoal(request.goal_id, response.stamp, request.goal.order);
-      if (decision.accepted) {
-        workers_[decision.key] = std::thread([this, key = decision.key] { ExecuteGoal(key); });
-        response.accepted = true;
-        publish_status = true;
-      } else if (decision.failure == action_common::GoalAcceptanceFailure::kInvalidOrder) {
-        std::cerr << "[WARN] Rejecting goal with unsupported order=" << request.goal.order
-                  << " (allowed range: 1.." << action_common::kMaxFibonacciOrder << ")" << std::endl;
-        publish_status = true;
-      } else if (decision.failure == action_common::GoalAcceptanceFailure::kDuplicateGoal) {
-        std::cerr << "[WARN] Rejecting duplicate goal id" << std::endl;
-      } else if (decision.failure == action_common::GoalAcceptanceFailure::kCapacityFull) {
-        std::cerr << "[WARN] Rejecting goal because proof server capacity is full" << std::endl;
-      }
-    }
-
-    WriteResponse(send_goal_.writer, response, identity);
-    if (publish_status) {
-      PublishStatus();
-    }
-  }
-
-  void OnGetResult(const Traits::GetResultRequest& request,
-                   const rtps::SampleIdentity& identity) {
-    std::optional<Traits::GetResultResponse> response;
-    {
-      std::lock_guard<std::mutex> lock(mutex_);
-      const auto decision = runtime_.GetResult(request.goal_id, PendingResult{identity});
-      if (decision.immediate) {
-        if (decision.queue_full) {
-          std::cerr << "[WARN] GetResult pending queue is full; returning STATUS_UNKNOWN" << std::endl;
+        publisher_ = participant_->create_publisher(dds::PUBLISHER_QOS_DEFAULT);
+        subscriber_ = participant_->create_subscriber(dds::SUBSCRIBER_QOS_DEFAULT);
+        if (publisher_ == nullptr || subscriber_ == nullptr) {
+            std::cerr << "[FAIL] create publisher/subscriber failed" << std::endl;
+            return false;
         }
-        response = MakeResultResponse(decision.status, decision.sequence);
-      }
-    }
-    if (response.has_value()) {
-      WriteResponse(get_result_.writer, *response, identity);
-    }
-  }
 
-  void OnCancelGoal(const action_msgs::srv::CancelGoal::Request& request,
-                    const rtps::SampleIdentity& identity) {
-    action_msgs::srv::CancelGoal::Response response;
-
-    {
-      std::lock_guard<std::mutex> lock(mutex_);
-      const auto decision = runtime_.CancelGoal(request.goal_info.goal_id, request.goal_info.stamp);
-      response.return_code = decision.return_code;
-      for (const auto& goal : decision.goals_canceling) {
-        action_msgs::msg::GoalInfo info;
-        info.goal_id = goal.goal_id;
-        info.stamp = goal.stamp;
-        response.goals_canceling.push_back(info);
-      }
-    }
-
-    WriteResponse(cancel_goal_.writer, response, identity);
-    PublishStatus();
-  }
-
- private:
-  template <typename ReqT, typename RspT>
-  using ServiceEndpoint = action_server::ServiceEndpoint<FibonacciActionServer, ReqT, RspT>;
-
-  template <typename ReqT, typename RspT>
-  bool CreateService(const std::string& req_topic_name, const std::string& rsp_topic_name,
-                     ServiceEndpoint<ReqT, RspT>& endpoint,
-                     void (FibonacciActionServer::*handler)(const ReqT&, const rtps::SampleIdentity&)) {
-    return action_server::CreateService<FibonacciActionServer, ReqT, RspT>(
-        participant_, publisher_, subscriber_, req_topic_name, rsp_topic_name, endpoint, *this, handler);
-  }
-
-  template <typename MsgT>
-  bool CreatePublisher(const std::string& topic_name, const action_common::EndpointQosProfile& qos_profile,
-                       dds::Topic*& topic,
-                       dds::DataWriter*& writer) {
-    return action_server::CreatePublisher<MsgT>(participant_, publisher_, topic_name, qos_profile,
-                                                owned_types_, topic, writer);
-  }
-
-  template <typename RspT>
-  void WriteResponse(dds::DataWriter* writer, RspT& response, const rtps::SampleIdentity& identity) {
-    action_server::WriteResponse(writer, response, identity);
-  }
-
-  static Traits::GetResultResponse MakeResultResponse(int8_t status,
-                                                      const std::vector<int32_t>& sequence) {
-    Traits::GetResultResponse response;
-    response.status = status;
-    response.result.sequence = sequence;
-    return response;
-  }
-
-  void ExecuteGoal(const std::string key) {
-    {
-      std::lock_guard<std::mutex> lock(mutex_);
-      if (!runtime_.StartExecuting(key)) {
-        return;
-      }
-    }
-    PublishStatus();
-    PublishFeedback(key);
-
-    while (!stopping_.load()) {
-      std::this_thread::sleep_for(std::chrono::milliseconds(100));
-      std::vector<PendingResult> pending;
-      std::vector<int32_t> final_sequence;
-      int8_t final_status = action_msgs::msg::GoalStatus::STATUS_UNKNOWN;
-      bool terminal = false;
-      {
-        std::lock_guard<std::mutex> lock(mutex_);
-        const auto transition = runtime_.AdvanceExecution(key, Clock::now());
-        if (!transition.found) {
-          return;
+        const auto endpointNames = action_common::MakeEndpointNames("/fibonacci");
+        if (!CreateService<Traits::SendGoalRequest, Traits::SendGoalResponse>(endpointNames.send_goal_request,
+                                                                              endpointNames.send_goal_reply, sendGoal_,
+                                                                              &FibonacciActionServer::OnSendGoal)) {
+            return false;
         }
-        if (transition.terminal) {
-          terminal = true;
-          pending = std::move(transition.pending_results);
-          final_sequence = transition.final_sequence;
-          final_status = transition.final_status;
+        if (!CreateService<Traits::GetResultRequest, Traits::GetResultResponse>(
+                endpointNames.get_result_request, endpointNames.get_result_reply, getResult_,
+                &FibonacciActionServer::OnGetResult)) {
+            return false;
         }
-      }
-      PublishFeedback(key);
-      PublishStatus();
-      if (terminal) {
-        auto response = MakeResultResponse(final_status, final_sequence);
-        for (const auto& pending_result : pending) {
-          WriteResponse(get_result_.writer, response, pending_result.identity);
+        if (!CreateService<action_msgs::srv::CancelGoal::Request, action_msgs::srv::CancelGoal::Response>(
+                endpointNames.cancel_goal_request, endpointNames.cancel_goal_reply, cancelGoal_,
+                &FibonacciActionServer::OnCancelGoal)) {
+            return false;
         }
-        return;
-      }
-    }
-  }
+        if (!CreatePublisher<Traits::FeedbackMessage>(endpointNames.feedback, action_common::FeedbackQosProfile(),
+                                                      feedbackTopic_, feedbackWriter_)) {
+            return false;
+        }
+        if (!CreatePublisher<action_msgs::msg::GoalStatusArray>(endpointNames.status, action_common::StatusQosProfile(),
+                                                                statusTopic_, statusWriter_)) {
+            return false;
+        }
 
-  void PublishFeedback(const std::string& key) {
-    Traits::FeedbackMessage message;
+        statusThread_ = std::thread([this] { StatusLoop(); });
+        std::cout << "[PASS] DDS-only Fibonacci action server started for /fibonacci" << std::endl;
+        return true;
+    }
+
+    void Stop()
     {
-      std::lock_guard<std::mutex> lock(mutex_);
-      const auto snapshot = runtime_.SnapshotFeedback(key);
-      if (!snapshot.has_value()) {
-        return;
-      }
-      message.goal_id = snapshot->goal_id;
-      message.feedback.sequence = snapshot->sequence;
-    }
-    feedback_writer_->write(&message);
-  }
-
-  void PublishStatus() {
-    action_msgs::msg::GoalStatusArray array;
-    const auto now = Clock::now();
-    std::vector<std::thread> retained_workers;
-    {
-      std::lock_guard<std::mutex> lock(mutex_);
-      const auto snapshot = runtime_.SnapshotStatusAndPrune(now, std::chrono::seconds(60));
-      for (const auto& key : snapshot.pruned_keys) {
-        auto worker_it = workers_.find(key);
-        if (worker_it != workers_.end()) {
-          if (worker_it->second.joinable()) {
-            retained_workers.push_back(std::move(worker_it->second));
-          }
-          workers_.erase(worker_it);
+        stopping_.store(true);
+        statusCv_.notify_all();
+        if (statusThread_.joinable()) {
+            statusThread_.join();
         }
-      }
-      for (const auto& entry : snapshot.status_list) {
-        action_msgs::msg::GoalStatus status;
-        status.goal_info.goal_id = entry.goal_id;
-        status.goal_info.stamp = entry.stamp;
-        status.status = entry.status;
-        array.status_list.push_back(status);
-      }
-    }
-    for (auto& worker : retained_workers) {
-      if (worker.joinable()) {
-        worker.join();
-      }
-    }
-    status_writer_->write(&array);
-    status_cv_.notify_all();
-  }
+        std::vector<std::thread> workers;
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            runtime_.RequestStopAll();
+            for (auto& [_, worker] : workers_) {
+                if (worker.joinable()) {
+                    workers.push_back(std::move(worker));
+                }
+            }
+            workers_.clear();
+        }
+        for (auto& worker : workers) {
+            if (worker.joinable()) {
+                worker.join();
+            }
+        }
 
-  void StatusLoop() {
-    while (!stopping_.load()) {
-      PublishStatus();
-      std::unique_lock<std::mutex> lock(status_mutex_);
-      status_cv_.wait_for(lock, std::chrono::milliseconds(500), [this] { return stopping_.load(); });
+        if (participant_ != nullptr) {
+            dds::DomainParticipantFactory::get_instance()->delete_participant(participant_);
+            participant_ = nullptr;
+            publisher_ = nullptr;
+            subscriber_ = nullptr;
+        }
     }
-  }
 
-  dds::DomainParticipant* participant_ = nullptr;
-  dds::Publisher* publisher_ = nullptr;
-  dds::Subscriber* subscriber_ = nullptr;
-  ServiceEndpoint<Traits::SendGoalRequest, Traits::SendGoalResponse> send_goal_;
-  ServiceEndpoint<Traits::GetResultRequest, Traits::GetResultResponse> get_result_;
-  ServiceEndpoint<action_msgs::srv::CancelGoal::Request, action_msgs::srv::CancelGoal::Response> cancel_goal_;
-  std::vector<dds::TypeSupport> owned_types_;
-  dds::Topic* feedback_topic_ = nullptr;
-  dds::Topic* status_topic_ = nullptr;
-  dds::DataWriter* feedback_writer_ = nullptr;
-  dds::DataWriter* status_writer_ = nullptr;
-  std::mutex mutex_;
-  Runtime runtime_;
-  UuidMap<std::thread> workers_;
-  std::atomic_bool stopping_{false};
-  std::thread status_thread_;
-  std::mutex status_mutex_;
-  std::condition_variable status_cv_;
+    // Logs why a goal was rejected; true when the rejection is published as a status.
+    static bool ReportRejection(action_common::GoalAcceptanceFailure failure, int32_t order)
+    {
+        if (failure == action_common::GoalAcceptanceFailure::INVALID_ORDER) {
+            std::cerr << "[WARN] Rejecting goal with unsupported order=" << order << " (allowed range: 1..";
+            std::cerr << action_common::MAX_FIBONACCI_ORDER << ")" << std::endl;
+            return true;
+        }
+        if (failure == action_common::GoalAcceptanceFailure::DUPLICATE_GOAL) {
+            std::cerr << "[WARN] Rejecting duplicate goal id" << std::endl;
+        } else if (failure == action_common::GoalAcceptanceFailure::CAPACITY_FULL) {
+            std::cerr << "[WARN] Rejecting goal because proof server capacity is full" << std::endl;
+        }
+        return false;
+    }
+
+    void OnSendGoal(const Traits::SendGoalRequest& request, const rtps::SampleIdentity& identity)
+    {
+        Traits::SendGoalResponse response;
+        response.accepted = false;
+        response.stamp = NowTime();
+        bool publishStatus = false;
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            const auto decision = runtime_.AcceptGoal(request.goal_id, response.stamp, request.goal.order);
+            if (decision.accepted) {
+                workers_[decision.key] = std::thread([this, key = decision.key] { ExecuteGoal(key); });
+                response.accepted = true;
+                publishStatus = true;
+            } else {
+                publishStatus = ReportRejection(decision.failure, request.goal.order);
+            }
+        }
+
+        WriteResponse(sendGoal_.writer, response, identity);
+        if (publishStatus) {
+            PublishStatus();
+        }
+    }
+
+    void OnGetResult(const Traits::GetResultRequest& request, const rtps::SampleIdentity& identity)
+    {
+        std::optional<Traits::GetResultResponse> response;
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            const auto decision = runtime_.GetResult(request.goal_id, PendingResult{identity});
+            if (decision.immediate) {
+                if (decision.queueFull) {
+                    std::cerr << "[WARN] GetResult pending queue is full; returning STATUS_UNKNOWN" << std::endl;
+                }
+                response = MakeResultResponse(decision.status, decision.sequence);
+            }
+        }
+        if (response.has_value()) {
+            WriteResponse(getResult_.writer, *response, identity);
+        }
+    }
+
+    void OnCancelGoal(const action_msgs::srv::CancelGoal::Request& request, const rtps::SampleIdentity& identity)
+    {
+        action_msgs::srv::CancelGoal::Response response;
+
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            const auto decision = runtime_.CancelGoal(request.goal_info.goal_id, request.goal_info.stamp);
+            response.return_code = decision.returnCode;
+            for (const auto& goal : decision.goalsCanceling) {
+                action_msgs::msg::GoalInfo info;
+                info.goal_id = goal.goalId;
+                info.stamp = goal.stamp;
+                response.goals_canceling.push_back(info);
+            }
+        }
+
+        WriteResponse(cancelGoal_.writer, response, identity);
+        PublishStatus();
+    }
+
+private:
+    template <typename ReqT, typename RspT>
+    using ServiceEndpoint = action_server::ServiceEndpoint<FibonacciActionServer, ReqT, RspT>;
+
+    template <typename ReqT, typename RspT>
+    bool CreateService(const std::string& reqTopicName, const std::string& rspTopicName,
+                       ServiceEndpoint<ReqT, RspT>& endpoint,
+                       void (FibonacciActionServer::*handler)(const ReqT&, const rtps::SampleIdentity&))
+    {
+        return action_server::CreateService<FibonacciActionServer, ReqT, RspT>(
+            participant_, publisher_, subscriber_, reqTopicName, rspTopicName, endpoint, *this, handler);
+    }
+
+    template <typename MsgT>
+    bool CreatePublisher(const std::string& topicName, const action_common::EndpointQosProfile& qosProfile,
+                         dds::Topic*& topic, dds::DataWriter*& writer)
+    {
+        return action_server::CreatePublisher<MsgT>(participant_, publisher_, topicName, qosProfile, ownedTypes_, topic,
+                                                    writer);
+    }
+
+    template <typename RspT>
+    void WriteResponse(dds::DataWriter* writer, RspT& response, const rtps::SampleIdentity& identity)
+    {
+        action_server::WriteResponse(writer, response, identity);
+    }
+
+    static Traits::GetResultResponse MakeResultResponse(int8_t status, const std::vector<int32_t>& sequence)
+    {
+        Traits::GetResultResponse response;
+        response.status = status;
+        response.result.sequence = sequence;
+        return response;
+    }
+
+    void ExecuteGoal(const std::string key)
+    {
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            if (!runtime_.StartExecuting(key)) {
+                return;
+            }
+        }
+        PublishStatus();
+        PublishFeedback(key);
+
+        while (!stopping_.load()) {
+            std::this_thread::sleep_for(EXECUTE_TICK_PERIOD);
+            std::vector<PendingResult> pending;
+            std::vector<int32_t> finalSequence;
+            int8_t finalStatus = action_msgs::msg::GoalStatus::STATUS_UNKNOWN;
+            bool terminal = false;
+            {
+                std::lock_guard<std::mutex> lock(mutex_);
+                const auto transition = runtime_.AdvanceExecution(key, Clock::now());
+                if (!transition.found) {
+                    return;
+                }
+                if (transition.terminal) {
+                    terminal = true;
+                    pending = std::move(transition.pendingResults);
+                    finalSequence = transition.finalSequence;
+                    finalStatus = transition.finalStatus;
+                }
+            }
+            PublishFeedback(key);
+            PublishStatus();
+            if (terminal) {
+                auto response = MakeResultResponse(finalStatus, finalSequence);
+                for (const auto& pendingResult : pending) {
+                    WriteResponse(getResult_.writer, response, pendingResult.identity);
+                }
+                return;
+            }
+        }
+    }
+
+    void PublishFeedback(const std::string& key)
+    {
+        Traits::FeedbackMessage message;
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            const auto snapshot = runtime_.SnapshotFeedback(key);
+            if (!snapshot.has_value()) {
+                return;
+            }
+            message.goal_id = snapshot->goalId;
+            message.feedback.sequence = snapshot->sequence;
+        }
+        feedbackWriter_->write(&message);
+    }
+
+    void PublishStatus()
+    {
+        action_msgs::msg::GoalStatusArray array;
+        const auto now = Clock::now();
+        std::vector<std::thread> retainedWorkers;
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            const auto snapshot = runtime_.SnapshotStatusAndPrune(now, std::chrono::seconds(60));
+            for (const auto& key : snapshot.prunedKeys) {
+                auto workerIt = workers_.find(key);
+                if (workerIt != workers_.end()) {
+                    if (workerIt->second.joinable()) {
+                        retainedWorkers.push_back(std::move(workerIt->second));
+                    }
+                    workers_.erase(workerIt);
+                }
+            }
+            for (const auto& entry : snapshot.statusList) {
+                action_msgs::msg::GoalStatus status;
+                status.goal_info.goal_id = entry.goalId;
+                status.goal_info.stamp = entry.stamp;
+                status.status = entry.status;
+                array.status_list.push_back(status);
+            }
+        }
+        for (auto& worker : retainedWorkers) {
+            if (worker.joinable()) {
+                worker.join();
+            }
+        }
+        statusWriter_->write(&array);
+        statusCv_.notify_all();
+    }
+
+    void StatusLoop()
+    {
+        while (!stopping_.load()) {
+            PublishStatus();
+            std::unique_lock<std::mutex> lock(statusMutex_);
+            statusCv_.wait_for(lock, STATUS_PUBLISH_PERIOD, [this] { return stopping_.load(); });
+        }
+    }
+
+    dds::DomainParticipant* participant_ = nullptr;
+    dds::Publisher* publisher_ = nullptr;
+    dds::Subscriber* subscriber_ = nullptr;
+    ServiceEndpoint<Traits::SendGoalRequest, Traits::SendGoalResponse> sendGoal_;
+    ServiceEndpoint<Traits::GetResultRequest, Traits::GetResultResponse> getResult_;
+    ServiceEndpoint<action_msgs::srv::CancelGoal::Request, action_msgs::srv::CancelGoal::Response> cancelGoal_;
+    std::vector<dds::TypeSupport> ownedTypes_;
+    dds::Topic* feedbackTopic_ = nullptr;
+    dds::Topic* statusTopic_ = nullptr;
+    dds::DataWriter* feedbackWriter_ = nullptr;
+    dds::DataWriter* statusWriter_ = nullptr;
+    std::mutex mutex_;
+    Runtime runtime_;
+    UuidMap<std::thread> workers_;
+    std::atomic_bool stopping_{false};
+    std::thread statusThread_;
+    std::mutex statusMutex_;
+    std::condition_variable statusCv_;
 };
 
-std::optional<uint32_t> ParseDomainId(int argc, char** argv) {
-  const char* flag = "--domain-id";
-  const char* text = nullptr;
-  for (int i = 1; i + 1 < argc; ++i) {
-    if (std::strcmp(argv[i], "--domain-id") == 0) {
-      text = argv[i + 1];
-      break;
+std::optional<uint32_t> ParseDomainId(int argc, char** argv)
+{
+    const char* flag = "--domain-id";
+    const char* text = nullptr;
+    for (int i = 1; i + 1 < argc; ++i) {
+        if (std::strcmp(argv[i], "--domain-id") == 0) {
+            text = argv[i + 1];
+            break;
+        }
     }
-  }
-  if (text == nullptr) {
-    flag = "ROS_DOMAIN_ID";
-    text = std::getenv("ROS_DOMAIN_ID");
-    if (text == nullptr || std::strlen(text) == 0U) {
-      return 0U;
+    if (text == nullptr) {
+        flag = "ROS_DOMAIN_ID";
+        text = std::getenv("ROS_DOMAIN_ID");
+        if (text == nullptr || std::strlen(text) == 0U) {
+            return 0U;
+        }
     }
-  }
-  uint32_t domain_id = 0;
-  if (!action_common::ParseInteger<uint32_t>(text, 0, action_common::kMaxDomainId, domain_id)) {
-    std::cerr << "[FAIL] Invalid value for " << flag << ": '" << text << "'" << std::endl;
-    return std::nullopt;
-  }
-  return domain_id;
+    uint32_t domainId = 0;
+    if (!action_common::ParseInteger<uint32_t>(text, 0, action_common::MAX_DOMAIN_ID, domainId)) {
+        std::cerr << "[FAIL] Invalid value for " << flag << ": '" << text << "'" << std::endl;
+        return std::nullopt;
+    }
+    return domainId;
 }
 
-}  // namespace
+} // namespace
 
-int main(int argc, char** argv) {
-  const auto domain_id = ParseDomainId(argc, argv);
-  if (!domain_id.has_value()) {
-    return 2;
-  }
-  // Block SIGINT/SIGTERM before Start() spawns any thread (FastDDS, status,
-  // workers) so every thread inherits the mask, then take them synchronously
-  // with sigwait() instead of polling a flag set by a handler.
-  sigset_t stop_signals;
-  sigemptyset(&stop_signals);
-  sigaddset(&stop_signals, SIGINT);
-  sigaddset(&stop_signals, SIGTERM);
-  if (pthread_sigmask(SIG_BLOCK, &stop_signals, nullptr) != 0) {
-    std::cerr << "[FAIL] Cannot block SIGINT/SIGTERM" << std::endl;
-    return 1;
-  }
-  FibonacciActionServer server;
-  if (!server.Start(*domain_id)) {
-    return 1;
-  }
-  int signal_number = 0;
-  if (sigwait(&stop_signals, &signal_number) != 0) {
-    std::cerr << "[FAIL] sigwait failed" << std::endl;
-    return 1;
-  }
-  return 0;
+int main(int argc, char** argv)
+{
+    const auto domainId = ParseDomainId(argc, argv);
+    if (!domainId.has_value()) {
+        return 2;
+    }
+    // Block SIGINT/SIGTERM before Start() spawns any thread (FastDDS, status,
+    // workers) so every thread inherits the mask, then take them synchronously
+    // with sigwait() instead of polling a flag set by a handler.
+    sigset_t stopSignals;
+    sigemptyset(&stopSignals);
+    sigaddset(&stopSignals, SIGINT);
+    sigaddset(&stopSignals, SIGTERM);
+    if (pthread_sigmask(SIG_BLOCK, &stopSignals, nullptr) != 0) {
+        std::cerr << "[FAIL] Cannot block SIGINT/SIGTERM" << std::endl;
+        return 1;
+    }
+    FibonacciActionServer server;
+    if (!server.Start(*domainId)) {
+        return 1;
+    }
+    int signalNumber = 0;
+    if (sigwait(&stopSignals, &signalNumber) != 0) {
+        std::cerr << "[FAIL] sigwait failed" << std::endl;
+        return 1;
+    }
+    return 0;
 }

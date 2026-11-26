@@ -1,3 +1,16 @@
+# Copyright (c) 2025-2026 IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
 # Minimal A/B/C/S benchmark endpoint.
 
 set(ABC_DIR ${CMAKE_CURRENT_SOURCE_DIR})
@@ -10,7 +23,7 @@ if(IBMW_BUILD_WITH_ROS2)
   find_package(rosidl_typesupport_cpp QUIET)
   find_package(rmw_fastrtps_cpp QUIET)
   if(rclcpp_FOUND AND std_msgs_FOUND)
-    add_executable(ibmw_abc_ros2_endpoint ros2_endpoint.cc ros2_latency_artifact.cc)
+    add_executable(ibmw_abc_ros2_endpoint ros2_endpoint.cpp ros2_latency_artifact.cpp)
     target_link_libraries(ibmw_abc_ros2_endpoint PRIVATE
       ibmw::base rclcpp::rclcpp std_msgs::std_msgs__rosidl_generator_cpp
       std_msgs::std_msgs__rosidl_typesupport_cpp)
@@ -30,7 +43,7 @@ endif()
 
 if(IBMW_BUILD_TESTS)
   add_executable(ibmw_abc_ros2_latency_artifact_test
-    ros2_latency_artifact_test.cc ros2_latency_artifact.cc)
+    ros2_latency_artifact_test.cpp ros2_latency_artifact.cpp)
   target_compile_features(ibmw_abc_ros2_latency_artifact_test PRIVATE cxx_std_20)
   add_test(NAME ibmw_abc_ros2_latency_artifact_test COMMAND ibmw_abc_ros2_latency_artifact_test)
 endif()
@@ -40,14 +53,14 @@ endif()
 if(IBMW_BUILD_ROS2_TYPES AND IBMW_BUILD_DDS_EXTENSION AND
    TARGET ibmw::extensions::ros2_types AND TARGET ibmw_dds_extension)
   add_library(ibmw_abc_uint8_multi_array_serializer STATIC
-    uint8_multi_array_serializer.cc)
+    uint8_multi_array_serializer.cpp)
   target_compile_features(ibmw_abc_uint8_multi_array_serializer PRIVATE cxx_std_20)
   target_include_directories(ibmw_abc_uint8_multi_array_serializer PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR})
   target_link_libraries(ibmw_abc_uint8_multi_array_serializer PRIVATE
     ibmw::extensions::ros2_types)
 
-  add_executable(ibmw_abc_dds_endpoint dds_endpoint.cc ros2_latency_artifact.cc)
+  add_executable(ibmw_abc_dds_endpoint dds_endpoint.cpp ros2_latency_artifact.cpp)
   target_compile_features(ibmw_abc_dds_endpoint PRIVATE cxx_std_20)
   target_include_directories(ibmw_abc_dds_endpoint PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR})
@@ -57,7 +70,7 @@ if(IBMW_BUILD_ROS2_TYPES AND IBMW_BUILD_DDS_EXTENSION AND
 
   if(IBMW_BUILD_TESTS)
     add_executable(ibmw_abc_uint8_multi_array_serializer_test
-      uint8_multi_array_serializer_test.cc)
+      uint8_multi_array_serializer_test.cpp)
     target_compile_features(ibmw_abc_uint8_multi_array_serializer_test PRIVATE cxx_std_20)
     target_include_directories(ibmw_abc_uint8_multi_array_serializer_test PRIVATE
       ${CMAKE_CURRENT_SOURCE_DIR})

@@ -1,0 +1,297 @@
+/*
+ * Copyright (c) 2025-2026 IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+#include "engine/transport/transport_driver_dispatcher.h"
+
+#include <regex>
+#include <cstdlib>
+#include <cstring>
+#include <string>
+#include <vector>
+
+#include "base/log_util.h"
+#include "observability/comm_trace.h"
+#ifdef IBMW_ENABLE_CORE_METRICS
+#include "observability/core_metrics.h"
+#endif
+
+namespace ibmw::runtime::core::transport {
+
+namespace {
+
+bool IsTransportShutdownProfileEnabled()
+{
+    const char* value = std::getenv("IBMW_TRANSPORT_SHUTDOWN_PROFILE");
+    return value != nullptr && value[0] != '\0' && std::strcmp(value, "0") != 0;
+}
+
+} // namespace
+
+void TransportDriverDispatcher::Initialize()
+{
+    IBMW_COMM_TRACE_INITIALIZE();
+    MW_REQUIRE(std::atomic_exchange(&state_, State::kInit) == State::kPreInit,
+               "Transport driver bus can only be initialized once.");
+#ifdef IBMW_ENABLE_CORE_METRICS
+    cached_metrics_gate_ = observability::CoreMetricsController().GetCachedMetricsGate(this);
+#endif
+}
+
+void TransportDriverDispatcher::Start()
+{
+#ifdef IBMW_ENABLE_CORE_METRICS
+    // Must precede kStart: loan paths read this cache without the controller lock.
+    if (cached_metrics_gate_ && state_.load() == State::kInit) {
+        observability::CoreMetricsController().CacheLoanDriverSlots(this, transport_driver_index_vec_);
+    }
+#endif
+    MW_REQUIRE(std::atomic_exchange(&state_, State::kStart) == State::kInit,
+               "Method can only be called when state is 'Init'.");
+
+    for (auto& driver : transport_driver_index_vec_) {
+        MW_TRACE("Start transport driver '{}'.", driver->Name());
+        driver->Start();
+    }
+}
+
+void TransportDriverDispatcher::DeactivateAllPublishTaps()
+{
+    std::vector<std::shared_ptr<PublishTapState>> publishTaps;
+    {
+        std::lock_guard lock(publish_taps_mutex_);
+        publishTaps.reserve(publish_taps_.size());
+        for (auto& [handle, tapState] : publish_taps_) {
+            static_cast<void>(handle);
+            publishTaps.emplace_back(std::move(tapState));
+        }
+        publish_taps_.clear();
+        publish_tap_count_.store(0, std::memory_order_release);
+    }
+    for (const auto& tapState : publishTaps) {
+        DeactivatePublishTap(tapState);
+    }
+}
+
+void TransportDriverDispatcher::Shutdown()
+{
+    if (std::atomic_exchange(&state_, State::kShutdown) == State::kShutdown) {
+        return;
+    }
+#ifdef IBMW_ENABLE_CORE_METRICS
+    // Disable non-retained AttachLoaned sidecars before a driver can deliver a
+    // teardown residual.  The residual still releases its transport loan, but
+    // it is not a callback entry.
+    observability::CoreMetricsController().DisableLoanedReceive(this);
+#endif
+
+    DeactivateAllPublishTaps();
+
+    const bool shutdownProfile = IsTransportShutdownProfileEnabled();
+    size_t errorCount = 0;
+    std::string firstError;
+    for (auto& driver : transport_driver_index_vec_) {
+        if (shutdownProfile) {
+            MW_INFO("Transport shutdown profile [driver-start]: {}", driver->Name());
+        }
+        MW_TRACE("Shutdown transport driver '{}'.", driver->Name());
+        try {
+            driver->Shutdown();
+        } catch (const std::exception& e) {
+            ++errorCount;
+            if (firstError.empty()) {
+                firstError = e.what();
+            }
+            MW_ERROR("Shutdown transport driver '{}' failed: {}", driver->Name(), e.what());
+        } catch (...) {
+            ++errorCount;
+            if (firstError.empty()) {
+                firstError = "unknown exception";
+            }
+            MW_ERROR("Shutdown transport driver '{}' failed: unknown exception", driver->Name());
+        }
+        if (shutdownProfile) {
+            MW_INFO("Transport shutdown profile [driver-done]: {}", driver->Name());
+        }
+    }
+#ifdef IBMW_ENABLE_CORE_METRICS
+    // Close metrics admission and wait for all raw slot users before invalidation.
+    observability::CoreMetricsController().InvalidateCachedEntries(this);
+#endif
+    owned_legacy_message_handler_pool_.clear();
+    if (errorCount != 0) {
+        MW_ERROR("Transport driver shutdown completed with {} error(s); first error: {}", errorCount, firstError);
+    }
+}
+
+void TransportDriverDispatcher::SetTransportCatalog(TransportCatalog* transportCatalogPtr)
+{
+    MW_REQUIRE(state_.load() == State::kPreInit, "Method can only be called when state is 'PreInit'.");
+    transport_catalog_ptr_ = transportCatalogPtr;
+}
+
+void TransportDriverDispatcher::SetPublishFrameworkAsyncTransportFilterBus(FrameworkAsyncTransportFilterBus* ptr)
+{
+    MW_REQUIRE(state_.load() == State::kPreInit, "Method can only be called when state is 'PreInit'.");
+    publish_filter_bus_ptr_ = ptr;
+}
+
+void TransportDriverDispatcher::SetSubscribeFrameworkAsyncTransportFilterBus(FrameworkAsyncTransportFilterBus* ptr)
+{
+    MW_REQUIRE(state_.load() == State::kPreInit, "Method can only be called when state is 'PreInit'.");
+    subscribe_filter_bus_ptr_ = ptr;
+}
+
+void TransportDriverDispatcher::SetPublishFiltersRules(
+    const std::vector<std::pair<std::string, std::vector<std::string>>>& rules)
+{
+    MW_REQUIRE(state_.load() == State::kPreInit, "Method can only be called when state is 'PreInit'.");
+    publish_filters_rules_ = rules;
+}
+
+void TransportDriverDispatcher::SetSubscribeFiltersRules(
+    const std::vector<std::pair<std::string, std::vector<std::string>>>& rules)
+{
+    MW_REQUIRE(state_.load() == State::kPreInit, "Method can only be called when state is 'PreInit'.");
+    subscribe_filters_rules_ = rules;
+}
+
+void TransportDriverDispatcher::SetPubTopicsDriversRules(
+    const std::vector<std::pair<std::string, std::vector<std::string>>>& rules)
+{
+    MW_REQUIRE(state_.load() == State::kPreInit, "Method can only be called when state is 'PreInit'.");
+    pub_topics_drivers_rules_ = rules;
+}
+
+void TransportDriverDispatcher::SetSubTopicsDriversRules(
+    const std::vector<std::pair<std::string, std::vector<std::string>>>& rules)
+{
+    MW_REQUIRE(state_.load() == State::kPreInit, "Method can only be called when state is 'PreInit'.");
+    sub_topics_drivers_rules_ = rules;
+}
+
+void TransportDriverDispatcher::RegisterTransportDriver(TransportDriver* transportDriverPtr)
+{
+    RegisterTransportDriver(transportDriverPtr, {});
+}
+
+void TransportDriverDispatcher::RegisterTransportDriver(TransportDriver* transportDriverPtr,
+                                                        TransportDriverCapabilitiesV1 capabilities)
+{
+    MW_REQUIRE(state_.load() == State::kPreInit, "Method can only be called when state is 'PreInit'.");
+
+    transport_driver_index_vec_.emplace_back(transportDriverPtr);
+    transport_driver_capabilities_map_.emplace(transportDriverPtr, capabilities);
+}
+
+TransportDriverDispatcher::TopicDriverInfoMap TransportDriverDispatcher::GetPubTopicDriverInfo() const
+{
+    std::unordered_map<std::string_view, std::vector<std::string_view>> result;
+    for (const auto& itr : pub_topics_driver_index_map_) {
+        std::vector<std::string_view> driversName;
+        driversName.reserve(itr.second.size());
+        for (const auto& item : itr.second) {
+            driversName.emplace_back(item->Name());
+        }
+
+        result.emplace(itr.first, std::move(driversName));
+    }
+
+    return result;
+}
+
+TransportDriverDispatcher::TopicDriverInfoMap TransportDriverDispatcher::GetSubTopicDriverInfo() const
+{
+    std::unordered_map<std::string_view, std::vector<std::string_view>> result;
+    for (const auto& itr : sub_topics_driver_index_map_) {
+        std::vector<std::string_view> driversName;
+        driversName.reserve(itr.second.size());
+        for (const auto& item : itr.second) {
+            driversName.emplace_back(item->Name());
+        }
+
+        result.emplace(itr.first, std::move(driversName));
+    }
+
+    return result;
+}
+
+std::vector<TransportDriverDispatcher::LoanedPodTopicInfo> TransportDriverDispatcher::GetLoanedPodTopics() const
+{
+    std::vector<LoanedPodTopicInfo> result;
+    result.reserve(pod_registration_map_.size());
+    for (const auto& [key, registration] : pod_registration_map_) {
+        static_cast<void>(key);
+        result.push_back({registration->info, std::string(registration->driver->Name())});
+    }
+    return result;
+}
+
+std::vector<TransportDriver*> TransportDriverDispatcher::FindDriversByName(
+    const std::vector<std::string>& enableDrivers)
+{
+    std::vector<TransportDriver*> driverPtrVec;
+
+    for (const auto& driverName : enableDrivers) {
+        auto itr = std::find_if(
+            transport_driver_index_vec_.begin(), transport_driver_index_vec_.end(),
+            [&driverName](const TransportDriver* driverPtr) -> bool { return driverPtr->Name() == driverName; });
+        if (itr == transport_driver_index_vec_.end()) [[unlikely]] {
+            MW_WARN("Can not find '{}' in driver list.", driverName);
+            continue;
+        }
+
+        driverPtrVec.emplace_back(*itr);
+    }
+    return driverPtrVec;
+}
+
+std::vector<TransportDriver*> TransportDriverDispatcher::GetDriversByRules(
+    std::string_view topicName, const std::vector<std::pair<std::string, std::vector<std::string>>>& rules)
+{
+    for (const auto& item : rules) {
+        const auto& topicRegex = item.first;
+        const auto& enableDrivers = item.second;
+
+        try {
+            if (std::regex_match(topicName.begin(), topicName.end(), std::regex(topicRegex, std::regex::ECMAScript))) {
+                return FindDriversByName(enableDrivers);
+            }
+        } catch (const std::exception& e) {
+            MW_WARN("Regex get exception, expr: {}, string: {}, exception info: {}", topicRegex, topicName, e.what());
+        }
+    }
+
+    return {};
+}
+
+std::vector<std::string> TransportDriverDispatcher::GetFilterRules(
+    std::string_view topicName, const std::vector<std::pair<std::string, std::vector<std::string>>>& rules)
+{
+    for (const auto& item : rules) {
+        const auto& topicRegex = item.first;
+        const auto& filters = item.second;
+
+        try {
+            if (std::regex_match(topicName.begin(), topicName.end(), std::regex(topicRegex, std::regex::ECMAScript))) {
+                return filters;
+            }
+        } catch (const std::exception& e) {
+            MW_WARN("Regex get exception, expr: {}, string: {}, exception info: {}", topicRegex, topicName, e.what());
+        }
+    }
+
+    return {};
+}
+} // namespace ibmw::runtime::core::transport

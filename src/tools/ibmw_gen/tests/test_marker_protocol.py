@@ -1,6 +1,16 @@
 #!/usr/bin/env python3
-# Copyright (c) 2025-2026, IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
-# All rights reserved.
+# Copyright (c) 2025-2026 IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
 
 from __future__ import annotations
 
@@ -73,9 +83,9 @@ def test_marker_protocol_round_trip_preserves_user_region_during_regen() -> None
     ts_info = _resolve_rpc_markerized_typesupport(mod, "ibmw::demo", "server")
     fresh_output = ts_info["inc_cc_content"]
     marker = "IBMW_RPC_SERVER_HANDLER_BODY_ADD"
-    begin_anchor = f"  // {marker}_BEGIN"
-    end_anchor = f"  // {marker}_END"
-    user_customization = "  // USER CUSTOMIZATION\n  rsp.sum = req.a + req.b;\n"
+    begin_anchor = f"    // {marker}_BEGIN"
+    end_anchor = f"    // {marker}_END"
+    user_customization = "    // USER CUSTOMIZATION\n    rsp.sum = req.a + req.b;\n"
 
     begin_count = fresh_output.count(begin_anchor)
     end_count = fresh_output.count(end_anchor)
@@ -87,28 +97,28 @@ def test_marker_protocol_round_trip_preserves_user_region_during_regen() -> None
         f"{begin_anchor}\n{user_customization}",
         1,
     )
-    canonical_old_output = old_output.replace(begin_anchor, begin_anchor[2:]).replace(
+    canonical_old_output = old_output.replace(begin_anchor, begin_anchor[4:]).replace(
         end_anchor,
-        end_anchor[2:],
+        end_anchor[4:],
     )
-    canonical_fresh_output = fresh_output.replace(begin_anchor, begin_anchor[2:]).replace(
+    canonical_fresh_output = fresh_output.replace(begin_anchor, begin_anchor[4:]).replace(
         end_anchor,
-        end_anchor[2:],
+        end_anchor[4:],
     )
 
     preserved_regions = _extract_marker_regions(canonical_old_output, [marker])
     merged_output = _preserve_marker_regions(canonical_fresh_output, preserved_regions)
 
     expected_region = user_customization + (
-        "  MW_INFO(\"Add called\");\n"
-        "  // TODO: implement handler logic, then remove this default return.\n"
-        "  return ibmw::rpc::Status(IBMW_RPC_STATUS_SVR_NOT_IMPLEMENTED);\n")
+        "    MW_INFO(\"Add called\");\n"
+        "    // Write the handler logic here, then remove this default return.\n"
+        "    return ibmw::rpc::Status(IBMW_RPC_STATUS_SVR_NOT_IMPLEMENTED);\n")
 
     assert user_customization in old_output
     assert preserved_regions == {marker: expected_region}
-    assert begin_anchor[2:] in merged_output
-    assert end_anchor[2:] in merged_output
+    assert begin_anchor[4:] in merged_output
+    assert end_anchor[4:] in merged_output
     assert user_customization in merged_output
     assert "MW_INFO(\"Add called\");" in merged_output
-    assert "// TODO: implement handler logic" in merged_output
+    assert "// Write the handler logic here" in merged_output
     assert merged_output != fresh_output

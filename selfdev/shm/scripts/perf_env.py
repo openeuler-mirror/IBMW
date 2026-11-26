@@ -1,6 +1,17 @@
 #!/usr/bin/env python3
-# Copyright (c) 2025-2026, IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
-# All rights reserved.
+# Copyright (c) 2025-2026 IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
 """Interference monitor for performance rounds on a shared machine (OHOS device or Linux host).
 
 A snapshot is the text the POSIX-sh snippet prints (`perf_env.py snippet`): the
@@ -192,7 +203,8 @@ def top_procs(pre, post, window, count=8):
         if key in before:
             delta = p["time"] - before[key]
             if delta > 0:
-                rows.append({"pid": p["pid"], "cores": round(delta / window, 3), "psr": p["psr"], "args": p["args"][:120]})
+                rows.append({"pid": p["pid"], "cores": round(delta / window, 3), "psr": p["psr"],
+                             "args": p["args"][:120]})
     rows.sort(key=lambda r: -r["cores"])
     return rows[:count]
 
@@ -285,7 +297,9 @@ def round_analysis(pre, post, cpus, args, own_cpu=None, wall=None, quiet=None, p
                        + "; ".join(p["args"][:60] for p in fp_end[:3]))
     if quiet is not None and not quiet["quiet"]:
         reasons.extend(quiet["reasons"])
-    freqs = [s["freq"][c] for s in (pre, post) for c in cpus if c in s["freq"]]
+    freqs = []
+    for s in (pre, post):
+        freqs += [s["freq"][c] for c in cpus if c in s["freq"]]
     if freqs and min(freqs) != max(freqs):
         # Sampled outside the load only: a hint, not a verdict.
         notes.append(f"cpufreq of the watched CPUs not constant around the round: {min(freqs)}..{max(freqs)} kHz")
@@ -337,7 +351,8 @@ def fmt_cpus(cpus):
 def verdict_line(r):
     line = (f"VERDICT {r['verdict']} window={r['window_s']:.2f}s busy={r['watched_busy_cores']:.3f} "
             f"own={fmt(r['own_cores'])} foreign={fmt(r['foreign_cores'])} (raw {fmt(r['foreign_cores_raw'])}) "
-            f"system={r['system_busy_cores']:.2f} other={fmt(r['other_busy_cores'])} foreign_bench={r['foreign_bench_start']}/{r['foreign_bench_end']} "
+            f"system={r['system_busy_cores']:.2f} other={fmt(r['other_busy_cores'])} "
+            f"foreign_bench={r['foreign_bench_start']}/{r['foreign_bench_end']} "
             f"freq={r['freq_min_khz']}..{r['freq_max_khz']}")
     if r["reasons"]:
         line += " reasons=" + " | ".join(r["reasons"])
@@ -411,7 +426,8 @@ def baseline(snaps, cpus, foreign, round_window=None):
 
     res = {"pairs": len(windows), "window_s": stats(windows), "cpus": fmt_cpus(cpus),
            "watched_busy_cores": stats(watched), "system_busy_cores": stats(system),
-           "per_cpu_busy_all": stats(allv), "per_cpu_busy_max": {str(c): round(max(v), 4) for c, v in per_cpu.items() if v},
+           "per_cpu_busy_all": stats(allv),
+           "per_cpu_busy_max": {str(c): round(max(v), 4) for c, v in per_cpu.items() if v},
            "pairs_with_foreign_bench": fprocs}
     if round_window:
         wins = [w for run in idle_runs(snaps, idle) for w in windows_of(run, round_window)]

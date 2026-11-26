@@ -4,7 +4,7 @@
 
 ```
 ┌─────────────────────────────────────────┐
-│         Application (main.cc)           │
+│         Application (main.cpp)           │
 │  SetDdsBackend() injects Backend ptr    │
 └─────────────────┬───────────────────────┘
                   │
@@ -40,8 +40,8 @@
 ## Backend Acquisition
 
 Via global singleton (global.h/cc):
-- `dds_extension.cc` calls `SetDdsTransportBackend(ptr)` during `RegisterDdsTransportBackend()`
-- The app's `main.cc` calls `GetDdsTransportBackend()` after `core.Initialize()` to obtain the pointer
+- `dds_extension.cpp` calls `SetDdsTransportBackend(ptr)` during `RegisterDdsTransportBackend()`
+- The app's `main.cpp` calls `GetDdsTransportBackend()` after `core.Initialize()` to obtain the pointer
 - Injects into modules via `module.SetDdsBackend(backend)`
 
 ## Message Flow

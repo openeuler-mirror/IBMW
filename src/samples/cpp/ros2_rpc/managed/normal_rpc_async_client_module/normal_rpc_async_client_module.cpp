@@ -1,0 +1,128 @@
+/*
+ * Copyright (c) 2025-2026 IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+#include "normal_rpc_async_client_module/normal_rpc_async_client_module.h"
+
+#include "yaml-cpp/yaml.h"
+
+namespace ibmw::examples::cpp::ros2_rpc::normal_rpc_async_client_module {
+
+namespace {
+constexpr int MS_PER_SECOND = 1000;
+// Deadline of one RosTestRpc call.
+constexpr std::chrono::seconds RPC_TIMEOUT{3};
+} // namespace
+
+bool NormalRpcAsyncClientModule::Setup(ibmw::Runtime core)
+{
+    core_ = core;
+
+    try {
+        // Read cfg
+        std::string filePath = std::string(core_.GetConfigurator().GetConfigFilePath());
+        if (!filePath.empty()) {
+            YAML::Node cfgNode = YAML::LoadFile(filePath);
+            rpc_frq_ = cfgNode["rpc_frq"].as<double>();
+        }
+
+        // Get executor handle
+        executor_ = core_.GetExecutor().GetExecutor("work_thread_pool");
+        MW_REQUIRE(executor_ && executor_.SupportsTimedDispatch(), "Get executor 'work_thread_pool' failed.");
+
+        // Get service handle
+        auto rpcHandle = core_.GetService();
+        MW_REQUIRE(rpcHandle, "Get service handle failed.");
+
+        // Register rpc client
+        bool ret = example_ros2::srv::RegisterRosTestRpcClientFunc(rpcHandle);
+        MW_REQUIRE(ret, "Register client failed.");
+    } catch (const std::exception& e) {
+        MW_ERROR("Init failed, {}", e.what());
+        return false;
+    }
+
+    MW_INFO("Setup succeeded.");
+
+    return true;
+}
+
+bool NormalRpcAsyncClientModule::Run()
+{
+    try {
+        run_flag_ = true;
+        executor_.Dispatch(std::bind(&NormalRpcAsyncClientModule::MainLoopFunc, this));
+    } catch (const std::exception& e) {
+        MW_ERROR("Start failed, {}", e.what());
+        return false;
+    }
+
+    MW_INFO("Run succeeded.");
+    return true;
+}
+
+void NormalRpcAsyncClientModule::Stop()
+{
+    try {
+        if (run_flag_) {
+            run_flag_ = false;
+            stop_sig_.get_future().wait();
+        }
+    } catch (const std::exception& e) {
+        MW_ERROR("Shutdown failed, {}", e.what());
+        return;
+    }
+
+    MW_INFO("Stop succeeded.");
+}
+
+// Main loop
+void NormalRpcAsyncClientModule::MainLoopFunc()
+{
+    if (!run_flag_) {
+        stop_sig_.set_value();
+
+        MW_INFO("Exit MainLoop.");
+
+        return;
+    }
+
+    count_++;
+    MW_INFO("Loop count : {} -------------------------", count_);
+
+    example_ros2::srv::RosTestRpcAsyncAccess access(core_.GetService());
+
+    // call rpc
+    auto reqPtr = std::make_shared<example_ros2::srv::RosTestRpc_Request>();
+    auto rspPtr = std::make_shared<example_ros2::srv::RosTestRpc_Response>();
+    reqPtr->data = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10};
+
+    auto ctxPtr = access.NewContextSharedPtr();
+    ctxPtr->SetTimeout(RPC_TIMEOUT);
+
+    MW_INFO("start new service call. req:\n{}", example_ros2::srv::to_yaml(*reqPtr));
+
+    access.RosTestRpc(ctxPtr, *reqPtr, *rspPtr, [this, ctxPtr, reqPtr, rspPtr](ibmw::rpc::Status status) {
+        if (status.OK()) {
+            MW_INFO("Client get rpc ret, status: {}, rsp: {}", status.ToString(), example_ros2::srv::to_yaml(*rspPtr));
+        } else {
+            MW_WARN("Client get rpc error ret, status: {}", status.ToString());
+        }
+    });
+
+    executor_.DispatchAfter(std::chrono::milliseconds(static_cast<uint32_t>(MS_PER_SECOND / rpc_frq_)),
+                            std::bind(&NormalRpcAsyncClientModule::MainLoopFunc, this));
+}
+
+} // namespace ibmw::examples::cpp::ros2_rpc::normal_rpc_async_client_module

@@ -1,0 +1,61 @@
+{#
+  Copyright (c) 2025-2026 IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
+  Licensed under the Apache License, Version 2.0 (the "License");
+  you may not use this file except in compliance with the License.
+  You may obtain a copy of the License at
+
+      http://www.apache.org/licenses/LICENSE-2.0
+
+  Unless required by applicable law or agreed to in writing, software
+  distributed under the License is distributed on an "AS IS" BASIS,
+  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+  See the License for the specific language governing permissions and
+  limitations under the License.
+-#}
+
+{# This is the template file, do not Edit it! -#}
+#include "{{ container_name }}/{{ container_name }}.h"
+
+#include "yaml-cpp/yaml.h"
+
+namespace {{ project_name }}::{{ container_name }} {
+
+bool {{ class_name }}::Setup(ibmw::Runtime core) {
+  // Save ibmw framework handle
+  core_ = core;
+
+  try {
+    // Read cfg
+    auto filePath = core_.GetConfigurator().GetConfigFilePath();
+    if (!filePath.empty()) {
+      YAML::Node cfgNode = YAML::LoadFile(std::string(filePath));
+      for (const auto& itr : cfgNode) {
+{%- raw %}
+        std::string k = itr.first.as<std::string>();
+        std::string v = itr.second.as<std::string>();
+{%- endraw %}
+        MW_INFO("cfg [{} : {}]", k, v);
+      }
+    }
+
+  } catch (const std::exception& e) {
+    MW_ERROR("Init failed, {}", e.what());
+    return false;
+  }
+
+  MW_INFO("Setup succeeded.");
+
+  return true;
+}
+
+bool {{ class_name }}::Run() {
+  MW_INFO("{{ container_name }} Run succeeded.");
+  return true;
+}
+
+void {{ class_name }}::Stop() {
+  MW_INFO("{{ container_name }} Stop succeeded.");
+}
+
+}  // namespace {{ project_name }}::{{ container_name }}
+{# blank line #}

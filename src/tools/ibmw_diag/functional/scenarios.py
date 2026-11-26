@@ -1,3 +1,16 @@
+# Copyright (c) 2025-2026 IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
 """Acceptance tests through separate CLI processes and real runtime transports."""
 import argparse
 import json
@@ -65,7 +78,8 @@ class Topic(FunctionalCase):
                              "--wait", "0.1", "--keep-alive", "0.3")
                 received = self.wait_for(
                     lambda: [r for r in rows(self.server.directory / "received.jsonl") if r["value"] == value]
-                    if len([r for r in rows(self.server.directory / "received.jsonl") if r["value"] == value]) >= 3 else None,
+                    if len([r for r in rows(self.server.directory / "received.jsonl")
+                            if r["value"] == value]) >= 3 else None,
                     f"{backend} receiver observed three publications")
                 self.assertEqual(received, [{"value": value}] * 3)
         self.assertEqual(len(rows(self.server.directory / "received.jsonl")), 9)
@@ -253,7 +267,8 @@ class Lifecycle(FunctionalCase):
     def test_unsupported_runtime_query_is_not_reported_as_success(self):
         directory = self.root / "unsupported"
         directory.mkdir()
-        self.launch_process([self.options.lifecycle_server, self.registry, "unsupported", directory / "callbacks.txt"], directory)
+        self.launch_process([self.options.lifecycle_server, self.registry, "unsupported", directory / "callbacks.txt"],
+                            directory)
         result = self.registry_command("doctor", "module", "--report", code=2)
         self.assertIn("query errors: 1", result.stdout)
         self.assertNotIn("[OK]", result.stdout)
@@ -261,7 +276,8 @@ class Lifecycle(FunctionalCase):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--case", choices=["topic", "service", "param", "log", "module", "doctor", "lifecycle"], required=True)
+    parser.add_argument("--case", choices=["topic", "service", "param", "log", "module", "doctor", "lifecycle"],
+                        required=True)
     for option in ["cli", "server", "lifecycle-server", "types", "net", "parameter", "log", "artifacts"]:
         parser.add_argument("--" + option, required=True)
     parser.add_argument("--rpc-backend", default="http", choices=["http", "dds", "grpc", "mqtt", "zenoh"])

@@ -1,4 +1,4 @@
-<!-- Copyright (c) 2025-2026, IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame. -->
+<!-- Copyright (c) 2025-2026 IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame. -->
 
 # ROS2 与 IBMW 通用通信时延采集方案
 
@@ -6,7 +6,7 @@
 >
 > 本提案补充[性能可观测性设计基线](performance-observability-design.zh.md)，不替换当前 producer-owned latency 合同。在本提案通过评审、实现并完成性能门禁前，现有工具仍不能声称支持任意 topic 的通用逐消息时延。
 
-> 当前审核决策记录：首个且当前唯一选定 capability 为 `dds.ordinary.nonplain.single_driver.sync_callback`，并采用方案 A：使用版本锁定的 IBMW 内部观测构建和 fixed-width internal envelope/side metadata 传递 identity；业务源码、业务二进制、IDL 和 payload 不修改。该 capability 的 formal P0a completion 已通过，但不扩大为其它 capability，也不代表 metric 或性能验收通过。
+> 当前审核决策记录：第一个且当前唯一选定 capability 为 `dds.ordinary.nonplain.single_driver.sync_callback`，并采用方案 A：使用版本锁定的 IBMW 内部观测构建和 fixed-width internal envelope/side metadata 传递 identity；业务源码、业务二进制、IDL 和 payload 不修改。该 capability 的 formal P0a completion 已通过，但不扩大为其它 capability，也不代表 metric 或性能验收通过。
 
 ## 1. 需求结论
 
@@ -75,7 +75,7 @@ DeliveryKey = SampleKey + transport_path_id + subscriber_endpoint_id
 
 - `run_epoch` 覆盖进程启动/重启边界，防止序号复用；
 - `publisher_entity_id` 区分同 topic 多 publisher，sequence 是该 publisher endpoint 局部单调 64 位值；
-- `transport_path_id` 区分 multi-driver、intra/inter 和其他并行传输路径；
+- `transport_path_id` 区分 multi-driver、intra/inter 和其余并行传输路径；
 - `subscriber_endpoint_id` 区分 fan-out 的每个目标 endpoint；
 - `callback_registration_id` 区分同 endpoint 上独立注册、注销后重注册和 retained/ordinary callback；
 - DDS 优先使用经 P0a 证明的 writer GUID + publication sequence 作为 native SampleKey 来源，不修改 payload；非 DDS 路径使用框架 endpoint epoch + sequence；
@@ -109,7 +109,7 @@ DeliveryKey = SampleKey + transport_path_id + subscriber_endpoint_id
 |---|---|---|---|---|
 | 业务埋点/消息时间戳 | 低 | 受控场景高 | 可控 | 需要改业务或消息，当前方案即此边界 |
 | Generic Observer | ROS2 类型层面较高 | 只精确到 observer | 新增 endpoint 和流量 | 改变 DDS matching、可靠传输、SHM/网络负载及路径选择 |
-| Stock `ros2_tracing` | 路径相关 | ordinary typed inter-process 阶段分析可用 | 开启时较低到中 | callback tracepoint 不带 sample identity，其他路径不自动继承能力 |
+| Stock `ros2_tracing` | 路径相关 | ordinary typed inter-process 阶段分析可用 | 开启时较低到中 | callback tracepoint 不带 sample identity，其余路径不自动继承能力 |
 | Fast DDS Statistics | DDS 内部 | entity/endpoint/locator 等粒度的统计 | 中 | Humble 官方构建默认未启用，不能逐样本连接 ROS 目标 callback |
 | Middleware/Driver 插桩 | 按适配器扩展 | 对已证明路径高 | 可分档 | patched RMW/Fast DDS 的部署、版本和长期维护成本 |
 | Hybrid | 逐能力扩展 | 可证明时高 | 可分档 | 工程量、ABI 和版本矩阵维护成本最高 |
@@ -158,7 +158,7 @@ mw-perf-collect Controller / Evidence Plane
     `-- manifest / validation / report / compare
 ```
 
-控制面继续由 `mw-perf-collect` 管理 managed 生命周期、环境、进程树、资源、provenance 和报告。Normalizer 不在业务热路径运行。本提案建议 `mw_perf.comm_trace.v1`，事件至少包括 `publish_enter`、`publish_return`、`write_commit`、`take_or_receive`、`callback_enter`、`callback_exit`、`transport_drop_or_error`、`trace_drop`、`topology_generation` 和 `topology_change`。`topology_change` 必须覆盖 endpoint/reader/Driver 的 register/unregister、transport path attach/detach、callback register/unregister/reregister 及其他会改变冻结 manifest 的动作，并记录变化前后 generation 和对象 ID。
+控制面继续由 `mw-perf-collect` 管理 managed 生命周期、环境、进程树、资源、provenance 和报告。Normalizer 不在业务热路径运行。本提案建议 `mw_perf.comm_trace.v1`，事件至少包括 `publish_enter`、`publish_return`、`write_commit`、`take_or_receive`、`callback_enter`、`callback_exit`、`transport_drop_or_error`、`trace_drop`、`topology_generation` 和 `topology_change`。`topology_change` 必须覆盖 endpoint/reader/Driver 的 register/unregister、transport path attach/detach、callback register/unregister/reregister 及其余会改变冻结 manifest 的动作，并记录变化前后 generation 和对象 ID。
 
 公共字段至少为：
 
@@ -177,7 +177,7 @@ topology_generation, topology_change_kind, topology_phase
 
 ### 5.2 ROS2/Fast DDS 可行性边界
 
-在 P0a feasibility spike 通过前，**不承诺 Fast DDS/RMW exact**。P0a-core 只验证首个推荐组合；ordinary typed、Plain type、serialized 和 true loaned 等其余路径属于 P0a characterization/独立 capability，不是 P0a-core 通过条件：
+在 P0a feasibility spike 通过前，**不承诺 Fast DDS/RMW exact**。P0a-core 只验证第一个推荐组合；ordinary typed、Plain type、serialized 和 true loaned 等其余路径属于 P0a characterization/独立 capability，不是 P0a-core 通过条件：
 
 1. write 前后何处能取得唯一 native writer/sample identity，write 失败时是否产生/消耗 sequence；
 2. `SampleInfo`、read/take 或等价 API 实际暴露的 writer GUID、publication sequence 和 reader identity；
@@ -186,7 +186,7 @@ topology_generation, topology_change_kind, topology_phase
 5. fan-out、多 reader、mixed intra/inter、重试、duplicate、reliable retransmit 和进程重启下 DeliveryKey 是否唯一；
 6. patched `rmw_fastrtps_cpp`/Fast DDS 的符号、构建 ID、部署镜像和版本矩阵能否被 `doctor` 准确识别。
 
-任何一项失败，该路径降为 `stage_only` 或 `unsupported`，不得输出 exact E2E。首个精确组合只承诺“**spike 通过并完成 P2 验收的路径和类型类别**”；不承诺任意消息类型，也不预先承诺 Humble + Fast DDS 必然可行。characterization 未完成不阻塞首个 ordinary exact，但必须按独立 capability 记录，不能由首个组合外推。Cyclone DDS 及每个未验收组合继续独立登记。
+任何一项失败，该路径降为 `stage_only` 或 `unsupported`，不得输出 exact E2E。第一个精确组合只承诺“**spike 通过并完成 P2 验收的路径和类型类别**”；不承诺任意消息类型，也不预先承诺 Humble + Fast DDS 必然可行。characterization 未完成不阻塞第一个 ordinary exact，但必须按独立 capability 记录，不能由第一个组合外推。Cyclone DDS 及每个未验收组合继续独立登记。
 
 #### 当前 DDS 插件 identity trace 能力
 
@@ -212,7 +212,7 @@ topology_generation, topology_change_kind, topology_phase
 |---|---|---|---|
 | 原生 `ros2_tracing`/LTTng | 否 | 外部阶段观测、tracepoint 验证 | 默认 `stage_only`；不自动携带 sample identity 到目标 callback |
 | RMW C ABI `LD_PRELOAD` | 否 | 低风险 rcl/rmw C ABI 实验和诊断 | 不作为正式 exact；C ABI 边界可用，但 Fast DDS C++ private/inline/hidden/template 符号不稳定 |
-| 隔离 validation overlay/兼容替换的 patched `rmw_fastrtps`/Fast DDS | 否 | 正式 exact 候选 | 正式 exact 首选；必须锁定版本、prefix/镜像、补丁、构建产物和实际解析结果 |
+| 隔离 validation overlay/兼容替换的 patched `rmw_fastrtps`/Fast DDS | 否 | 正式 exact 候选 | 正式 exact 推荐；必须锁定版本、prefix/镜像、补丁、构建产物和实际解析结果 |
 | Fast DDS public API 旁路 reader | 否 | 隔离 domain/独立 harness 中的 DDS 层诊断和交叉检查 | 在真实被测 domain 创建 reader 必然新增 DDS endpoint，会影响 discovery/matching、ACK/NACK、history/resource 和实际路径；必须标记 `runtime_changed`、`measurement_kind=observer_latency`，不得进入正式 measurement；只能在隔离 domain/独立 harness 使用，不能声称“不改变 matching”或直接 exact |
 | eBPF/uprobes | 否 | 外部观测、稳定函数诊断 | 默认 `stage_only`；只在 P0a 验证稳定函数和身份语义后使用 |
 
@@ -244,7 +244,7 @@ rclcpp/rcl -> rmw_fastrtps_cpp/dynamic_cpp -> Fast DDS
 | 系统运行时 | compiler、`libstdc++`、glibc、链接器和编译选项 |
 | 观测工具 | LTTng/UST ABI、tracepoint 定义、uprobes 目标 symbol 和加载方式 |
 
-`doctor` 和每次 run 必须保留实际 `/proc/<pid>/maps`、库 SONAME、build-id、文件 SHA256、RMW/DDS patchset、编译器与关键编译选项、动态链接 resolution、内核/LTTng/uprobes 信息。当前仓库提出的 `Humble + rmw_fastrtps_cpp + Fast DDS 2.6.12 + Fast CDR 1.0.29` 只是首个待验证候选组合/构建候选，不是已锁定或已验证的运行期单元；仓库现有 ROS2 兼容记录还包含 Fast DDS 2.6.11（见 `src/tools/ibmw_gen/ros2_interface_import.py`），必须如实纳入矩阵。仓库版本是 SDK build lane，不等于 ROS2 运行期实际加载版本。只有 P0a 的 maps/SONAME/build-id/SHA/resolution 和 patch surface 证据全部通过后，具体组合才可登记 `verified_exact` 或 `verified_stage_only`，此前保持 `not_tested`；结论不外推到 Jazzy、Fast DDS 3.x 或其它 RMW。
+`doctor` 和每次 run 必须保留实际 `/proc/<pid>/maps`、库 SONAME、build-id、文件 SHA256、RMW/DDS patchset、编译器与关键编译选项、动态链接 resolution、内核/LTTng/uprobes 信息。当前仓库提出的 `Humble + rmw_fastrtps_cpp + Fast DDS 2.6.12 + Fast CDR 1.0.29` 只是第一个待验证候选组合/构建候选，不是已锁定或已验证的运行期单元；仓库现有 ROS2 兼容记录还包含 Fast DDS 2.6.11（见 `src/tools/ibmw_gen/ros2_interface_import.py`），必须如实纳入矩阵。仓库版本是 SDK build lane，不等于 ROS2 运行期实际加载版本。只有 P0a 的 maps/SONAME/build-id/SHA/resolution 和 patch surface 证据全部通过后，具体组合才可登记 `verified_exact` 或 `verified_stage_only`，此前保持 `not_tested`；结论不外推到 Jazzy、Fast DDS 3.x 或其它 RMW。
 
 #### Hook 合同与路径矩阵
 
@@ -365,10 +365,10 @@ Driver OnMessage/on_data_available
   -> MessageHandlerWrapper wrapper
   -> subscribe filter -> CheckMsg/deserialize/cache
   -> final C callback invoker
-     (transport_driver_dispatcher_ops.cc callback wrapper)
+     (transport_driver_dispatcher_ops.cpp callback wrapper)
 ```
 
-当前受控同步路径通过 40-byte fixed-width callback invocation envelope 将 enter/exit hook 显式传到最终业务 callback，并验证顺序为 `filter -> callback_enter -> business callback -> callback_exit`。该结论不覆盖 API 层异步 executor；若 `context.h` Dispatch 后才进入用户 callback，当前 wrapper 仍不能称为最终 callback。首个 P0a-core 排除异步 filter、executor、多 handler 和多 Driver；这些路径须纳入独立 patch surface 和 capability，未证明时只能 `stage_only`。
+当前受控同步路径通过 40-byte fixed-width callback invocation envelope 将 enter/exit hook 显式传到最终业务 callback，并验证顺序为 `filter -> callback_enter -> business callback -> callback_exit`。该结论不覆盖 API 层异步 executor；若 `context.h` Dispatch 后才进入用户 callback，当前 wrapper 仍不能称为最终 callback。第一个 P0a-core 排除异步 filter、executor、多 handler 和多 Driver；这些路径须纳入独立 patch surface 和 capability，未证明时只能 `stage_only`。
 
 #### Identity 合同与 ABI 约束
 
@@ -386,7 +386,7 @@ Driver OnMessage/on_data_available
 | 路径 | 支持等级与必须验证的事件/边界 |
 |---|---|
 | ordinary | ordinary capability；P0a-core 先限单 Driver，后续可验证多 Driver fan-out；每个 Driver/目标 callback 独立 `DeliveryKey`，按冻结拓扑核对预期集合。 |
-| DDS ordinary non-plain | 首个推荐候选；`writer->write` 后验证 native identity、API 语义及其到最终 callback 的传递；单 Driver、同步 callback。 |
+| DDS ordinary non-plain | 第一个推荐候选；`writer->write` 后验证 native identity、API 语义及其到最终 callback 的传递；单 Driver、同步 callback。 |
 | DDS `plain_loan_write` | Plain loan write；独立验证 loan、`write_commit` 和 identity 到 callback 的传递，不能由 non-plain 外推。 |
 | DDS `plain_fallback_write` | Plain fallback write（含 `loan_sample + memcpy + writer->write`）；独立验证 fallback 语义、`write_commit` 和 identity 到 callback 的传递。 |
 | Iceoryx ordinary | 当前 API 的 publish 接受状态和 side metadata 传递尚未证明；先作 `stage_only`，后续独立 capability 验收。 |
@@ -408,7 +408,7 @@ publish_to_callback = callback_enter - publish_enter
 
 #### 业务无感、性能和 fail-closed
 
-业务 fail-open：观测失败不得使业务发送或 callback 失败。证据 fail-closed：identity 缺失或重复、topology 变化、ring drop、callback 重注册、Driver fan-out 与预期不符、release/shutdown 不完整、时钟或 manifest 失败时，required 结果必须为 invalid/停止，不得降级包装成 exact。P0a-core 推荐固定 DDS ordinary non-plain、单 Driver、同步 callback；Iceoryx ordinary 先作 `stage_only`。异步 callback、Plain 两种写法、multi-driver、loan/retained/POD 等均作为 characterization/独立 capability，不阻塞首个 ordinary exact，但未证明时不得外推。
+业务 fail-open：观测失败不得使业务发送或 callback 失败。证据 fail-closed：identity 缺失或重复、topology 变化、ring drop、callback 重注册、Driver fan-out 与预期不符、release/shutdown 不完整、时钟或 manifest 失败时，required 结果必须为 invalid/停止，不得降级包装成 exact。P0a-core 推荐固定 DDS ordinary non-plain、单 Driver、同步 callback；Iceoryx ordinary 先作 `stage_only`。异步 callback、Plain 两种写法、multi-driver、loan/retained/POD 等均作为 characterization/独立 capability，不阻塞第一个 ordinary exact，但未证明时不得外推。
 
 ## 6. 采样、性能与扰动控制
 
@@ -438,7 +438,7 @@ sampled 的可实现候选是：`publish_enter` 先写入有界暂存项；write
 
 性能实验至少覆盖 `Core Metrics off/on` 与 `trace compile-out/runtime-off/sampled/full` 的交叉矩阵；每个 trace 档分别比较 metrics off/on，避免把累计计数成本算入 trace。建议预注册门限仍为：
 
-| 对比 | CPU/吞吐 | p50 | p99 | 额外 PSS | 其他 |
+| 对比 | CPU/吞吐 | p50 | p99 | 额外 PSS | 其余 |
 |---|---:|---:|---:|---:|---|
 | runtime-off vs compile-out | 不超过 1% | 不超过 1% | 不超过 1% | 不超过 2 MiB | 无 trace 线程、文件和时钟读取 |
 | sampled vs runtime-off | 不超过 3% | 不超过 3% | 不超过 5% | 不超过 8 MiB | required 默认 trace loss = 0；例外须预注册非零上限 |
@@ -508,12 +508,12 @@ canonical 绑定根为 `capability/p0a_evidence_manifest.json`。它由每个 P0
 
 `run_type`、`observer`、`measurement_kind` 和完整 registration contract 必须在 manifest 生成前预注册，运行中和 finalization 后均不可改变。以下映射是 contract 必须表达且 validator 必须执行的完整规则；validator 必须拒绝漏项、增加未注册项、把 `required` 降为 `optional` 或 `not_applicable`，以及把 `optional`/`not_applicable` 伪装成 required 证据：
 
-| `run_type` | 权威 artifact 要求 |
+| `run_type` | 规范 artifact 要求 |
 |---|---|
 | `p0a_proof` | `resolution.json`、`hook_callgraph.json`、`identity_trace.jsonl`、`fault_injection.json`、`rollback.json` 为 `required`；`observer=true` 时 `observer_isolation.json` 也为 `required`，`observer=false` 时该 entry 必须为 `not_applicable`；采集/结果 artifact 按实际配置另行登记，不得替代五项证明。 |
 | `stage_run` | registration contract 必须列出完整 universe：`comm_trace`、`comm_events`、`latency_samples`、`communication_latency`、`communication_delivery`。启用项为 `required`，明确禁用项为 `not_applicable` 并给出原因；五项均须登记，不得漏报、删除或降级。 |
 | `exact_run` | 所有预注册采集/结果 artifact（包括 `comm_trace`、`comm_events`、`latency_samples`、`communication_latency`、`communication_delivery`）均为 `required`，并附 `resolution.json`、`hook_callgraph.json`、`identity_trace.jsonl`、`fault_injection.json`、`rollback.json` 五项证明；不得以阶段结果替代任一项。 |
-| `observer_diagnostic` | `observer_isolation.json` 为 `required`，且 `measurement_kind` 必须为 `observer_latency`；其他采集/结果 artifact 依预注册配置登记，observer 未隔离或 measurement kind 不符即 invalid。 |
+| `observer_diagnostic` | `observer_isolation.json` 为 `required`，且 `measurement_kind` 必须为 `observer_latency`；其余采集/结果 artifact 依预注册配置登记，observer 未隔离或 measurement kind 不符即 invalid。 |
 
 `observer` 只能取预注册的布尔值；使用任何 observer endpoint 时必须为 `true`，并按映射要求生成 isolation evidence。`measurement_kind` 也只能取预注册且与 run 类型、实际观测路径一致的值；例如 `observer_diagnostic` 不得登记为 `exact_correlated`。run 类型、observer 或 measurement kind 的缺失、错误组合或运行中修改，均为 `required_stop/invalid`。
 
@@ -546,7 +546,7 @@ capability/observer_isolation.json
 
 manifest/hash 用于检测 artifact 缺失、错配、陈旧以及非恶意采集完成后的变化，不抵抗拥有结果目录写权限的主动攻击者。若需抵抗主动篡改，必须使用目录外签名或远端证明；该能力不纳入 P0a。
 
-`mw_perf.p0a_contract.v3` 首次将 `capability/resolution.json` 升级为 collector-owned `mw_perf.p0a.resolution.v2`。collector 在 `Popen` 前以 FD 打开并哈希每个预注册 canonical path，冻结 SHA-256、device、inode 和 size；managed exact run 中再通过 `/proc/<pid>/exe` 和 executable maps 的 FD identity/hash 轮询观测根 SUT。该 proof 只证明 prelaunch FD snapshot identity 与 managed run 期间 collector 至少一次轮询观测完全匹配，不证明镜像在所有采样时刻持续存在。其 threat model 为 `cooperative_contained_sut_no_active_same_uid`，不抵抗 active same-UID 对手。当前 collector-owned resolution artifact 已在三套 DDS 运行时通过，并纳入 selected capability 的 formal chain。
+`mw_perf.p0a_contract.v3` 第一次将 `capability/resolution.json` 升级为 collector-owned `mw_perf.p0a.resolution.v2`。collector 在 `Popen` 前以 FD 打开并哈希每个预注册 canonical path，冻结 SHA-256、device、inode 和 size；managed exact run 中再通过 `/proc/<pid>/exe` 和 executable maps 的 FD identity/hash 轮询观测根 SUT。该 proof 只证明 prelaunch FD snapshot identity 与 managed run 期间 collector 至少一次轮询观测完全匹配，不证明镜像在所有采样时刻持续存在。其 threat model 为 `cooperative_contained_sut_no_active_same_uid`，不抵抗 active same-UID 对手。当前 collector-owned resolution artifact 已在三套 DDS 运行时通过，并纳入 selected capability 的 formal chain。
 
 `mw_perf.p0a_contract.v4` 在 v3 基础上将 `normalized/identity_trace.jsonl` 升级为 collector-owned `mw_perf.p0a.identity_trace.v2`。它从封存的 stage/exact source set 重建每个 DeliveryKey 的完整因果边界，绑定 writer GUID + sequence、reader GUID、callback registration ID、stream/topology 和时间边界，并支持离线逐字节重算。该 proof 证明已成功 delivery 的 SampleKey/DeliveryKey 到 callback registration invocation 的因果链，不证明其它 capability。
 
@@ -596,10 +596,10 @@ required 还必须校验 schema、adapter/build/runtime provenance、artifact ha
 ### P0a：Feasibility Spike
 
 - **P0a-core** 当前唯一选定 capability 为 DDS ordinary non-plain、单 Driver、同步 callback。其 formal chain 已在 system DDS、Fast DDS 2.6.12 和 3.2.2 通过，状态为 `valid_for_p0a_completion=true`；Iceoryx ordinary 仍为 `stage_only`。该 completion 轴不改变 metric 轴的 unsupported/invalid，也不支持性能接受、排名或 latency advantage；
-- **P0a characterization** 单独记录 Plain loan/fallback、multi-driver、publisher/receiver loan、retained、POD/Iceoryx、异步 filter/executor 及其它路径的矩阵结果。它们不是 P0a-core 通过条件，未完成不阻塞首个 ordinary exact；但每项都是独立 capability，不能由 P0a-core 外推；
+- **P0a characterization** 单独记录 Plain loan/fallback、multi-driver、publisher/receiver loan、retained、POD/Iceoryx、异步 filter/executor 及其它路径的矩阵结果。它们不是 P0a-core 通过条件，未完成不阻塞第一个 ordinary exact；但每项都是独立 capability，不能由 P0a-core 外推；
 - 完成函数级 boundary、调用图和 ROS2/IBMW 等价性证明；
-- 选取并验证首个待验证候选组合/构建候选 `Humble + rmw_fastrtps_cpp + Fast DDS 2.6.12 + Fast CDR 1.0.29`；同时如实登记仓库兼容记录中的 Fast DDS 2.6.11（`src/tools/ibmw_gen/ros2_interface_import.py`）。这些是 SDK build lane，不等于 ROS2 运行期实际版本；版本结论不外推到 Jazzy、Fast DDS 3.x 或其它 RMW；
-- 以独立 validation overlay/观测镜像加载 patched RMW/Fast DDS 作为正式 exact 首选；`LD_PRELOAD` 仅做低风险 C ABI 诊断，uprobes/LTTng 外部观测仅作 `stage_only` 验证；完全不能替换运行库时明确无 exact；
+- 选取并验证第一个待验证候选组合/构建候选 `Humble + rmw_fastrtps_cpp + Fast DDS 2.6.12 + Fast CDR 1.0.29`；同时如实登记仓库兼容记录中的 Fast DDS 2.6.11（`src/tools/ibmw_gen/ros2_interface_import.py`）。这些是 SDK build lane，不等于 ROS2 运行期实际版本；版本结论不外推到 Jazzy、Fast DDS 3.x 或其它 RMW；
+- 以独立 validation overlay/观测镜像加载 patched RMW/Fast DDS 作为正式 exact 推荐；`LD_PRELOAD` 仅做低风险 C ABI 诊断，uprobes/LTTng 外部观测仅作 `stage_only` 验证；完全不能替换运行库时明确无 exact；
 - 冻结 exact candidate 的完整 patch/overlay surface：Fast DDS write/read/take identity、`rmw_fastrtps` receive/take、`rcl`/`rclcpp` subscription/callback registration 和 executor dispatch metadata 传递；共享库、tracepoint 或 callback wrapper 无法可靠覆盖，或静态链接、inline/hidden wrapper、ABI 不匹配时，候选只能 `stage_only`，required exact 直接停止；
 - 验证“业务不改不等于运行环境不变”，记录 `business_unchanged/runtime_changed/measurement_kind/deployment_mode`、实际 maps/SONAME/build-id/SHA 和 resolution；
 - 对 characterization 矩阵中的 ordinary/plain/serialized/true-loaned、intra/inter/mixed 和 iceoryx 各路径分别记录 native identity/API/callback 传递结果，不把它们作为 P0a-core 通过条件；
@@ -618,7 +618,7 @@ required 还必须校验 schema、adapter/build/runtime provenance、artifact ha
 - 分别冻结 `rclcpp`、`rcl/rmw` C API、`rmw_fastrtps` 内部、Fast DDS public/private C++、Fast CDR、compiler/libstdc++/glibc、LTTng ABI 和 uprobe symbol 合同；每个组合登记 `verified_exact/verified_stage_only/known_incompatible/not_tested`；
 - 如选择 C sidecar，冻结其 query/version/size/reserved/ownership/thread/shutdown 合同；
 - 冻结静态 preflight、readiness 后 capability freeze、measurement topology seal、controlled teardown 分阶段对账、delivery correctness 和 invalid evidence schema；
-- 冻结 canonical `capability/p0a_evidence_manifest.json` 顶层不可变 `registration_contract_sha256`/`registration_contract_version`、registration contract 对 `run_type`/`observer`/`measurement_kind`/完整 artifact universe 的绑定、`run_type -> artifact` 权威映射、P0a required/conditional evidence 文件清单及其 `run_id/capability_id/path_id/schema_version/sha256/record_count/finalization/status` 合同；validator 先校验 contract hash，再推导完整 entry 集合，manifest 不得自行降级、增删。同步冻结 `required`、`optional`、`not_applicable` 枚举、not applicable 的 null/zero/finalization/reason 规则、required/optional 实际非负 record count（真实空文件允许 0）、contract 最小记录数门槛、目录递归展开与 `directory_finalization` 集合校验、UTF-8 路径字节序和 JSONL/JSON/binary record count 规则。缺失、路径漂移、目录集合不完整、hash/record count/finalization/status 不一致、required 降级、`not_applicable` 无原因、identity 链未证、旁路未隔离或回滚健康检查失败保持 `required_stop/invalid`；manifest/hash 的检测边界及目录外签名不纳入 P0a 的限制也一并冻结；
+- 冻结 canonical `capability/p0a_evidence_manifest.json` 顶层不可变 `registration_contract_sha256`/`registration_contract_version`、registration contract 对 `run_type`/`observer`/`measurement_kind`/完整 artifact universe 的绑定、`run_type -> artifact` 规范映射、P0a required/conditional evidence 文件清单及其 `run_id/capability_id/path_id/schema_version/sha256/record_count/finalization/status` 合同；validator 先校验 contract hash，再推导完整 entry 集合，manifest 不得自行降级、增删。同步冻结 `required`、`optional`、`not_applicable` 枚举、not applicable 的 null/zero/finalization/reason 规则、required/optional 实际非负 record count（真实空文件允许 0）、contract 最小记录数门槛、目录递归展开与 `directory_finalization` 集合校验、UTF-8 路径字节序和 JSONL/JSON/binary record count 规则。缺失、路径漂移、目录集合不完整、hash/record count/finalization/status 不一致、required 降级、`not_applicable` 无原因、identity 链未证、旁路未隔离或回滚健康检查失败保持 `required_stop/invalid`；manifest/hash 的检测边界及目录外签名不纳入 P0a 的限制也一并冻结；
 - 建立 Core Metrics x Trace 的完整开销基线和 compare measurement gate。
 
 ### P1：Runtime 与控制面
@@ -645,7 +645,7 @@ required 还必须校验 schema、adapter/build/runtime provenance、artifact ha
 
 ### P4：扩展组合
 
-- Cyclone DDS 和其他 IBMW Driver 按独立 capability 验收；
+- Cyclone DDS 和其余 IBMW Driver 按独立 capability 验收；
 - 多机 Agent/PTP/PHC；
 - 趋势和完整配对统计。
 
@@ -686,8 +686,8 @@ required 还必须校验 schema、adapter/build/runtime provenance、artifact ha
 12. 从 freeze 到 finalization 持续监测 `topology_generation/topology_change`；measurement seal 前拓扑变化使 required invalid，seal 后仅允许可完整对账的预注册 controlled teardown；
 13. 当前 loaned 是 first-success-wins 的 `source_driver` 单路径能力，不支持 multi-driver fan-out；P2 的 multi-driver 覆盖只适用于支持 fan-out 的 ordinary 路径，未来 multi-loan 需另立合同；
 14. delivery correctness、sampling exclusion、trace loss 和 correlation 各自判定，不相互掩盖。
-15. 首个 P0a-core 推荐组合为 DDS ordinary non-plain + single driver + synchronous callback；理由是对标 Fast DDS native identity 风险最高、语义单一。待验证候选构建仍为 `Humble + rmw_fastrtps_cpp + Fast DDS 2.6.12 + Fast CDR 1.0.29`，并如实登记仓库兼容记录中的 Fast DDS 2.6.11（`src/tools/ibmw_gen/ros2_interface_import.py`）；二者均是 SDK build lane，不等于 ROS2 运行期实际版本。maps/SONAME/build-id/SHA/resolution 通过前保持 `not_tested`，之后才可登记具体 `verified_*`，结论不外推到 Jazzy、Fast DDS 3.x 或其它 RMW；
-16. 正式 exact 首选隔离 validation overlay/观测镜像的 patched RMW/Fast DDS，但必须冻结并验证 Fast DDS write/read/take、`rmw_fastrtps` receive/take、`rcl`/`rclcpp` subscription/callback registration 和 executor dispatch metadata 传递的完整 patch/overlay surface；共享库、tracepoint 或 callback wrapper 无法可靠覆盖，或静态链接、inline/hidden wrapper、ABI 不匹配时只能 `stage_only`/required stop；
+15. 第一个 P0a-core 推荐组合为 DDS ordinary non-plain + single driver + synchronous callback；理由是对标 Fast DDS native identity 风险最高、语义单一。待验证候选构建仍为 `Humble + rmw_fastrtps_cpp + Fast DDS 2.6.12 + Fast CDR 1.0.29`，并如实登记仓库兼容记录中的 Fast DDS 2.6.11（`src/tools/ibmw_gen/ros2_interface_import.py`）；二者均是 SDK build lane，不等于 ROS2 运行期实际版本。maps/SONAME/build-id/SHA/resolution 通过前保持 `not_tested`，之后才可登记具体 `verified_*`，结论不外推到 Jazzy、Fast DDS 3.x 或其它 RMW；
+16. 正式 exact 推荐隔离 validation overlay/观测镜像的 patched RMW/Fast DDS，但必须冻结并验证 Fast DDS write/read/take、`rmw_fastrtps` receive/take、`rcl`/`rclcpp` subscription/callback registration 和 executor dispatch metadata 传递的完整 patch/overlay surface；共享库、tracepoint 或 callback wrapper 无法可靠覆盖，或静态链接、inline/hidden wrapper、ABI 不匹配时只能 `stage_only`/required stop；
 17. 接受业务源码、二进制、IDL、payload 不变不等于运行环境不变，报告必须包含 `business_unchanged`、`runtime_changed`、`measurement_kind` 和 `deployment_mode`；
 18. 真实业务 shadow run 与 harness 分离，必须证明实际库加载、业务 topic/QoS/payload/启动命令不变、无 observer、故障注入结果和 evidence fail-closed；
 19. 版本组合逐一登记 `verified_exact`、`verified_stage_only`、`known_incompatible` 或 `not_tested`，不以 distro 或 API 名称推断 ABI；

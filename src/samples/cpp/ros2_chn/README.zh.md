@@ -11,10 +11,10 @@
 
 核心代码：
 - [example_ros2/msg/RosTestMsg.msg](../../../schema/ros2/example_ros2/msg/RosTestMsg.msg)
-- [normal_publisher_module.cc](./managed/normal_publisher_module/normal_publisher_module.cc)
-- [normal_subscriber_module.cc](./managed/normal_subscriber_module/normal_subscriber_module.cc)
-- [ros2_chn_pub_pkg/pkg_main.cc](./package/ros2_chn_pub_pkg/pkg_main.cc)
-- [ros2_chn_sub_pkg/pkg_main.cc](./package/ros2_chn_sub_pkg/pkg_main.cc)
+- [normal_publisher_module.cpp](./managed/normal_publisher_module/normal_publisher_module.cpp)
+- [normal_subscriber_module.cpp](./managed/normal_subscriber_module/normal_subscriber_module.cpp)
+- [ros2_chn_pub_pkg/pkg_main.cpp](./package/ros2_chn_pub_pkg/pkg_main.cpp)
+- [ros2_chn_sub_pkg/pkg_main.cpp](./package/ros2_chn_sub_pkg/pkg_main.cpp)
 
 
 配置文件：
@@ -48,9 +48,9 @@
 
 核心代码：
 - [example_ros2/msg/RosTestMsg.msg](../../../schema/ros2/example_ros2/msg/RosTestMsg.msg)
-- [normal_publisher_module.cc](./managed/normal_publisher_module/normal_publisher_module.cc)
-- [normal_subscriber_module.cc](./managed/normal_subscriber_module/normal_subscriber_module.cc)
-- [ros2_chn_pkg/pkg_main.cc](./package/ros2_chn_pkg/pkg_main.cc)
+- [normal_publisher_module.cpp](./managed/normal_publisher_module/normal_publisher_module.cpp)
+- [normal_subscriber_module.cpp](./managed/normal_subscriber_module/normal_subscriber_module.cpp)
+- [ros2_chn_pkg/pkg_main.cpp](./package/ros2_chn_pkg/pkg_main.cpp)
 
 
 配置文件：
@@ -79,9 +79,9 @@
 
 核心代码：
 - [RosTestMsg.msg](../../../schema/ros2/example_ros2/msg/RosTestMsg.msg)
-- [normal_ros2_chn_publisher_app/main.cc](./standalone/normal_ros2_chn_publisher_app/main.cc)
-- [normal_subscriber_module.cc](./managed/normal_subscriber_module/normal_subscriber_module.cc)
-- [ros2_chn_pub_pkg/pkg_main.cc](./package/ros2_chn_pub_pkg/pkg_main.cc)
+- [normal_ros2_chn_publisher_app/main.cpp](./standalone/normal_ros2_chn_publisher_app/main.cpp)
+- [normal_subscriber_module.cpp](./managed/normal_subscriber_module/normal_subscriber_module.cpp)
+- [ros2_chn_pub_pkg/pkg_main.cpp](./package/ros2_chn_pub_pkg/pkg_main.cpp)
 
 
 配置文件：
@@ -112,9 +112,9 @@
 
 核心代码：
 - [RosTestMsg.msg](../../../schema/ros2/example_ros2/msg/RosTestMsg.msg)
-- [normal_ros2_chn_subscriber_app/main.cc](./standalone/normal_ros2_chn_subscriber_app/main.cc)
-- [normal_publisher_module.cc](./managed/normal_publisher_module/normal_publisher_module.cc)
-- [ros2_chn_pub_pkg/pkg_main.cc](./package/ros2_chn_pub_pkg/pkg_main.cc)
+- [normal_ros2_chn_subscriber_app/main.cpp](./standalone/normal_ros2_chn_subscriber_app/main.cpp)
+- [normal_publisher_module.cpp](./managed/normal_publisher_module/normal_publisher_module.cpp)
+- [ros2_chn_pub_pkg/pkg_main.cpp](./package/ros2_chn_pub_pkg/pkg_main.cpp)
 
 
 
@@ -140,15 +140,15 @@
 本 demo 也可以通过 `ibmw-gen` 从
 [`ros2_chn.ibmw.yaml`](./ros2_chn.ibmw.yaml) 定义生成。
 
-### ibmw-gen 生成 vs 你自己写
+### ibmw-gen 生成 vs 手写
 
-| 生成（自动） | 你自己写 |
+| 生成（自动） | 手写 |
 |-------------------|-----------|
-| `CMakeLists.txt` —— 带 ROS2 package 链接的构建系统 | `normal_publisher_module.cc` —— publish 逻辑 |
-| `cfg/ros2_chn_app.yaml` —— App 模式配置 | `normal_subscriber_module.cc` —— subscribe 回调 |
+| `CMakeLists.txt` —— 带 ROS2 package 链接的构建系统 | `normal_publisher_module.cpp` —— publish 逻辑 |
+| `cfg/ros2_chn_app.yaml` —— App 模式配置 | `normal_subscriber_module.cpp` —— subscribe 回调 |
 | `cfg/ros2_chn_pkg.yaml` —— Pkg 模式配置 | Module `.h` 头文件 |
-| `src/ros2_chn_app/main.cc` —— App 入口 | |
-| `src/*_pkg/pkg_main.cc` —— Pkg 加载器 | |
+| `src/ros2_chn_app/main.cpp` —— App 入口 | |
+| `src/*_pkg/pkg_main.cpp` —— Pkg 加载器 | |
 
 ### 生成、构建、运行
 

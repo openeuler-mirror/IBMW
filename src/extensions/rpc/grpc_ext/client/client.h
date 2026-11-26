@@ -1,5 +1,17 @@
-// Copyright (c) 2025-2026, IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
-// All rights reserved.
+/*
+ * Copyright (c) 2025-2026 IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 
 #pragma once
 
@@ -27,112 +39,113 @@ using Response = http2::Response;
 using ResponsePtr = std::shared_ptr<Response>;
 
 class AsioHttp2Client : public std::enable_shared_from_this<AsioHttp2Client> {
- public:
-  explicit AsioHttp2Client(const std::shared_ptr<IOCtx>& io_ptr)
-      : io_ptr_(io_ptr),
-        mgr_strand_(boost::asio::make_strand(*io_ptr_)),
-        logger_ptr_(std::make_shared<ibmw::common::util::LoggerWrapper>()) {}
+public:
+    explicit AsioHttp2Client(const std::shared_ptr<IOCtx>& ioPtr)
+        : io_ptr_(ioPtr),
+          mgr_strand_(boost::asio::make_strand(*io_ptr_)),
+          logger_ptr_(std::make_shared<ibmw::common::util::LoggerWrapper>())
+    {}
 
-  ~AsioHttp2Client() = default;
+    ~AsioHttp2Client() = default;
 
-  AsioHttp2Client(const AsioHttp2Client&) = delete;
-  AsioHttp2Client& operator=(const AsioHttp2Client&) = delete;
+    AsioHttp2Client(const AsioHttp2Client&) = delete;
+    AsioHttp2Client& operator=(const AsioHttp2Client&) = delete;
 
-  void SetLogger(const std::shared_ptr<ibmw::common::util::LoggerWrapper>& logger_ptr) {
-    MW_REQUIRE(
-        state_.load() == State::kPreInit,
-        "Method can only be called when state is 'PreInit'.");
+    void SetLogger(const std::shared_ptr<ibmw::common::util::LoggerWrapper>& loggerPtr)
+    {
+        MW_REQUIRE(state_.load() == State::kPreInit, "Method can only be called when state is 'PreInit'.");
 
-    logger_ptr_ = logger_ptr;
-  }
+        logger_ptr_ = loggerPtr;
+    }
 
-  void Initialize(const ClientOptions& options) {
-    MW_REQUIRE(
-        std::atomic_exchange(&state_, State::kInit) == State::kPreInit,
-        "Method can only be called when state is 'PreInit'.");
+    void Initialize(const ClientOptions& options)
+    {
+        MW_REQUIRE(std::atomic_exchange(&state_, State::kInit) == State::kPreInit,
+                   "Method can only be called when state is 'PreInit'.");
 
-    options_ = ClientOptions::Verify(options);
-    connection_options_ptr_ = std::make_shared<ConnectionOptions>(options_);
-  }
+        options_ = ClientOptions::Verify(options);
+        connection_options_ptr_ = std::make_shared<ConnectionOptions>(options_);
+    }
 
-  void Start() {
-    MW_REQUIRE(
-        std::atomic_exchange(&state_, State::kStart) == State::kInit,
-        "Method can only be called when state is 'Init'.");
-  }
+    void Start()
+    {
+        MW_REQUIRE(std::atomic_exchange(&state_, State::kStart) == State::kInit,
+                   "Method can only be called when state is 'Init'.");
+    }
 
-  void Shutdown() {
-    if (std::atomic_exchange(&state_, State::kShutdown) == State::kShutdown)
-      return;
+    void Shutdown()
+    {
+        if (std::atomic_exchange(&state_, State::kShutdown) == State::kShutdown) {
+            return;
+        }
 
-    auto self = shared_from_this();
-    boost::asio::dispatch(mgr_strand_, [this, self]() {
-      for (auto& connection_ptr : connection_ptr_list_) {
-        connection_ptr->Shutdown();
-      }
-      connection_ptr_list_.clear();
-    });
-  }
-
-  Awaitable<ResponsePtr> HttpSendRecvCo(const RequestPtr& req_ptr,
-                                        std::chrono::nanoseconds timeout = std::chrono::seconds(5)) {
-    return boost::asio::co_spawn(
-        mgr_strand_,
-        [this, req_ptr, timeout]() -> Awaitable<ResponsePtr> {
-          MW_REQUIRE(
-              state_.load() == State::kStart,
-              "Method can only be called when state is 'Start'.");
-
-          std::shared_ptr<Connection> connection_ptr;
-
-          for (auto itr = connection_ptr_list_.begin(); itr != connection_ptr_list_.end();) {
-            if ((*itr)->IsRunning()) {
-              if ((*itr)->CheckIdleAndUse()) {
-                connection_ptr = *itr;
-                break;
-              }
-              ++itr;
-            } else {
-              connection_ptr_list_.erase(itr++);
+        auto self = shared_from_this();
+        boost::asio::dispatch(mgr_strand_, [this, self]() {
+            for (auto& connectionPtr : connection_ptr_list_) {
+                connectionPtr->Shutdown();
             }
-          }
+            connection_ptr_list_.clear();
+        });
+    }
 
-          if (!connection_ptr) {
-            connection_ptr = std::make_shared<Connection>(io_ptr_, logger_ptr_);
-            connection_ptr->Initialize(connection_options_ptr_);
-            connection_ptr->Start();
-          }
+    Awaitable<ResponsePtr> HttpSendRecvCo(const RequestPtr& reqPtr,
+                                          std::chrono::nanoseconds timeout = std::chrono::seconds(5))
+    {
+        return boost::asio::co_spawn(
+            mgr_strand_,
+            [this, reqPtr, timeout]() -> Awaitable<ResponsePtr> {
+                MW_REQUIRE(state_.load() == State::kStart, "Method can only be called when state is 'Start'.");
 
-          connection_ptr_list_.emplace_back(connection_ptr);
+                std::shared_ptr<Connection> connectionPtr;
 
-          co_return co_await connection_ptr->HttpSendRecvCo(req_ptr, timeout);
-        },
-        boost::asio::use_awaitable);
-  }
+                for (auto itr = connection_ptr_list_.begin(); itr != connection_ptr_list_.end();) {
+                    if ((*itr)->IsRunning()) {
+                        if ((*itr)->CheckIdleAndUse()) {
+                            connectionPtr = *itr;
+                            break;
+                        }
+                        ++itr;
+                    } else {
+                        connection_ptr_list_.erase(itr++);
+                    }
+                }
 
-  const ibmw::common::util::LoggerWrapper& GetLogger() const { return *logger_ptr_; }
+                if (!connectionPtr) {
+                    connectionPtr = std::make_shared<Connection>(io_ptr_, logger_ptr_);
+                    connectionPtr->Initialize(connection_options_ptr_);
+                    connectionPtr->Start();
+                }
 
-  bool IsRunning() const { return state_.load() == State::kStart; }
+                connection_ptr_list_.emplace_back(connectionPtr);
 
- private:
-  enum class State : uint32_t {
-    kPreInit,
-    kInit,
-    kStart,
-    kShutdown,
-  };
+                co_return co_await connectionPtr->HttpSendRecvCo(reqPtr, timeout);
+            },
+            boost::asio::use_awaitable);
+    }
 
-  std::shared_ptr<IOCtx> io_ptr_;
-  Strand mgr_strand_;
+    const ibmw::common::util::LoggerWrapper& GetLogger() const { return *logger_ptr_; }
 
-  std::shared_ptr<ibmw::common::util::LoggerWrapper> logger_ptr_;
+    bool IsRunning() const { return state_.load() == State::kStart; }
 
-  ClientOptions options_;
+private:
+    enum class State : uint32_t {
+        kPreInit,
+        kInit,
+        kStart,
+        kShutdown,
+    };
 
-  std::atomic<State> state_ = State::kPreInit;
+    std::shared_ptr<IOCtx> io_ptr_;
+    Strand mgr_strand_;
 
-  std::shared_ptr<const ConnectionOptions> connection_options_ptr_;
-  std::list<std::shared_ptr<Connection>> connection_ptr_list_;
+    std::shared_ptr<ibmw::common::util::LoggerWrapper> logger_ptr_;
+
+    ClientOptions options_;
+
+    std::atomic<State> state_ = State::kPreInit;
+
+    std::shared_ptr<const ConnectionOptions> connection_options_ptr_;
+    std::list<std::shared_ptr<Connection>> connection_ptr_list_;
 };
 
-}  // namespace ibmw::extensions::grpc_extension::client
+} // namespace ibmw::extensions::grpc_extension::client

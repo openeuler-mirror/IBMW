@@ -10,7 +10,7 @@ technical expertise.
 
 - Be respectful, patient, and specific in technical discussion.
 - Critique ideas and code, not people.
-- Assume good intent while remaining open to correction.
+- Assume good faith while remaining open to correction.
 - Share context, acknowledge uncertainty, and avoid overstating evidence.
 - Respect privacy, security embargoes, licenses, and attribution.
 - Help keep discussions focused and accessible to new contributors.

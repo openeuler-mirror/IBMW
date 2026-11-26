@@ -1,5 +1,15 @@
-# Copyright (c) 2025-2026, IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
-# All rights reserved.
+# Copyright (c) 2025-2026 IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
 
 # Check if DDS extension is enabled
 if(NOT IBMW_BUILD_DDS_EXTENSION)
@@ -17,7 +27,7 @@ set_namespace()
 
 # Publisher module
 add_library(image_publisher_module STATIC
-  managed/image_publisher/image_publisher.cc
+  managed/image_publisher/image_publisher.cpp
 )
 
 target_include_directories(image_publisher_module PUBLIC
@@ -33,7 +43,7 @@ target_link_libraries(image_publisher_module PUBLIC
 
 # Subscriber module
 add_library(image_subscriber_module STATIC
-  managed/image_subscriber/image_subscriber.cc
+  managed/image_subscriber/image_subscriber.cpp
 )
 
 target_include_directories(image_subscriber_module PUBLIC
@@ -49,7 +59,7 @@ target_link_libraries(image_subscriber_module PUBLIC
 
 # Main application
 add_executable(dds_image_app
-  standalone/dds_image_app.cc
+  standalone/dds_image_app.cpp
 )
 
 target_include_directories(dds_image_app PRIVATE

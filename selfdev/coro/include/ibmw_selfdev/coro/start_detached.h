@@ -1,5 +1,17 @@
-// Copyright (c) 2025-2026, IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
-// All rights reserved.
+/*
+ * Copyright (c) 2025-2026 IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 
 #pragma once
 
@@ -19,27 +31,29 @@ namespace detail {
 IBMW_SELFDEV_CORO_API AsyncScope& DetachedScope() noexcept;
 
 struct StartDetachedFn {
-  template <class A>
-    requires Awaitable<std::decay_t<A>>
-  bool operator()(A&& a) const {
-    if (DetachedScope().spawn(static_cast<A&&>(a))) return true;
-    // The scope is closed: static destruction has started draining it.
-    // Same as unifex::async_scope::spawn on a stopped scope: the work is
-    // destroyed here without running. Reported through the return value.
-    std::decay_t<A> dropped(static_cast<A&&>(a));
-    (void)dropped;
-    return false;
-  }
+    template <class A>
+        requires Awaitable<std::decay_t<A>>
+    bool operator()(A&& a) const
+    {
+        if (DetachedScope().spawn(static_cast<A&&>(a))) {
+            return true;
+        }
+        // The scope is closed: static destruction has started draining it.
+        // Same as unifex::async_scope::spawn on a stopped scope: the work is
+        // destroyed here without running. Reported through the return value.
+        std::decay_t<A> dropped(static_cast<A&&>(a));
+        (void)dropped;
+        return false;
+    }
 };
 
-}  // namespace detail
+} // namespace detail
 
 /// Runs `a` on the process-wide scope without waiting for it. Returns true
 /// once started. Returns false when the scope is already closed, i.e. while
 /// the scope drains during static destruction (e.g. detached work starting
 /// more detached work at exit): `a` is then destroyed without running, as
 /// with unifex.
-///
 /// Shutdown ordering: the scope is created by the first StartDetached call
 /// in the process and drained by an exit-time destructor of
 /// libibmw_selfdev_coro (std::exit or return from main), i.e. in reverse
@@ -49,7 +63,6 @@ struct StartDetachedFn {
 /// before the first StartDetached call (or be awaited explicitly, e.g. with
 /// an own AsyncScope, before exit). Calling StartDetached after the drain has
 /// finished is undefined behaviour. quick_exit / _exit skip the drain.
-///
 /// The drain happens at process exit only, never at dlclose() of a package
 /// that called StartDetached: IBMW hosts load libibmw_selfdev_coro at
 /// start-up, so unloading a package does not unload it. A package must
@@ -58,4 +71,4 @@ struct StartDetachedFn {
 /// unmapped code.
 inline constexpr detail::StartDetachedFn StartDetached{};
 
-}  // namespace ibmw::selfdev::coro
+} // namespace ibmw::selfdev::coro

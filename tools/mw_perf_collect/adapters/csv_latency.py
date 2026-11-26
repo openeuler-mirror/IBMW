@@ -1,3 +1,16 @@
+# Copyright (c) 2025-2026 IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
 """Strict collector-owned validation for producer CSV latency summaries."""
 from __future__ import annotations
 
@@ -127,7 +140,8 @@ def archive(value: Any, baseline: dict[str, Any], csv_destination: Path, result_
     validation = validate_csv(Path(config["path"]), config["expected_label"], config["expected_count"])
     csv_sha = csv_meta["sha256"]
     identity_ok, identity_errors, result_sha = _validate_result(Path(config["result_path"]),
-        run_id=run_id, pid=pid, start_ticks=start_ticks, lane=config["lane"], csv_sha256=csv_sha)
+                                                                run_id=run_id, pid=pid, start_ticks=start_ticks,
+                                                                lane=config["lane"], csv_sha256=csv_sha)
     validation["validation_errors"].extend(identity_errors)
     try:
         csv_destination.parent.mkdir(parents=True, exist_ok=True)
@@ -142,11 +156,11 @@ def archive(value: Any, baseline: dict[str, Any], csv_destination: Path, result_
     if not hashes_ok:
         validation["validation_errors"].append("source changed while artifacts were archived")
     provenance = {"run_id": run_id, "mode": mode, "sut_pid": pid,
-        "sut_start_time_ticks": start_ticks, "lane": config["lane"],
-        "source_path": str(Path(config["path"])), "source_sha256": csv_sha,
-        "archive_sha256": archive_csv_sha, "lane_result_path": str(Path(config["result_path"])),
-        "lane_result_sha256": archive_result_sha, "baseline": baseline, "final": current,
-        "graceful_finalization": graceful_finalization, "lane_result_identity_verified": identity_ok}
+                  "sut_start_time_ticks": start_ticks, "lane": config["lane"],
+                  "source_path": str(Path(config["path"])), "source_sha256": csv_sha,
+                  "archive_sha256": archive_csv_sha, "lane_result_path": str(Path(config["result_path"])),
+                  "lane_result_sha256": archive_result_sha, "baseline": baseline, "final": current,
+                  "graceful_finalization": graceful_finalization, "lane_result_identity_verified": identity_ok}
     return {**base, **validation, "status": "supported" if controlled and hashes_ok else "invalid",
             "source_path": str(Path(config["path"])), "archive_path": str(csv_destination),
             "content_sha256": archive_csv_sha, "provenance": provenance}
@@ -161,9 +175,12 @@ def revalidate(value: Any, run_dir: Path, manifest: Mapping[str, Any]) -> bool:
     csv_path, result_path = run_dir / "raw/latency.csv", run_dir / "raw/lane_result.json"
     expected_count = value.get("record_count")
     pid, start_ticks = manifest.get("pid"), manifest.get("pid_start_time_ticks")
-    if (not isinstance(expected_count, int) or isinstance(expected_count, bool)
-            or not isinstance(pid, int) or isinstance(pid, bool)
-            or not isinstance(start_ticks, int) or isinstance(start_ticks, bool)):
+    invalid_identity_types = (
+        not isinstance(expected_count, int) or isinstance(expected_count, bool)
+        or not isinstance(pid, int) or isinstance(pid, bool)
+        or not isinstance(start_ticks, int) or isinstance(start_ticks, bool)
+    )
+    if invalid_identity_types:
         return False
     validation = validate_csv(csv_path, str(value.get("label")), expected_count)
     try:
@@ -172,9 +189,10 @@ def revalidate(value: Any, run_dir: Path, manifest: Mapping[str, Any]) -> bool:
     except OSError:
         return False
     identity_ok, _, checked_result_sha = _validate_result(result_path,
-        run_id=str(manifest.get("run_id")), pid=pid,
-        start_ticks=start_ticks, lane=str(manifest.get("comparison_lane")),
-        csv_sha256=csv_sha)
+                                                          run_id=str(manifest.get("run_id")), pid=pid,
+                                                          start_ticks=start_ticks,
+                                                          lane=str(manifest.get("comparison_lane")),
+                                                          csv_sha256=csv_sha)
     final = provenance.get("final")
     freshness_ok = isinstance(final, Mapping) and all(
         isinstance(final.get(name), Mapping) and final[name].get("exists") is True
@@ -182,13 +200,13 @@ def revalidate(value: Any, run_dir: Path, manifest: Mapping[str, Any]) -> bool:
         and final[name]["mtime_ns"] >= int(float(manifest.get("start_time", 0)) * 1_000_000_000)
         for name in ("csv", "result"))
     return bool(validation["valid"] and identity_ok and freshness_ok
-        and value.get("content_sha256") == csv_sha
-        and provenance.get("source_sha256") == provenance.get("archive_sha256") == csv_sha
-        and provenance.get("lane_result_sha256") == result_sha == checked_result_sha
-        and provenance.get("run_id") == manifest.get("run_id")
-        and provenance.get("mode") == manifest.get("mode") == "managed"
-        and provenance.get("sut_pid") == manifest.get("pid")
-        and provenance.get("sut_start_time_ticks") == manifest.get("pid_start_time_ticks")
-        and provenance.get("lane") == manifest.get("comparison_lane")
-        and provenance.get("graceful_finalization") is True
-        and provenance.get("lane_result_identity_verified") is True)
+                and value.get("content_sha256") == csv_sha
+                and provenance.get("source_sha256") == provenance.get("archive_sha256") == csv_sha
+                and provenance.get("lane_result_sha256") == result_sha == checked_result_sha
+                and provenance.get("run_id") == manifest.get("run_id")
+                and provenance.get("mode") == manifest.get("mode") == "managed"
+                and provenance.get("sut_pid") == manifest.get("pid")
+                and provenance.get("sut_start_time_ticks") == manifest.get("pid_start_time_ticks")
+                and provenance.get("lane") == manifest.get("comparison_lane")
+                and provenance.get("graceful_finalization") is True
+                and provenance.get("lane_result_identity_verified") is True)

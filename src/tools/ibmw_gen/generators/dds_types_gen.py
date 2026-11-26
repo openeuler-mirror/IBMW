@@ -1,10 +1,22 @@
 #!/usr/bin/env python3
-# Copyright (c) 2025-2026, IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
-# All rights reserved.
+# Copyright (c) 2025-2026 IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
 #
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
 # DDS type bridge header and CDR impl generator for ibmw-gen.
 
-"""Generate src/*_dds_types.h and src/*_cdr_impl.cc files."""
+"""Generate src/*_dds_types.h and src/*_cdr_impl.cpp files."""
+
+from ._common import src_ext
 
 
 def _snake_name(name: str) -> str:
@@ -87,10 +99,14 @@ def generate_dds_type_bridges(project: dict) -> list[tuple[str, str]]:
             hdr_lines.append("")
 
             for msg in messages:
-                hdr_lines.append(
-                    f'IBMW_DDS_TYPE_NAME({ns_cpp}::{msg["name"]},')
-                hdr_lines.append(
-                    f'                    "{project["project"]["_namespace_cpp"]}::{msg["name"]}")')
+                cpp_type = f'{ns_cpp}::{msg["name"]}'
+                type_name = f'"{project["project"]["_namespace_cpp"]}::{msg["name"]}"'
+                one = f"IBMW_DDS_TYPE_NAME({cpp_type}, {type_name})"
+                if len(one) <= 120:
+                    hdr_lines.append(one)
+                else:
+                    hdr_lines.append(f"IBMW_DDS_TYPE_NAME({cpp_type},")
+                    hdr_lines.append(f"                   {type_name})")
                 hdr_lines.append("")
 
             results.append((f"src/{snake}_dds_types.h", "\n".join(hdr_lines)))
@@ -114,6 +130,6 @@ def generate_dds_type_bridges(project: dict) -> list[tuple[str, str]]:
         cdr_lines.append(f'#include "{group_name}CdrAux.ipp"')
         cdr_lines.append("")
 
-        results.append((f"src/{snake}_cdr_impl.cc", "\n".join(cdr_lines)))
+        results.append((f"src/{snake}_cdr_impl{src_ext()}", "\n".join(cdr_lines)))
 
     return results

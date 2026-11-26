@@ -46,16 +46,16 @@ Received image: 640x480, size=921600 bytes, frame=1, latency=0.9ms
 本 Demo 也可由 `ibmw-gen` 从
 [`dds_image_demo.ibmw.yaml`](./dds_image_demo.ibmw.yaml) 定义生成。
 
-### ibmw-gen 生成 vs 你自己写
+### ibmw-gen 生成 vs 手写
 
-| 自动生成 | 你来写 |
+| 自动生成 | 手写 |
 |----------|--------|
-| `CMakeLists.txt` —— 含 FastCDR 链接的构建系统 | `image_publisher.cc` —— 图像生成 + 发布 |
-| `protocol/image_msg.h` —— ImageMsg struct + ImageEncoding enum + 内联 CDR | `image_subscriber.cc` —— 接收 + 延迟计算 |
+| `CMakeLists.txt` —— 含 FastCDR 链接的构建系统 | `image_publisher.cpp` —— 图像生成 + 发布 |
+| `protocol/image_msg.h` —— ImageMsg struct + ImageEncoding enum + 内联 CDR | `image_subscriber.cpp` —— 接收 + 延迟计算 |
 | `cfg/dds_image_app.yaml` —— App 模式配置 | Module `.h` 头文件 |
 | `cfg/dds_image_app.yaml` —— App 模式配置 | |
 | `cfg/dds_image_pkg.yaml` —— Pkg 模式配置 | |
-| `src/dds_image_app/main.cc`、`src/*_pkg/pkg_main.cc` | |
+| `src/dds_image_app/main.cpp`、`src/*_pkg/pkg_main.cpp` | |
 
 ### 关键 YAML 字段
 

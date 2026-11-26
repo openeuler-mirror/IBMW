@@ -1,7 +1,17 @@
 #!/usr/bin/env bash
-# Copyright (c) 2025-2026, IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
-# All rights reserved.
+# Copyright (c) 2025-2026 IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
 #
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
 # Cross-build selfdev shm + shm_ext tests for OHOS arm64 and run them under
 # qemu-aarch64 and/or on a device through hdc. The working tree is copied to a
 # scratch directory because the IBMW core needs ohos/ibmw-core-workaround.diff to
@@ -455,6 +465,19 @@ bench_summary() {
   fi
 }
 
+# ohos_patch_capture <tree>: the OHOS clang cannot capture the structured binding
+# `driver` with [&]; an older (baseline) tree whose registry subscription lambda
+# still does gets ohos/ibmw-core-capture-workaround.diff. Newer trees capture it by
+# name and are left alone. The file is .cc in trees before the .cpp rename.
+ohos_patch_capture() {
+  local f
+  for f in "$1"/src/core/engine/topic_io/registry_subscription.{cpp,cc}; do
+    [[ -f "${f}" ]] || continue
+    grep -q 'publishers.end(), \[&\](const auto& publisher)' "${f}" || return 0
+    patch --quiet "${f}" <"${HERE}/ohos/ibmw-core-capture-workaround.diff" || return 1
+  done
+}
+
 # ohos_patch_tree <tree>: what a copied tree needs to configure for OHOS. Besides
 # the patch: since 9441ed2 a shm build also resolves the Fast DDS provider for
 # dds_types, which nothing here uses (shm_ext, its bench and shm_retained_loan_e2e
@@ -462,6 +485,7 @@ bench_summary() {
 # (bench-ext) older than that commit does not have these lines.
 ohos_patch_tree() {
   (cd "$1" && patch -p1 --quiet <"${HERE}/ohos/ibmw-core-workaround.diff") || return 1
+  ohos_patch_capture "$1" || return 1
   sed -i 's/^   IBMW_BUILD_SHM_EXTENSION OR IBMW_BUILD_BENCHMARKS)$/   IBMW_BUILD_BENCHMARKS)/' \
     "$1/CMakeLists.txt" "$1/src/extensions/CMakeLists.txt"
 }
@@ -1069,7 +1093,7 @@ stage_hap-build() {
     "${DYN}/test/libibmw_extensions_shm_ext_hap_test.so" "${lib}/" || return 1
   hap_check_libs "${lib}/libibmw_shm_transport.so" "${lib}/libibmw_shm_ext_hap.so" "${lib}/libibmw_shm_ext_hap_runner.so" \
     "${lib}/libibmw_extensions_shm_ext_hap_test.so" || return 1
-  # The NAPI module must not link libchild_process.so (see shm_ext_hap.cc).
+  # The NAPI module must not link libchild_process.so (see shm_ext_hap.cpp).
   "${SDK}/llvm/bin/llvm-readelf" -dW "${lib}/libibmw_shm_ext_hap.so" | grep -q 'NEEDED.*libchild_process' &&
     { echo "libibmw_shm_ext_hap.so links libchild_process.so"; return 1; }
   # ArkTS (plain JS) to one merged abc, as the IDE's build does.
@@ -1246,7 +1270,7 @@ stage_hap-device() {
     grep '^PROC_CREDS ' "${runs}/${f}.log" | grep -vE "^PROC_CREDS bin=[a-z_]+ uid=${uid},${uid},${uid},${uid} gid=${uid},${uid},${uid},${uid} " &&
       fail "hap-device ${f}: ids other than ${uid}"
     grep -q '^PROC_CREDS ' "${runs}/${f}.log" || fail "hap-device ${f}: no PROC_CREDS"
-    # One C++ runtime (see shm_ext_hap.cc): the standard typeinfo of the child's
+    # One C++ runtime (see shm_ext_hap.cpp): the standard typeinfo of the child's
     # own code is libc++_shared.so's, and a typed catch works.
     grep -qE '^HAP_ABI self typeid\(std::exception\)=/[^ ]*/libc\+\+_shared\.so typeid\(std::runtime_error\)=/[^ ]*/libc\+\+_shared\.so$' \
       "${runs}/${f}.log" && grep -q '^HAP_EH typed_catch=1$' "${runs}/${f}.log" || fail "hap-device ${f}: C++ runtime"

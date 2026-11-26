@@ -1,3 +1,16 @@
+# Copyright (c) 2025-2026 IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
 import hashlib
 import json
 import os
@@ -12,7 +25,7 @@ from mw_perf_collect.campaign import (
     build_companion_object_from_snapshot,
     validate_companion_object,
 )
-from mw_perf_collect.core import _canonical_json_bytes, _schema_errors
+from mw_perf_collect.core import canonical_json_bytes, json_schema_errors
 from mw_perf_collect.fault_evaluation import (
     build_evidence_tamper_companion,
     evaluate_evidence_tamper,
@@ -31,7 +44,7 @@ def _anchor(root: Path, *, target: str = TARGET, target_data: bytes = b"abcdef")
     (anchor / "registration").mkdir()
     (anchor / "misc/empty").mkdir(parents=True)
     (anchor / target).write_bytes(target_data)
-    _contract, contract_raw = core._trusted_p0a_contract(VERSION)
+    _contract, contract_raw = core.trusted_p0a_contract(VERSION)
     (anchor / "registration/contract.json").write_bytes(contract_raw)
     evidence = {
         "schema": "mw_perf.p0a_evidence_manifest.v1",
@@ -48,7 +61,7 @@ def _anchor(root: Path, *, target: str = TARGET, target_data: bytes = b"abcdef")
     }
     (anchor / "capability").mkdir(exist_ok=True)
     (anchor / "capability/p0a_evidence_manifest.json").write_bytes(
-        _canonical_json_bytes(evidence, newline=True))
+        canonical_json_bytes(evidence, newline=True))
     manifest = {
         "run_id": "run-1",
         "run_status": "completed",
@@ -57,7 +70,7 @@ def _anchor(root: Path, *, target: str = TARGET, target_data: bytes = b"abcdef")
         "valid_for_comparison": False,
         "dds_comm_trace": {"registration_contract_version": VERSION},
     }
-    (anchor / "manifest.json").write_bytes(_canonical_json_bytes(manifest, newline=True))
+    (anchor / "manifest.json").write_bytes(canonical_json_bytes(manifest, newline=True))
     (anchor / "misc/note.txt").write_bytes(b"complete copy")
     return anchor
 
@@ -105,9 +118,9 @@ def _archived_payloads(path: Path) -> dict[str, bytes]:
 
 def _rebuild_payload(store: Path, descriptor: dict, payloads: dict[str, bytes],
                      **metadata_changes) -> tuple[Path, dict]:
-    metadata = {key: descriptor[key] for key in (
-        "campaign_id", "role", "companion_id", "run_id", "evidence_contract",
-        "root_manifest_sha256", "evidence_manifest_sha256", "build_identity_sha256")}
+    binding_fields = ("campaign_id", "role", "companion_id", "run_id", "evidence_contract", "root_manifest_sha256",
+                      "evidence_manifest_sha256", "build_identity_sha256")
+    metadata = {key: descriptor[key] for key in binding_fields}
     metadata.update(metadata_changes)
     rebuilt = build_companion_object_from_snapshot(PayloadSnapshot(payloads), store, metadata)
     return _object_path(store, rebuilt), rebuilt
@@ -161,7 +174,7 @@ def test_stale_evidence_hash_is_rejected_and_cleaned(tmp_path):
     evidence_path = anchor / "capability/p0a_evidence_manifest.json"
     evidence = json.loads(evidence_path.read_text())
     evidence["entries"][0]["sha256"] = "0" * 64
-    evidence_path.write_bytes(_canonical_json_bytes(evidence, newline=True))
+    evidence_path.write_bytes(canonical_json_bytes(evidence, newline=True))
     experiment = tmp_path / "experiment"
     with pytest.raises(ValueError, match="stale"):
         evaluate_evidence_tamper(anchor, experiment, TARGET, validator=_validator())
@@ -236,13 +249,13 @@ def test_zero_size_target_is_rejected(tmp_path):
 def test_report_is_canonical_closed_and_has_no_paths(tmp_path):
     _anchor_path, experiment, report = _evaluate(tmp_path)
     report_path = experiment / "payload/fault_evidence_tamper.json"
-    assert report_path.read_bytes() == _canonical_json_bytes(report, newline=True)
+    assert report_path.read_bytes() == canonical_json_bytes(report, newline=True)
     schema = json.loads((Path(__file__).parents[1] /
-        "schemas/fault-evidence-tamper-result.schema.v1.json").read_text())
-    assert _schema_errors(report, schema) == []
+                         "schemas/fault-evidence-tamper-result.schema.v1.json").read_text())
+    assert json_schema_errors(report, schema) == []
     changed = dict(report)
     changed["path"] = "/forbidden"
-    assert _schema_errors(changed, schema)
+    assert json_schema_errors(changed, schema)
     serialized = json.dumps(report)
     assert str(tmp_path) not in serialized
     assert '"path"' not in serialized
@@ -253,7 +266,7 @@ def test_missing_comparison_flag_is_allowed_but_true_is_rejected(tmp_path):
     manifest_path = anchor / "manifest.json"
     manifest = json.loads(manifest_path.read_text())
     del manifest["valid_for_comparison"]
-    manifest_path.write_bytes(_canonical_json_bytes(manifest, newline=True))
+    manifest_path.write_bytes(canonical_json_bytes(manifest, newline=True))
     report = evaluate_evidence_tamper(anchor, tmp_path / "experiment", TARGET,
                                       validator=_validator())
     assert report["campaign_classification"]["valid_for_comparison"] is False
@@ -262,7 +275,7 @@ def test_missing_comparison_flag_is_allowed_but_true_is_rejected(tmp_path):
     manifest_path = anchor / "manifest.json"
     manifest = json.loads(manifest_path.read_text())
     manifest["valid_for_comparison"] = True
-    manifest_path.write_bytes(_canonical_json_bytes(manifest, newline=True))
+    manifest_path.write_bytes(canonical_json_bytes(manifest, newline=True))
     with pytest.raises(ValueError, match="completed unsupported candidate"):
         evaluate_evidence_tamper(anchor, tmp_path / "failed", TARGET,
                                  validator=_validator())
@@ -272,11 +285,11 @@ def test_real_candidate_manifest_shape_allows_absent_flag_and_rejects_true(tmp_p
     manifest_path = _anchor(tmp_path) / "manifest.json"
     root = json.loads(manifest_path.read_bytes())
     del root["valid_for_comparison"]
-    root_raw = _canonical_json_bytes(root, newline=True)
+    root_raw = canonical_json_bytes(root, newline=True)
     root = json.loads(root_raw)
     assert "valid_for_comparison" not in root
     version = root["dds_comm_trace"]["registration_contract_version"]
-    _contract, contract_raw = core._trusted_p0a_contract(version)
+    _contract, contract_raw = core.trusted_p0a_contract(version)
     target_raw = b"real-shape-target"
     evidence = {
         "run_id": root["run_id"],
@@ -287,15 +300,15 @@ def test_real_candidate_manifest_shape_allows_absent_flag_and_rejects_true(tmp_p
                      "sha256": hashlib.sha256(target_raw).hexdigest()}],
     }
     metadata = fault_evaluation._baseline_metadata_bytes(
-        root_raw, _canonical_json_bytes(evidence, newline=True), contract_raw,
+        root_raw, canonical_json_bytes(evidence, newline=True), contract_raw,
         target_raw, TARGET)
     assert metadata["run_id"] == root["run_id"]
 
     root["valid_for_comparison"] = True
     with pytest.raises(ValueError, match="completed unsupported candidate"):
         fault_evaluation._baseline_metadata_bytes(
-            _canonical_json_bytes(root, newline=True),
-            _canonical_json_bytes(evidence, newline=True), contract_raw,
+            canonical_json_bytes(root, newline=True),
+            canonical_json_bytes(evidence, newline=True), contract_raw,
             target_raw, TARGET)
 
 
@@ -371,15 +384,15 @@ def test_companion_packages_complete_experiment_and_validates(tmp_path):
     specialized = validate_evidence_tamper_companion(
         _object_path(store, descriptor), descriptor)
     assert specialized["valid"]
-    assert {key: specialized[key] for key in (
-        "run_id", "root_manifest_sha256", "evidence_manifest_sha256",
-        "build_identity_sha256", "evidence_contract")} == {
-            "run_id": descriptor["run_id"],
-            "root_manifest_sha256": descriptor["root_manifest_sha256"],
-            "evidence_manifest_sha256": descriptor["evidence_manifest_sha256"],
-            "build_identity_sha256": descriptor["build_identity_sha256"],
-            "evidence_contract": descriptor["evidence_contract"],
-        }
+    anchor_fields = ("run_id", "root_manifest_sha256", "evidence_manifest_sha256", "build_identity_sha256",
+                     "evidence_contract")
+    assert {key: specialized[key] for key in anchor_fields} == {
+        "run_id": descriptor["run_id"],
+        "root_manifest_sha256": descriptor["root_manifest_sha256"],
+        "evidence_manifest_sha256": descriptor["evidence_manifest_sha256"],
+        "build_identity_sha256": descriptor["build_identity_sha256"],
+        "evidence_contract": descriptor["evidence_contract"],
+    }
 
 
 def test_specialized_companion_requires_expected_descriptor(tmp_path):
@@ -415,7 +428,7 @@ def test_specialized_companion_rejects_coherent_anchor_rewrite(tmp_path):
     payloads = _archived_payloads(_object_path(store, descriptor))
     rewritten = json.loads(payloads["fault_evidence_tamper.json"])
     rewritten["anchor"]["run_id"] = "rewritten-run"
-    payloads["fault_evidence_tamper.json"] = _canonical_json_bytes(rewritten, newline=True)
+    payloads["fault_evidence_tamper.json"] = canonical_json_bytes(rewritten, newline=True)
     path, coherent = _rebuild_payload(store, descriptor, payloads, run_id="rewritten-run")
     assert validate_companion_object(path, coherent)["valid"]
     result = validate_evidence_tamper_companion(path, coherent)
@@ -439,7 +452,7 @@ def test_specialized_companion_rejects_coherent_two_byte_rewrite(tmp_path):
                 for name, data in payloads.items() if name.startswith("anchor_snapshot/")}
     rewritten["archive_tree_after_sha256"] = fault_evaluation.compute_snapshot_archive_tree(
         PayloadSnapshot(snapshot))["sha256"]
-    payloads["fault_evidence_tamper.json"] = _canonical_json_bytes(rewritten, newline=True)
+    payloads["fault_evidence_tamper.json"] = canonical_json_bytes(rewritten, newline=True)
     path, coherent = _rebuild_payload(store, descriptor, payloads)
     assert validate_companion_object(path, coherent)["valid"]
     result = validate_evidence_tamper_companion(path, coherent)
@@ -451,7 +464,7 @@ def test_companion_rejects_rewritten_report_even_when_argument_matches(tmp_path)
     rewritten = json.loads(json.dumps(report))
     rewritten["anchor"]["run_id"] = "rewritten-run"
     (experiment / "payload/fault_evidence_tamper.json").write_bytes(
-        _canonical_json_bytes(rewritten, newline=True))
+        canonical_json_bytes(rewritten, newline=True))
     with pytest.raises(ValueError, match="mutated snapshot"):
         build_evidence_tamper_companion(
             rewritten, experiment, campaign_id="campaign-1", companion_id="tamper-1",
@@ -475,7 +488,7 @@ def test_companion_rejects_untrusted_archived_contract(tmp_path):
     contract_path = experiment / "payload/anchor_snapshot/registration/contract.json"
     contract = json.loads(contract_path.read_text())
     contract["registration_contract_version"] = VERSION
-    contract_path.write_bytes(_canonical_json_bytes(contract, newline=False) + b" ")
+    contract_path.write_bytes(canonical_json_bytes(contract, newline=False) + b" ")
     with pytest.raises(ValueError, match="contract"):
         build_evidence_tamper_companion(
             report, experiment, campaign_id="campaign-1", companion_id="tamper-1",
@@ -492,7 +505,7 @@ def test_companion_rejects_coherent_two_byte_forgery(tmp_path):
     report["archive_tree_after_sha256"] = fault_evaluation.compute_archive_tree(
         experiment / "payload/anchor_snapshot")["sha256"]
     (experiment / "payload/fault_evidence_tamper.json").write_bytes(
-        _canonical_json_bytes(report, newline=True))
+        canonical_json_bytes(report, newline=True))
     with pytest.raises(ValueError, match="mutated snapshot"):
         build_evidence_tamper_companion(
             report, experiment, campaign_id="campaign-1", companion_id="tamper-1",

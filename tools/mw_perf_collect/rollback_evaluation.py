@@ -1,3 +1,16 @@
+# Copyright (c) 2025-2026 IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
 """Build and execute a trace-off rollback candidate without packaging evidence."""
 from __future__ import annotations
 
@@ -16,7 +29,7 @@ import tarfile
 import time
 import uuid
 from pathlib import Path
-from typing import Any, Mapping, Sequence
+from typing import Any, Mapping, NamedTuple, Sequence
 
 from .adapters.ibmw import source_identity
 from . import core
@@ -63,8 +76,8 @@ _EXECUTABLE_TOOLCHAIN_CONTROLS = frozenset({
     "CMAKE_NM", "CMAKE_READELF", "CMAKE_OBJCOPY", "CMAKE_STRIP", "CMAKE_MAKE_PROGRAM",
 })
 _REQUIRED_SOURCES = {
-    "src/extensions/transport/dds_ext/dds_transport_driver.cc": "ibmw_dds_extension.dir",
-    "src/extensions/transport/dds_ext/dds_managed_exact_candidate.cc":
+    "src/extensions/transport/dds_ext/dds_transport_driver.cpp": "ibmw_dds_extension.dir",
+    "src/extensions/transport/dds_ext/dds_managed_exact_candidate.cpp":
         "ibmw_dds_trace_off_business_roundtrip.dir",
 }
 _REGISTERED_TARGETS = frozenset({
@@ -72,8 +85,8 @@ _REGISTERED_TARGETS = frozenset({
     "ibmw_dds_trace_off_business_roundtrip",
 })
 _FORBIDDEN_SOURCES = frozenset({
-    "src/extensions/transport/dds_ext/dds_comm_trace.cc",
-    "src/core/observability/comm_trace.cc",
+    "src/extensions/transport/dds_ext/dds_comm_trace.cpp",
+    "src/core/observability/comm_trace.cpp",
 })
 _TRACE_SYMBOL = re.compile(
     r"(?:^|::)comm_trace(?:::|$)|ibmw_dds_comm_trace|comm_trace.*hook|hook.*comm_trace",
@@ -135,7 +148,10 @@ def parse_cmake_cache(value: str | Path) -> dict[str, dict[str, str]]:
     text = value.read_text(encoding="utf-8") if isinstance(value, Path) else value
     parsed: dict[str, dict[str, str]] = {}
     for line in text.splitlines():
-        if not line or line.startswith(("#", "//")) or "=" not in line or ":" not in line.split("=", 1)[0]:
+        not_typed_assignment = (
+            not line or line.startswith(("#", "//")) or "=" not in line or ":" not in line.split("=", 1)[0]
+        )
+        if not_typed_assignment:
             continue
         name_type, item = line.split("=", 1)
         name, cache_type = name_type.rsplit(":", 1)
@@ -143,16 +159,22 @@ def parse_cmake_cache(value: str | Path) -> dict[str, dict[str, str]]:
     return parsed
 
 
+def _is_product_option(name: str, item: Mapping[str, str]) -> bool:
+    return (name.startswith("IBMW_") and item.get("type") in _PRODUCT_CACHE_TYPES
+            and name not in _DERIVED_READ_ONLY_IBMW_VALUES)
+
+
+def _is_found_toolchain_option(name: str, item: Mapping[str, str]) -> bool:
+    return ((name in _TOOLCHAIN_EXACT or _TOOLCHAIN_PATTERN.fullmatch(name))
+            and not item.get("value", "").endswith("-NOTFOUND"))
+
+
 def selected_options(cache: Mapping[str, Mapping[str, str]]) -> dict[str, str]:
-    return {name: item["value"] for name, item in sorted(cache.items())
-            if name.startswith("IBMW_") and item.get("type") in _PRODUCT_CACHE_TYPES
-            and name not in _DERIVED_READ_ONLY_IBMW_VALUES}
+    return {name: item["value"] for name, item in sorted(cache.items()) if _is_product_option(name, item)}
 
 
 def toolchain_options(cache: Mapping[str, Mapping[str, str]]) -> dict[str, str]:
-    return {name: item["value"] for name, item in sorted(cache.items())
-            if (name in _TOOLCHAIN_EXACT or _TOOLCHAIN_PATTERN.fullmatch(name))
-            and not item.get("value", "").endswith("-NOTFOUND")}
+    return {name: item["value"] for name, item in sorted(cache.items()) if _is_found_toolchain_option(name, item)}
 
 
 def option_delta(anchor: Mapping[str, str], fresh: Mapping[str, str]) -> dict[str, dict[str, str | None]]:
@@ -243,7 +265,7 @@ def _audit_command_tokens(tokens: Sequence[str], *, directory: Path, anchor_base
                     data, _identity = _read_immutable_file(
                         canonical, f"{label} response file", max_size=16 * 1024 * 1024)
                     response_tokens = shlex.split(data.decode("utf-8"), posix=True)
-                except (OSError, UnicodeError, ValueError) as exc:
+                except (OSError, ValueError) as exc:
                     raise RuntimeError(f"{label} response file cannot be audited: {path_value}") from exc
                 _audit_command_tokens(
                     response_tokens, directory=directory, anchor_base=anchor_base, label=label,
@@ -263,12 +285,21 @@ def _audit_replayed_controls(controls: Mapping[str, str], *, directory: Path,
                              anchor_base: Path) -> None:
     for name, value in sorted(controls.items()):
         try:
-            tokens = [component for token in shlex.split(value, posix=True)
-                      for component in token.split(";") if component]
+            tokens = []
+            for token in shlex.split(value, posix=True):
+                tokens += [component for component in token.split(";") if component]
         except ValueError as exc:
             raise RuntimeError(f"replayed control {name} has invalid command quoting") from exc
         _audit_command_tokens(tokens, directory=directory, anchor_base=anchor_base,
                               label=f"replayed control {name}")
+
+
+def _names_required_source(source_name: str, source: Any, required: str) -> bool:
+    return source_name == required or (source is None and source_name == Path(required).name)
+
+
+def _inside_target_directory(parts: tuple[str, ...], target_dir: str) -> bool:
+    return any(parts[index:index + 2] == ("CMakeFiles", target_dir) for index in range(len(parts) - 1))
 
 
 def parse_compile_inventory(value: str | Path, source_root: str | Path | None = None,
@@ -341,7 +372,8 @@ def parse_compile_inventory(value: str | Path, source_root: str | Path | None = 
             if lexical_source_path != source_path:
                 raise RuntimeError("compile source uses a symlink alias")
             if not source_path.exists():
-                assert build is not None
+                if build is None:
+                    raise RuntimeError("strict compile source check has no build root")
                 try:
                     source_path.relative_to(build)
                 except ValueError as exc:
@@ -354,12 +386,14 @@ def parse_compile_inventory(value: str | Path, source_root: str | Path | None = 
             try:
                 source_name = source_path.relative_to(source).as_posix()
                 source_kind = "source"
-            except ValueError:
+            except ValueError as outside_source:
+                if build is None:
+                    raise RuntimeError(
+                        "compile source outside the source root has no build root to check") from outside_source
                 try:
-                    assert build is not None
                     source_name = "build/" + source_path.relative_to(build).as_posix()
                     source_kind = "generated"
-                except ValueError:
+                except ValueError as exc:
                     matches = []
                     for name, root in dependency_roots.items():
                         try:
@@ -368,18 +402,19 @@ def parse_compile_inventory(value: str | Path, source_root: str | Path | None = 
                             continue
                         matches.append((name, relative))
                     if len(matches) > 1:
-                        raise RuntimeError("compile source matches multiple dependency roots")
+                        raise RuntimeError("compile source matches multiple dependency roots") from exc
                     if matches:
                         name, relative = matches[0]
                         if not relative.parts:
-                            raise RuntimeError("compile source is a dependency directory")
+                            raise RuntimeError("compile source is a dependency directory") from exc
                         source_name = f"dependency:{name}/{relative.as_posix()}"
                     elif dependency_roots:
                         raise RuntimeError(
-                            f"external compile source is outside registered dependency roots: {source_path}")
+                            f"external compile source is outside registered dependency roots: {source_path}"
+                        ) from exc
                     else:
                         source_name = str(source_path)
-        elif source_path.name in {"dds_transport_driver.cc", "dds_managed_exact_candidate.cc"}:
+        elif source_path.name in {"dds_transport_driver.cpp", "dds_managed_exact_candidate.cpp"}:
             source_name = source_path.name
         else:
             source_name = str(source_path)
@@ -387,8 +422,7 @@ def parse_compile_inventory(value: str | Path, source_root: str | Path | None = 
                 str(source_path).endswith("/" + suffix) for suffix in _FORBIDDEN_SOURCES):
             raise RuntimeError(f"forbidden trace source remains in compile commands: {source_name}")
         source_requirements = [(required, target_dir) for required, target_dir in _REQUIRED_SOURCES.items()
-                               if source_name == required or
-                               (source is None and source_name == Path(required).name)]
+                               if _names_required_source(source_name, source, required)]
         output_tokens = []
         for index, token in enumerate(tokens):
             if token == "-o":
@@ -419,8 +453,7 @@ def parse_compile_inventory(value: str | Path, source_root: str | Path | None = 
                 raise RuntimeError(f"compile output uses a symlink alias: {output}")
             matched_requirements = [
                 (required, target_dir) for required, target_dir in source_requirements
-                if any(lexical_output.parts[index:index + 2] == ("CMakeFiles", target_dir)
-                       for index in range(len(lexical_output.parts) - 1))]
+                if _inside_target_directory(lexical_output.parts, target_dir)]
             output_path = canonical_output
         else:
             matched_requirements = []
@@ -446,8 +479,9 @@ def parse_compile_inventory(value: str | Path, source_root: str | Path | None = 
             if build is not None and output_path is not None:
                 try:
                     relative_output = output_path.relative_to(build)
-                except ValueError:
-                    raise RuntimeError(f"required compile output is outside fresh build root: {output_path}")
+                except ValueError as exc:
+                    raise RuntimeError(
+                        f"required compile output is outside fresh build root: {output_path}") from exc
                 expected_parts = ("CMakeFiles", target_dir)
                 if not any(relative_output.parts[index:index + 2] == expected_parts
                            for index in range(len(relative_output.parts) - 1)):
@@ -456,8 +490,9 @@ def parse_compile_inventory(value: str | Path, source_root: str | Path | None = 
                 if target == target_dir[:-4]:
                     required_registered_counts[required] += 1
         if strict_roots and output_path is not None:
+            if build is None:
+                raise RuntimeError("strict compile output check has no build root")
             try:
-                assert build is not None
                 stored_output = output_path.relative_to(build).as_posix()
             except ValueError as exc:
                 raise RuntimeError(f"compile output is outside fresh build root: {output_path}") from exc
@@ -470,7 +505,8 @@ def parse_compile_inventory(value: str | Path, source_root: str | Path | None = 
         if strict_roots:
             logical_roots = [(dependency_root, f"dependency:{name}")
                              for name, dependency_root in dependency_roots.items()]
-            assert source is not None and build is not None
+            if source is None or build is None:
+                raise RuntimeError("strict compile roots are incomplete")
             logical_roots.extend(((source, "source"), (build, "build")))
             for token_index, command_token in enumerate(normalized_tokens):
                 for root, logical in sorted(logical_roots,
@@ -490,7 +526,7 @@ def parse_compile_inventory(value: str | Path, source_root: str | Path | None = 
     for required, expected_target_dir in _REQUIRED_SOURCES.items():
         expected_target = expected_target_dir[:-4]
         occurrences = [item for item in registered_inventory
-                        if item["source"] == required and item["target"] == expected_target]
+                       if item["source"] == required and item["target"] == expected_target]
         wrong_registered = [item for item in registered_inventory
                             if item["source"] == required and item["target"] != expected_target]
         if wrong_registered:
@@ -509,16 +545,19 @@ def parse_compile_inventory(value: str | Path, source_root: str | Path | None = 
     inventory = sorted(inventory, key=lambda x: (x["source"], x["output"], x["target"] or ""))
     registered_inventory = sorted(registered_inventory, key=lambda x: (x["source"], x["output"], x["target"] or ""))
     other_inventory = sorted(other_inventory, key=lambda x: (x["source"], x["output"], x["target"] or ""))
+
     def subset(value: list[dict[str, Any]]) -> dict[str, Any]:
         encoded = json.dumps(value, sort_keys=True, separators=(",", ":"))
         return {"record_count": len(value), "content_sha256": hashlib.sha256(encoded.encode()).hexdigest()}
     return {"record_count": len(inventory), "records": inventory,
             "sources": sorted({item["source"] for item in inventory}),
             "content_sha256": hashlib.sha256(
-                core._canonical_json_bytes(inventory)).hexdigest(),
+                core.canonical_json_bytes(inventory)).hexdigest(),
             "registered_records": subset(registered_inventory),
             "other_records": subset(other_inventory),
-            "claim": "Registered-target source validation excludes same-source records in other targets; trace-source and trace-define exclusion applies to the whole compile configuration."}
+            "claim":
+                "Registered-target source validation excludes same-source records in other targets; trace-source and "
+                "trace-define exclusion applies to the whole compile configuration."}
 
 
 def parse_nm_symbols(output: str) -> list[str]:
@@ -547,7 +586,8 @@ def _file_identity(path: Path) -> dict[str, Any]:
 
 def _cache_home(cache: Mapping[str, Mapping[str, str]], source: Path, label: str) -> None:
     raw = cache.get("CMAKE_HOME_DIRECTORY", {}).get("value", "")
-    try: resolved = Path(raw).resolve(strict=True)
+    try:
+        resolved = Path(raw).resolve(strict=True)
     except (OSError, RuntimeError) as exc:
         raise RuntimeError(f"{label} CMAKE_HOME_DIRECTORY is invalid: {raw}") from exc
     if resolved != source:
@@ -558,7 +598,8 @@ def _compare_controls(anchor: Mapping[str, str], fresh: Mapping[str, str], label
                       *, compiler_aliases: bool = False) -> None:
     delta = option_delta(anchor, fresh)
     for name in list(delta):
-        if compiler_aliases and name in _COMPILERS and anchor.get(name) and fresh.get(name):
+        compare_compiler_alias = compiler_aliases and name in _COMPILERS and anchor.get(name) and fresh.get(name)
+        if compare_compiler_alias:
             try:
                 anchor_id, fresh_id = _file_identity(Path(anchor[name])), _file_identity(Path(fresh[name]))
                 if all(anchor_id[key] == fresh_id[key]
@@ -570,7 +611,8 @@ def _compare_controls(anchor: Mapping[str, str], fresh: Mapping[str, str], label
         raise RuntimeError(f"fresh {label} controls differ from anchor: {delta}")
 
 
-def _run(argv: Sequence[str], log_base: Path, timeout: float, *, env: Mapping[str, str] | None = None) -> subprocess.CompletedProcess[str]:
+def _run(argv: Sequence[str], log_base: Path, timeout: float, *,
+         env: Mapping[str, str] | None = None) -> subprocess.CompletedProcess[str]:
     result = subprocess.run(list(argv), text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                             timeout=timeout, check=False, env=env)
     stdout_path = Path(f"{log_base}.stdout.log")
@@ -815,7 +857,8 @@ def _dependency_tree(root: Path, destination: Path | None = None, *,
                         if len(chunk) > remaining:
                             raise RuntimeError(
                                 f"external dependency source grew beyond declared byte budget: {relative}")
-                        size += len(chunk); digest.update(chunk)
+                        size += len(chunk)
+                        digest.update(chunk)
                         if target_file is not None:
                             view = memoryview(chunk)
                             while view:
@@ -851,7 +894,7 @@ def _dependency_tree(root: Path, destination: Path | None = None, *,
             "file_count": file_count,
             "directory_count": directory_count,
             "byte_count": total_bytes,
-            "tree_sha256": hashlib.sha256(core._canonical_json_bytes(records)).hexdigest()}
+            "tree_sha256": hashlib.sha256(core.canonical_json_bytes(records)).hexdigest()}
 
 
 def _external_source_identity(root: Path) -> dict[str, Any]:
@@ -869,8 +912,11 @@ def _canonical_cache_directory(cache: Mapping[str, Mapping[str, str]], name: str
         canonical = declared.resolve(strict=True)
     except (OSError, RuntimeError) as exc:
         raise RuntimeError(f"{label} {name} is missing or invalid") from exc
-    if (not raw or not declared.is_absolute() or stat.S_ISLNK(info.st_mode)
-            or not stat.S_ISDIR(info.st_mode) or canonical != declared):
+    not_canonical_real_directory = (
+        not raw or not declared.is_absolute() or stat.S_ISLNK(info.st_mode)
+        or not stat.S_ISDIR(info.st_mode) or canonical != declared
+    )
+    if not_canonical_real_directory:
         raise RuntimeError(f"{label} {name} is not a canonical real directory")
     return canonical
 
@@ -883,7 +929,8 @@ def _dependency_override(name: str) -> str:
 
 
 def _valid_dependency_relative(value: Any) -> bool:
-    if not isinstance(value, str) or not value or "\\" in value or value.startswith("/"):
+    unsafe_relative = not isinstance(value, str) or not value or "\\" in value or value.startswith("/")
+    if unsafe_relative:
         return False
     if value == ".":
         return True
@@ -971,7 +1018,7 @@ def _aggregate_dependency_identity(dependencies: Sequence[Mapping[str, Any]], ch
                  "file_count": sum(item["file_count"] for item in records),
                  "directory_count": sum(item["directory_count"] for item in records),
                  "byte_count": sum(item["byte_count"] for item in records),
-                 "aggregate_sha256": hashlib.sha256(core._canonical_json_bytes(records)).hexdigest()}
+                 "aggregate_sha256": hashlib.sha256(core.canonical_json_bytes(records)).hexdigest()}
     _require_aggregate_dependency_limits(aggregate)
     return aggregate
 
@@ -988,8 +1035,8 @@ def _require_aggregate_dependency_limits(identity: Mapping[str, Any]) -> None:
 
 
 def _dependency_content_identity(identity: Mapping[str, Any]) -> dict[str, Any]:
-    return {name: identity[name] for name in (
-        "file_count", "directory_count", "byte_count", "tree_sha256")}
+    tree_fields = ("file_count", "directory_count", "byte_count", "tree_sha256")
+    return {name: identity[name] for name in tree_fields}
 
 
 def _require_dependency_checkpoint(dependencies: Sequence[Mapping[str, Any]], checkpoint: str,
@@ -1002,7 +1049,7 @@ def _require_dependency_checkpoint(dependencies: Sequence[Mapping[str, Any]], ch
 
 
 def _record_dependency_checkpoint(dependencies: list[dict[str, Any]], checkpoint: str,
-                                   source_field: str) -> dict[str, Any]:
+                                  source_field: str) -> dict[str, Any]:
     aggregate_files = aggregate_directories = aggregate_entries = aggregate_bytes = 0
     for dependency in dependencies:
         _require_remaining_dependency_budget(
@@ -1198,7 +1245,7 @@ def _provider_identity(cache: Mapping[str, Mapping[str, str]], readelf: str) -> 
     identities: dict[str, Any] = {
         family: _elf_identity(paths[0], readelf) for family, paths in discovered.items()}
     identities["library_paths"] = sorted({str(Path(item["path"]).parent)
-                                           for item in identities.values() if isinstance(item, dict)})
+                                          for item in identities.values() if isinstance(item, dict)})
     return identities
 
 
@@ -1271,7 +1318,7 @@ def _expand_link_tokens(plan: Path, *, max_depth: int = _LINK_RESPONSE_DEPTH,
     def parse(data: bytes, label: str) -> list[str]:
         try:
             return shlex.split(data.decode("utf-8"), posix=True)
-        except (UnicodeError, ValueError) as exc:
+        except ValueError as exc:
             raise RuntimeError(f"invalid {label} quoting: {exc}") from exc
 
     def expand(tokens: Sequence[str], depth: int, stack: tuple[Path, ...]) -> list[str]:
@@ -1314,7 +1361,8 @@ def _run_bounded_command(argv: Sequence[str], *, timeout: float, max_output: int
     """Run a trusted argv while bounding its combined captured output."""
     process = subprocess.Popen(list(argv), stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                start_new_session=True)
-    assert process.stdout is not None and process.stderr is not None
+    if process.stdout is None or process.stderr is None:
+        raise RuntimeError("bounded command pipes were not created")
     stdout_fd = process.stdout.fileno()
     streams = {stdout_fd, process.stderr.fileno()}
     stdout_chunks: list[bytes] = []
@@ -1440,9 +1488,18 @@ def _ninja_link_command(output: bytes, build: Path, expected_output: Path,
     return matching[0]
 
 
+class _NinjaPlanSource(NamedTuple):
+    """Ninja link plan of one target and the evidence that it was read unchanged."""
+    plan: Path
+    plan_raw: bytes
+    plan_open: dict[str, Any]
+    command_tokens: list[str]
+    plan_dir: Path
+    source_evidence: list[dict[str, Any]]
+
+
 def _ninja_plan_source(build: Path, cache: Mapping[str, Mapping[str, str]], target: str,
-                       expected_output: Path) -> tuple[Path, bytes, dict[str, Any],
-                                                       list[str], Path, list[dict[str, Any]]]:
+                       expected_output: Path) -> _NinjaPlanSource:
     raw_tool = cache.get("CMAKE_MAKE_PROGRAM", {}).get("value", "")
     declared = Path(raw_tool)
     try:
@@ -1450,8 +1507,11 @@ def _ninja_plan_source(build: Path, cache: Mapping[str, Mapping[str, str]], targ
         tool = declared.resolve(strict=True)
     except (OSError, RuntimeError) as exc:
         raise RuntimeError("fresh CMAKE_MAKE_PROGRAM is unavailable") from exc
-    if (not declared.is_absolute() or declared != tool or stat.S_ISLNK(linked.st_mode)
-            or not stat.S_ISREG(linked.st_mode)):
+    make_program_not_canonical_tool = (
+        not declared.is_absolute() or declared != tool or stat.S_ISLNK(linked.st_mode)
+        or not stat.S_ISREG(linked.st_mode)
+    )
+    if make_program_not_canonical_tool:
         raise RuntimeError("fresh CMAKE_MAKE_PROGRAM is not a canonical regular tool")
     tool_before = _tool_identity(str(tool))
     authority = build / "build.ninja"
@@ -1475,7 +1535,11 @@ def _ninja_plan_source(build: Path, cache: Mapping[str, Mapping[str, str]], targ
         {"identity": f"ninja-commands:{target}", "size": len(command_output),
          "sha256": hashlib.sha256(command_output).hexdigest()},
     ]
-    return authority, authority_raw, authority_before, tokens, command_dir, source_evidence
+    return _NinjaPlanSource(authority, authority_raw, authority_before, tokens, command_dir, source_evidence)
+
+
+def _is_target_link_plan(path: Path, target: str) -> bool:
+    return path.parent.name == target + ".dir" and path.is_file() and not path.is_symlink()
 
 
 def capture_link_closure(build_root: str | Path, anchor_root: str | Path,
@@ -1512,9 +1576,7 @@ def capture_link_closure(build_root: str | Path, anchor_root: str | Path,
             responses = source_evidence + responses
             plan_identity = "ninja:build.ninja"
         else:
-            matches = [path for path in build.rglob("link.txt")
-                       if path.parent.name == target + ".dir" and path.is_file()
-                       and not path.is_symlink()]
+            matches = [path for path in build.rglob("link.txt") if _is_target_link_plan(path, target)]
             if len(matches) != 1:
                 raise RuntimeError(
                     f"expected one generated link plan for {target}, found {len(matches)}")
@@ -1593,8 +1655,8 @@ def capture_link_closure(build_root: str | Path, anchor_root: str | Path,
         output_identity = _link_file_identity(expected_output, "fresh_output", f"image:{image_name}")
         if output_identity["sha256"] != images[image_name].get("sha256"):
             raise RuntimeError(f"generated link output identity mismatch for {target}")
-        own_objects = [item for item in inputs if item["class"] == "fresh_object"
-                       and f"CMakeFiles/{target}.dir/" in item["identity"]]
+        target_marker = f"CMakeFiles/{target}.dir/"
+        own_objects = [item for item in inputs if item["class"] == "fresh_object" and target_marker in item["identity"]]
         if not own_objects:
             raise RuntimeError(f"generated link plan has no fresh target object for {target}")
         plan_value = {"target": target, "image": image_name,
@@ -1603,7 +1665,7 @@ def capture_link_closure(build_root: str | Path, anchor_root: str | Path,
                       "responses": responses, "tokens": normalized, "inputs": inputs,
                       "output": output_identity}
         plan_value["closure_sha256"] = hashlib.sha256(
-            core._canonical_json_bytes(plan_value)).hexdigest()
+            core.canonical_json_bytes(plan_value)).hexdigest()
         plans.append(plan_value)
     if cache_raw is not None and cache_open is not None:
         cache_after_raw, cache_after = _read_immutable_file(
@@ -1613,7 +1675,7 @@ def capture_link_closure(build_root: str | Path, anchor_root: str | Path,
                 for key in ("device", "inode", "size", "sha256")):
             raise RuntimeError("fresh CMakeCache.txt changed during link closure capture")
     value = {"schema": "mw_perf.rollback_link_closure.v1", "plans": plans}
-    value["content_sha256"] = hashlib.sha256(core._canonical_json_bytes(value)).hexdigest()
+    value["content_sha256"] = hashlib.sha256(core.canonical_json_bytes(value)).hexdigest()
     _validate_link_closure(value)
     return value
 
@@ -1621,7 +1683,7 @@ def capture_link_closure(build_root: str | Path, anchor_root: str | Path,
 def _validate_link_closure(value: Any) -> dict[str, Any]:
     schema = json.loads((Path(__file__).parent /
                          "schemas/rollback-link-closure.schema.v1.json").read_bytes())
-    if core._schema_errors(value, schema):
+    if core.json_schema_errors(value, schema):
         raise ValueError("rollback link closure schema is invalid")
     if not isinstance(value, dict) or set(value) != {"schema", "plans", "content_sha256"}:
         raise ValueError("rollback link closure is malformed")
@@ -1629,7 +1691,7 @@ def _validate_link_closure(value: Any) -> dict[str, Any]:
         raise ValueError("rollback link closure schema is invalid")
     plans = value.get("plans")
     if not isinstance(plans, list) or [item.get("target") for item in plans
-                                      if isinstance(item, dict)] != list(_LINK_TARGET_IMAGES):
+                                       if isinstance(item, dict)] != list(_LINK_TARGET_IMAGES):
         raise ValueError("rollback link closure target set is invalid")
     hash_pattern = re.compile(r"[0-9a-f]{64}")
     for plan in plans:
@@ -1641,8 +1703,11 @@ def _validate_link_closure(value: Any) -> dict[str, Any]:
         if plan["image"] != _LINK_TARGET_IMAGES[target]:
             raise ValueError("rollback link closure image binding is invalid")
         for identity in [plan["plan"], *plan["responses"], *plan["inputs"], plan["output"]]:
-            if (not isinstance(identity, dict) or not hash_pattern.fullmatch(str(identity.get("sha256")))
-                    or not isinstance(identity.get("size"), int) or identity["size"] < 0):
+            rollback_link_closure_identity_malformed = (
+                not isinstance(identity, dict) or not hash_pattern.fullmatch(str(identity.get("sha256")))
+                or not isinstance(identity.get("size"), int) or identity["size"] < 0
+            )
+            if rollback_link_closure_identity_malformed:
                 raise ValueError("rollback link closure identity is malformed")
         plan_identity = str(plan["plan"].get("identity", ""))
         if (set(plan["plan"]) != {"identity", "size", "sha256"}
@@ -1653,9 +1718,12 @@ def _validate_link_closure(value: Any) -> dict[str, Any]:
             raise ValueError("rollback response identity is malformed")
         if plan_identity == "ninja:build.ninja":
             source = plan["responses"][:2]
-            if (len(source) != 2 or source[0]["identity"] != "ninja-tool"
-                    or source[1]["identity"] != "ninja-commands:" + target
-                    or source[0]["size"] < 1 or source[1]["size"] < 1):
+            ninja_plan_evidence_malformed = (
+                len(source) != 2 or source[0]["identity"] != "ninja-tool"
+                or source[1]["identity"] != "ninja-commands:" + target
+                or source[0]["size"] < 1 or source[1]["size"] < 1
+            )
+            if ninja_plan_evidence_malformed:
                 raise ValueError("rollback Ninja plan source evidence is malformed")
             if any(item["identity"].startswith("ninja-")
                    for item in plan["responses"][2:]):
@@ -1681,9 +1749,12 @@ def _validate_link_closure(value: Any) -> dict[str, Any]:
                    f"CMakeFiles/{target}.dir/" in item["identity"] for item in plan["inputs"]):
             raise ValueError("rollback link closure omits a fresh target object")
         output = plan["output"]
-        if (set(output) != {"class", "identity", "size", "sha256"}
-                or output["class"] != "fresh_output"
-                or output["identity"] != "image:" + plan["image"] or output["size"] < 1):
+        rollback_link_closure_output_invalid = (
+            set(output) != {"class", "identity", "size", "sha256"}
+            or output["class"] != "fresh_output"
+            or output["identity"] != "image:" + plan["image"] or output["size"] < 1
+        )
+        if rollback_link_closure_output_invalid:
             raise ValueError("rollback link closure output is invalid")
         if not isinstance(plan["tokens"], list) or not plan["tokens"]:
             raise ValueError("rollback normalized link tokens are empty")
@@ -1691,11 +1762,15 @@ def _validate_link_closure(value: Any) -> dict[str, Any]:
             if (not isinstance(token, dict) or set(token) != {"kind", "value"}
                     or token["kind"] not in {"tool", "flag", "output", "input", "argument"}):
                 raise ValueError("rollback normalized link token is malformed")
-            if token["kind"] == "input" and (not isinstance(token["value"], int)
-                    or token["value"] < 0 or token["value"] >= len(plan["inputs"])):
+            invalid_input_reference = token["kind"] == "input" and (
+                not isinstance(token["value"], int)
+                or token["value"] < 0 or token["value"] >= len(plan["inputs"]))
+            if invalid_input_reference:
                 raise ValueError("rollback normalized link input reference is invalid")
-            if isinstance(token["value"], str) and (token["value"].startswith("/")
-                    or re.match(r"^[A-Za-z]:[\\/]", token["value"]) or "\\" in token["value"]):
+            link_token_leaks_host_path = isinstance(token["value"], str) and (
+                token["value"].startswith("/")
+                or re.match(r"^[A-Za-z]:[\\/]", token["value"]) or "\\" in token["value"])
+            if link_token_leaks_host_path:
                 raise ValueError("rollback normalized link token leaks a host path")
         output_tokens = [token for token in plan["tokens"] if token["kind"] == "output"]
         output_flags = [token for token in plan["tokens"]
@@ -1703,7 +1778,7 @@ def _validate_link_closure(value: Any) -> dict[str, Any]:
         if (output_tokens != [{"kind": "output", "value": "image:" + plan["image"]}]
                 or len(output_flags) != 1):
             raise ValueError("rollback normalized link output binding is invalid")
-        expected_plan_hash = hashlib.sha256(core._canonical_json_bytes(
+        expected_plan_hash = hashlib.sha256(core.canonical_json_bytes(
             {name: plan[name] for name in required - {"closure_sha256"}})).hexdigest()
         if plan["closure_sha256"] != expected_plan_hash:
             raise ValueError("rollback link closure digest is inconsistent")
@@ -1717,7 +1792,7 @@ def _validate_link_closure(value: Any) -> dict[str, Any]:
         if (any(plan["plan"] != authority for plan in ninja_plans[1:])
                 or any(plan["responses"][0] != exporter for plan in ninja_plans[1:])):
             raise ValueError("rollback Ninja authority changed between target exports")
-    expected = hashlib.sha256(core._canonical_json_bytes(
+    expected = hashlib.sha256(core.canonical_json_bytes(
         {"schema": value["schema"], "plans": plans})).hexdigest()
     if value["content_sha256"] != expected:
         raise ValueError("rollback link closure content digest is inconsistent")
@@ -1733,7 +1808,7 @@ def _link_closure_summary(value: Any) -> dict[str, Any]:
                 "input_count": len(plan["inputs"]),
                 "response_count": sum(item["identity"].startswith("response-")
                                       for item in plan["responses"])}
-                         for plan in closure["plans"]}}
+                        for plan in closure["plans"]}}
 
 
 def _validate_link_inventory_binding(closure: Any, inventory: Any) -> None:
@@ -1779,12 +1854,14 @@ def _audit_image(path: Path, logs: Path, nm: str, readelf: str, expected: re.Pat
         result = _run(argv, logs / f"{path.name}.{label}", 60)
         symbols = parse_nm_symbols(result.stdout)
         if not symbols:
-            raise RuntimeError(f"{label} yielded no parsed symbols for {path.name}; image may be stripped or output is unsupported")
+            raise RuntimeError(
+                f"{label} yielded no parsed symbols for {path.name}; image may be stripped or output is unsupported")
         all_symbols.extend(symbols)
         rejected = sorted(symbol for symbol in symbols if _TRACE_SYMBOL.search(symbol))
         if rejected:
             raise RuntimeError(f"trace symbols found in {path.name}: {rejected[:3]}")
-        audits[label] = {"symbol_count": len(symbols), "stdout_sha256": _sha256(logs / f"{path.name}.{label}.stdout.log")}
+        audits[label] = {"symbol_count": len(symbols),
+                         "stdout_sha256": _sha256(logs / f"{path.name}.{label}.stdout.log")}
     if not any(expected.search(symbol) for symbol in all_symbols):
         raise RuntimeError(f"required ordinary symbol is absent from {path.name}")
     notes = _run([readelf, "-n", str(path)], logs / f"{path.name}.readelf_notes", 60)
@@ -1794,6 +1871,22 @@ def _audit_image(path: Path, logs: Path, nm: str, readelf: str, expected: re.Pat
     return {"path": str(path), "sha256": _sha256(path), "size": path.stat().st_size,
             "build_id": match.group(1).lower(), "audits": audits,
             "readelf_stdout_sha256": _sha256(logs / f"{path.name}.readelf_notes.stdout.log")}
+
+
+def _observed_image(item: Mapping[str, Any], source: str, path: Path, sha256: str) -> bool:
+    return item["source"] == source and item["resolved_path"] == str(path) and item["sha256"] == sha256
+
+
+def _mapped_provider_matches(item: Mapping[str, Any], identity: Mapping[str, Any]) -> bool:
+    return (item["source"] == "maps" and item["device"] == identity["device"]
+            and item["inode"] == identity["inode"] and item["sha256"] == identity["sha256"])
+
+
+def _is_alternate_provider(item: Mapping[str, Any], expected_paths: Any) -> bool:
+    """A mapped Fast DDS/CDR library other than the registered providers."""
+    return (item["source"] == "maps"
+            and re.search(r"/lib(?:fastdds|fastrtps|fastcdr)\.so", item["resolved_path"])
+            and item["resolved_path"] not in expected_paths)
 
 
 def _execute_candidate(candidate: Path, extension: Path, build_dir: Path,
@@ -1810,14 +1903,16 @@ def _execute_candidate(candidate: Path, extension: Path, build_dir: Path,
         with stdout_path.open("wb") as stdout, stderr_path.open("wb") as stderr:
             process = subprocess.Popen([str(candidate)], stdout=stdout, stderr=stderr, env=env,
                                        pass_fds=(ready_w, release_r), start_new_session=True)
-            os.close(ready_w); ready_w = -1
-            os.close(release_r); release_r = -1
+            os.close(ready_w)
+            ready_w = -1
+            os.close(release_r)
+            release_r = -1
             if not select.select([ready_r], [], [], _HANDSHAKE_TIMEOUT)[0] or os.read(ready_r, 1) != b"R":
                 raise RuntimeError("candidate did not provide rollback ready byte R")
             observations = _runtime_observations(process.pid, "rollback-evaluation-" + uuid.uuid4().hex)
             candidate_sha, extension_sha = _sha256(candidate), _sha256(extension)
-            executable = [item for item in observations if item["source"] == "exe" and item["resolved_path"] == str(candidate) and item["sha256"] == candidate_sha]
-            mapped = [item for item in observations if item["source"] == "maps" and item["resolved_path"] == str(extension) and item["sha256"] == extension_sha]
+            executable = [item for item in observations if _observed_image(item, "exe", candidate, candidate_sha)]
+            mapped = [item for item in observations if _observed_image(item, "maps", extension, extension_sha)]
             if not executable or not mapped:
                 raise RuntimeError("runtime executable/extension image registration was not proven")
             provider_matches: dict[str, list[dict[str, Any]]] = {}
@@ -1825,18 +1920,15 @@ def _execute_candidate(candidate: Path, extension: Path, build_dir: Path,
                                        if key in {"dds", "cdr"}}
             for family in ("dds", "cdr"):
                 identity = provider[family]
-                matches = [item for item in observations if item["source"] == "maps"
-                           and item["device"] == identity["device"]
-                           and item["inode"] == identity["inode"]
-                           and item["sha256"] == identity["sha256"]]
+                matches = [item for item in observations if _mapped_provider_matches(item, identity)]
                 if not matches:
                     raise RuntimeError(f"runtime {family} provider mapping does not match registered identity")
                 provider_matches[family] = matches
-            alternate = [item for item in observations if item["source"] == "maps"
-                         and re.search(r"/lib(?:fastdds|fastrtps|fastcdr)\.so", item["resolved_path"])
-                         and item["resolved_path"] not in expected_provider_paths]
+            alternate = [item for item in observations
+                         if _is_alternate_provider(item, expected_provider_paths)]
             if alternate:
-                raise RuntimeError(f"unexpected alternate DDS provider mappings: {[x['resolved_path'] for x in alternate]}")
+                raise RuntimeError(
+                    f"unexpected alternate DDS provider mappings: {[x['resolved_path'] for x in alternate]}")
             if os.write(release_w, b"G") != 1:
                 raise RuntimeError("candidate release byte write failed")
             returncode = process.wait(timeout=_EXIT_TIMEOUT)
@@ -1849,11 +1941,15 @@ def _execute_candidate(candidate: Path, extension: Path, build_dir: Path,
     finally:
         for fd in (ready_r, ready_w, release_r, release_w):
             if fd >= 0:
-                try: os.close(fd)
-                except OSError: pass
+                try:
+                    os.close(fd)
+                except OSError:
+                    pass
         if process is not None and process.poll() is None:
-            try: os.killpg(process.pid, signal.SIGKILL)
-            except ProcessLookupError: pass
+            try:
+                os.killpg(process.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
             process.wait(timeout=5)
 
 
@@ -1867,8 +1963,10 @@ def execute_trace_off_build(source_root: str | Path, anchor_build_dir: str | Pat
         raise RuntimeError("rollback work_root must not exist")
     try:
         work.mkdir(mode=0o700, parents=False)
-        logs = work / "logs"; logs.mkdir(mode=0o700)
-        build = work / "build"; build.mkdir(mode=0o700)
+        logs = work / "logs"
+        logs.mkdir(mode=0o700)
+        build = work / "build"
+        build.mkdir(mode=0o700)
         anchor_cache_path = anchor / "CMakeCache.txt"
         anchor_cache_identity = _file_identity(anchor_cache_path)
         anchor_cache = parse_cmake_cache(anchor_cache_path)
@@ -1980,9 +2078,9 @@ def execute_trace_off_build(source_root: str | Path, anchor_build_dir: str | Pat
         if not nm or not readelf:
             raise RuntimeError("nm and readelf are required")
         images = {"extension": _audit_image(extension, logs, nm, readelf,
-                                               re.compile(r"DdsTransportDriver|(?:init|Init).*extension", re.I)),
+                                            re.compile(r"DdsTransportDriver|(?:init|Init).*extension", re.I)),
                   "executable": _audit_image(candidate, logs, nm, readelf,
-                                                re.compile(r"(?:^|\s)main(?:\(|$)"))}
+                                             re.compile(r"(?:^|\s)main(?:\(|$)"))}
         provider = _provider_identity(fresh_cache, readelf)
         link_closure = capture_link_closure(build, anchor, images, provider)
         runtime = _execute_candidate(candidate, extension, build, provider, logs)
@@ -2003,7 +2101,7 @@ def execute_trace_off_build(source_root: str | Path, anchor_build_dir: str | Pat
                 "source_identity": {"before": source_before, "after": source_after},
                 "anchor_cache_identity": anchor_cache_identity,
                 "logs": log_hashes, "tools": {"cmake": fresh_cmake_identity,
-                    "active_toolchain": fresh_tool_identities}}
+                                              "active_toolchain": fresh_tool_identities}}
     except BaseException:
         shutil.rmtree(work, ignore_errors=True)
         raise
@@ -2042,9 +2140,11 @@ def _path_free(value: Any, *, key: str = "") -> Any:
         return result
     if isinstance(value, list):
         return [_path_free(item, key=key) for item in value]
-    if isinstance(value, str) and (value.startswith(("/", "\\\\"))
-                                   or re.match(r"^[A-Za-z]:[\\/]", value)
-                                   or "\\" in value):
+    contains_path = isinstance(value, str) and (
+        value.startswith(("/", "\\\\"))
+        or re.match(r"^[A-Za-z]:[\\/]", value)
+        or "\\" in value)
+    if contains_path:
         raise ValueError("rollback evidence contains a path")
     return value
 
@@ -2054,7 +2154,7 @@ def _validate_build_plan(value: Any) -> dict[str, Any]:
         raise ValueError("rollback build plan is malformed")
     schema = json.loads(
         (Path(__file__).parent / "schemas/rollback-build-plan.schema.v1.json").read_bytes())
-    if core._schema_errors(value, schema):
+    if core.json_schema_errors(value, schema):
         raise ValueError("rollback build plan schema is invalid")
     # These two schema-defined fields contain logical archive/build references.
     _path_free({name: item for name, item in value.items() if name != "compile"})
@@ -2069,8 +2169,11 @@ def _validate_build_plan(value: Any) -> dict[str, Any]:
             or compile_value["record_count"] < 2):
         raise ValueError("rollback build plan compile count is inconsistent")
     for reference in value["logs"]:
-        if (not reference or reference.startswith("/") or "\\" in reference
-                or any(part in {"", ".", ".."} for part in reference.split("/"))):
+        plan_log_reference_invalid = (
+            not reference or reference.startswith("/") or "\\" in reference
+            or any(part in {"", ".", ".."} for part in reference.split("/"))
+        )
+        if plan_log_reference_invalid:
             raise ValueError("rollback build plan log reference is invalid")
     return value
 
@@ -2123,9 +2226,12 @@ def _portable_dependency_source(value: Any) -> dict[str, Any]:
             or value.get("cache_verified") is not True):
         raise ValueError("rollback dependency source control is invalid")
     dependencies = value.get("dependencies")
-    if (not isinstance(dependencies, list) or not dependencies
-            or len(dependencies) > _MAX_DEPENDENCY_COUNT
-            or dependencies != sorted(dependencies, key=lambda item: str(item.get("name", "")))):
+    rollback_dependency_source_inventory_invalid = (
+        not isinstance(dependencies, list) or not dependencies
+        or len(dependencies) > _MAX_DEPENDENCY_COUNT
+        or dependencies != sorted(dependencies, key=lambda item: str(item.get("name", "")))
+    )
+    if rollback_dependency_source_inventory_invalid:
         raise ValueError("rollback dependency source inventory is invalid")
     portable_dependencies = []
     seen_names: set[str] = set()
@@ -2137,11 +2243,15 @@ def _portable_dependency_source(value: Any) -> dict[str, Any]:
                 "staged_source", "identity"}:
             raise ValueError("rollback dependency source entry is malformed")
         name, override = dependency.get("name"), dependency.get("override_variable")
-        if (not isinstance(name, str) or not name or name in seen_names
-                or not isinstance(override, str) or override != _dependency_override(name)
-                or override in seen_overrides):
+        source_name_or_override_invalid = (
+            not isinstance(name, str) or not name or name in seen_names
+            or not isinstance(override, str) or override != _dependency_override(name)
+            or override in seen_overrides
+        )
+        if source_name_or_override_invalid:
             raise ValueError("rollback dependency source name or override is invalid")
-        seen_names.add(name); seen_overrides.add(override)
+        seen_names.add(name)
+        seen_overrides.add(override)
         bindings = dependency.get("cache_bindings")
         if (not isinstance(bindings, list)
                 or bindings != sorted(bindings, key=lambda item: str(item.get("variable", "")))
@@ -2159,21 +2269,25 @@ def _portable_dependency_source(value: Any) -> dict[str, Any]:
             identity = identities.get(checkpoint)
             expected_path = (dependency["anchor_source"] if checkpoint.startswith("anchor_")
                              else dependency["staged_source"])
-            if (not isinstance(identity, dict) or set(identity) != identity_fields
-                    or identity.get("path") != expected_path
-                    or not re.fullmatch(r"[0-9a-f]{64}", str(identity.get("tree_sha256")))
-                    or not isinstance(identity.get("file_count"), int)
-                    or identity["file_count"] < 1
-                    or not isinstance(identity.get("directory_count"), int)
-                    or identity["directory_count"] < 0
-                    or not isinstance(identity.get("byte_count"), int)
-                    or identity["byte_count"] < 1):
+            rollback_dependency_source_identity_malformed = (
+                not isinstance(identity, dict) or set(identity) != identity_fields
+                or identity.get("path") != expected_path
+                or not re.fullmatch(r"[0-9a-f]{64}", str(identity.get("tree_sha256")))
+                or not isinstance(identity.get("file_count"), int)
+                or identity["file_count"] < 1
+                or not isinstance(identity.get("directory_count"), int)
+                or identity["directory_count"] < 0
+                or not isinstance(identity.get("byte_count"), int)
+                or identity["byte_count"] < 1
+            )
+            if rollback_dependency_source_identity_malformed:
                 raise ValueError("rollback dependency source identity is malformed")
             content = _dependency_content_identity(identity)
             baseline = content if baseline is None else baseline
             if content != baseline:
                 raise ValueError("rollback dependency source identity changed")
-        assert baseline is not None
+        if baseline is None:
+            raise ValueError("rollback dependency source checkpoints are incomplete")
         portable_dependencies.append({"name": name, "override_variable": override,
                                       "cache_bindings": bindings, **baseline})
     aggregate = value.get("aggregate_identity")
@@ -2181,7 +2295,7 @@ def _portable_dependency_source(value: Any) -> dict[str, Any]:
         raise ValueError("rollback aggregate dependency checkpoints are incomplete")
     expected_aggregates = {checkpoint: _aggregate_dependency_identity(dependencies, checkpoint)
                            for checkpoint in _DEPENDENCY_CHECKPOINTS}
-    if aggregate != expected_aggregates or len({core._canonical_json_bytes(item)
+    if aggregate != expected_aggregates or len({core.canonical_json_bytes(item)
                                                 for item in aggregate.values()}) != 1:
         raise ValueError("rollback aggregate dependency identity changed")
     baseline_aggregate = aggregate["anchor_before_staging"]
@@ -2214,11 +2328,15 @@ def _validate_v2_dependency_summary(value: Any) -> None:
         if not isinstance(dependency, dict) or set(dependency) != required:
             raise ValueError("rollback v2 dependency entry is malformed")
         name, override = dependency.get("name"), dependency.get("override_variable")
-        if (not isinstance(name, str) or not name or name in names
-                or not isinstance(override, str) or override != _dependency_override(name)
-                or override in overrides):
+        rollback_v2_dependency_identity_invalid = (
+            not isinstance(name, str) or not name or name in names
+            or not isinstance(override, str) or override != _dependency_override(name)
+            or override in overrides
+        )
+        if rollback_v2_dependency_identity_invalid:
             raise ValueError("rollback v2 dependency identity is invalid")
-        names.add(name); overrides.add(override)
+        names.add(name)
+        overrides.add(override)
         bindings = dependency.get("cache_bindings")
         if (not isinstance(bindings, list)
                 or bindings != sorted(bindings, key=lambda item: str(item.get("variable", "")))
@@ -2232,24 +2350,27 @@ def _validate_v2_dependency_summary(value: Any) -> None:
         file_count = dependency.get("file_count")
         directory_count = dependency.get("directory_count")
         byte_count = dependency.get("byte_count")
-        if (not isinstance(file_count, int) or isinstance(file_count, bool)
-                or not isinstance(directory_count, int) or isinstance(directory_count, bool)
-                or not isinstance(byte_count, int) or isinstance(byte_count, bool)
-                or file_count < 1 or file_count > _MAX_DEPENDENCY_FILES
-                or directory_count < 0 or directory_count > _MAX_DEPENDENCY_DIRECTORIES
-                or file_count + directory_count > _MAX_DEPENDENCY_ENTRIES
-                or byte_count < 1 or byte_count > _MAX_DEPENDENCY_TOTAL_BYTES
-                or not re.fullmatch(r"[0-9a-f]{64}", str(dependency.get("tree_sha256")))):
+        v2_resource_identity_invalid = (
+            not isinstance(file_count, int) or isinstance(file_count, bool)
+            or not isinstance(directory_count, int) or isinstance(directory_count, bool)
+            or not isinstance(byte_count, int) or isinstance(byte_count, bool)
+            or file_count < 1 or file_count > _MAX_DEPENDENCY_FILES
+            or directory_count < 0 or directory_count > _MAX_DEPENDENCY_DIRECTORIES
+            or file_count + directory_count > _MAX_DEPENDENCY_ENTRIES
+            or byte_count < 1 or byte_count > _MAX_DEPENDENCY_TOTAL_BYTES
+            or not re.fullmatch(r"[0-9a-f]{64}", str(dependency.get("tree_sha256")))
+        )
+        if v2_resource_identity_invalid:
             raise ValueError("rollback v2 dependency resource identity is invalid")
-        records.append({key: dependency[key] for key in (
-            "name", "override_variable", "cache_bindings", "file_count",
-            "directory_count", "byte_count", "tree_sha256")})
+        dependency_fields = ("name", "override_variable", "cache_bindings", "file_count", "directory_count",
+                             "byte_count", "tree_sha256")
+        records.append({key: dependency[key] for key in dependency_fields})
     expected = {
         "dependency_count": len(records),
         "file_count": sum(item["file_count"] for item in records),
         "directory_count": sum(item["directory_count"] for item in records),
         "byte_count": sum(item["byte_count"] for item in records),
-        "aggregate_sha256": hashlib.sha256(core._canonical_json_bytes(records)).hexdigest(),
+        "aggregate_sha256": hashlib.sha256(core.canonical_json_bytes(records)).hexdigest(),
     }
     if records != sorted(records, key=lambda item: item["name"]):
         raise ValueError("rollback v2 dependency inventory is not canonically ordered")
@@ -2295,14 +2416,14 @@ def _portable_runtime(value: Any) -> dict[str, Any]:
     if not required <= set(value) or not set(value) <= required | {"pid"}:
         raise ValueError("rollback runtime evidence is incomplete")
     observations = sorted((_portable_observation(item) for item in value["observations"]),
-                          key=lambda item: core._canonical_json_bytes(item))
+                          key=lambda item: core.canonical_json_bytes(item))
     matches = {
         "executable": sorted((_portable_observation(item) for item in value["executable_matches"]),
-                             key=lambda item: core._canonical_json_bytes(item)),
+                             key=lambda item: core.canonical_json_bytes(item)),
         "extension": sorted((_portable_observation(item) for item in value["extension_matches"]),
-                            key=lambda item: core._canonical_json_bytes(item)),
+                            key=lambda item: core.canonical_json_bytes(item)),
         "providers": {family: sorted((_portable_observation(item) for item in value["provider_matches"][family]),
-                                     key=lambda item: core._canonical_json_bytes(item))
+                                     key=lambda item: core.canonical_json_bytes(item))
                       for family in ("dds", "cdr")},
     }
     return {"returncode": value["returncode"], "observations": observations, "matches": matches,
@@ -2324,7 +2445,7 @@ def _runtime_projection(value: Any) -> dict[str, Any]:
     observations = portable["observations"]
     return {"returncode": portable["returncode"],
             "observations_sha256": hashlib.sha256(
-                core._canonical_json_bytes(observations)).hexdigest(),
+                core.canonical_json_bytes(observations)).hexdigest(),
             "observations_count": len(observations),
             "executable_matches": sorted(item["sha256"] for item in matches["executable"]),
             "extension_matches": sorted(item["sha256"] for item in matches["extension"]),
@@ -2368,11 +2489,12 @@ def _validate_packaged_inventory(value: Any) -> dict[str, Any]:
         raise ValueError("rollback compile inventory source set is inconsistent")
     registered = [item for item in records if item["target"] in _REGISTERED_TARGETS]
     other = [item for item in records if item["target"] not in _REGISTERED_TARGETS]
+
     def subset(items: list[dict[str, Any]]) -> dict[str, Any]:
         return {"record_count": len(items), "content_sha256": hashlib.sha256(
-            core._canonical_json_bytes(items)).hexdigest()}
+            core.canonical_json_bytes(items)).hexdigest()}
     if (value.get("content_sha256") != hashlib.sha256(
-            core._canonical_json_bytes(records)).hexdigest()
+            core.canonical_json_bytes(records)).hexdigest()
             or value.get("registered_records") != subset(registered)
             or value.get("other_records") != subset(other)):
         raise ValueError("rollback compile inventory digest is inconsistent")
@@ -2452,8 +2574,10 @@ def _read_immutable_file(path: Path, label: str, *, max_size: int | None = None)
         data = b"".join(chunks)
         after = os.fstat(fd)
         linked = os.stat(absolute, follow_symlinks=False)
-        identity = lambda item: (item.st_dev, item.st_ino, item.st_size,
-                                 item.st_mtime_ns, item.st_ctime_ns)
+
+        def identity(item):
+            return (item.st_dev, item.st_ino, item.st_size,
+                    item.st_mtime_ns, item.st_ctime_ns)
         if identity(before) != identity(after) or identity(after) != identity(linked):
             raise ValueError(f"{label} changed while being read")
         return data, {"device": after.st_dev, "inode": after.st_ino, "size": len(data),
@@ -2461,6 +2585,12 @@ def _read_immutable_file(path: Path, label: str, *, max_size: int | None = None)
     finally:
         os.close(fd)
         os.close(current_fd)
+
+
+def _is_rollback_image_declaration(item: Any) -> bool:
+    """The SUT executable or extension mapping declared by the anchor resolution."""
+    return (isinstance(item, dict)
+            and (item.get("role"), item.get("source")) in {("sut", "exe"), ("extension", "maps")})
 
 
 def _anchor_binding(anchor_run: Path) -> dict[str, Any]:
@@ -2499,8 +2629,8 @@ def _anchor_binding(anchor_run: Path) -> dict[str, Any]:
         contract_version = evidence.get("registration_contract_version")
         contract_raw, _contract_identity = read_anchor(
             "registration/contract.json", "anchor contract")
-        trusted, trusted_raw = core._trusted_p0a_contract(contract_version)
-    except (OSError, ValueError, TypeError, json.JSONDecodeError) as exc:
+        trusted, trusted_raw = core.trusted_p0a_contract(contract_version)
+    except (OSError, ValueError, TypeError) as exc:
         raise ValueError("anchor v8 evidence is unavailable") from exc
     try:
         validation_raw, _validation_identity = read_anchor("validation.json", "anchor validation")
@@ -2511,25 +2641,28 @@ def _anchor_binding(anchor_run: Path) -> dict[str, Any]:
         trusted_resolution_raw, _trusted_resolution_identity = read_anchor(
             "capability/resolution.json", "anchor trusted resolution")
         trusted_resolution = json.loads(trusted_resolution_raw)
-    except (OSError, ValueError, TypeError, json.JSONDecodeError) as exc:
+    except (OSError, ValueError, TypeError) as exc:
         raise ValueError("anchor v8 evidence is unavailable") from exc
     fresh_validation = core.validate_dir(anchor, profile="p0a")
     nested = validation.get("p0a_evidence", {})
     nested_codes = nested.get("failure_codes", []) if isinstance(nested, dict) else []
-    if (core._canonical_json_bytes(validation, newline=True) !=
-            core._canonical_json_bytes(fresh_validation, newline=True)
-            or contract_version != _ROLLBACK_CONTRACT
-            or contract_raw != trusted_raw or manifest.get("run_status") != "completed"
-            or manifest.get("candidate_only") is not True
-            or manifest.get("metric_availability") != "unsupported"
-            or manifest.get("dds_comm_trace", {}).get("status") != "exact_correlated"
-            or manifest.get("dds_comm_trace", {}).get("registration_contract_version") != contract_version
-            or manifest.get("measurement_kind") != "exact_correlated"
-            or validation.get("valid_for_collection") is not True
-            or validation.get("valid_for_metric") is not False
-            or validation.get("valid_for_comparison") is not False
-            or nested.get("valid") is not False or nested_codes != ["P0A_ARTIFACT"]
-            or "P0A_DDS_COMM_TRACE" in nested_codes):
+    anchor_not_valid_v8_candidate = (
+        core.canonical_json_bytes(validation, newline=True) !=
+        core.canonical_json_bytes(fresh_validation, newline=True)
+        or contract_version != _ROLLBACK_CONTRACT
+        or contract_raw != trusted_raw or manifest.get("run_status") != "completed"
+        or manifest.get("candidate_only") is not True
+        or manifest.get("metric_availability") != "unsupported"
+        or manifest.get("dds_comm_trace", {}).get("status") != "exact_correlated"
+        or manifest.get("dds_comm_trace", {}).get("registration_contract_version") != contract_version
+        or manifest.get("measurement_kind") != "exact_correlated"
+        or validation.get("valid_for_collection") is not True
+        or validation.get("valid_for_metric") is not False
+        or validation.get("valid_for_comparison") is not False
+        or nested.get("valid") is not False or nested_codes != ["P0A_ARTIFACT"]
+        or "P0A_DDS_COMM_TRACE" in nested_codes
+    )
+    if anchor_not_valid_v8_candidate:
         raise ValueError("anchor is not a valid v8 candidate")
     expected = evidence.get("registration_contract_sha256")
     contract_hash = hashlib.sha256(contract_raw).hexdigest()
@@ -2537,52 +2670,58 @@ def _anchor_binding(anchor_run: Path) -> dict[str, Any]:
             or evidence.get("registration_contract_version") != contract_version):
         raise ValueError("anchor contract hash is stale")
     declarations = resolution.get("declarations") if isinstance(resolution, dict) else None
-    if (resolution.get("schema") != "mw_perf.p0a.resolution_declarations.v1"
-            or resolution.get("registration_contract_version") != _ROLLBACK_CONTRACT
-            or resolution.get("run_id") != manifest.get("run_id")
-            or not isinstance(declarations, list)
-            or resolution.get("declaration_sha256") != hashlib.sha256(
-                core._canonical_json_bytes(declarations)).hexdigest()):
+    anchor_production_build_identity_invalid = (
+        resolution.get("schema") != "mw_perf.p0a.resolution_declarations.v1"
+        or resolution.get("registration_contract_version") != _ROLLBACK_CONTRACT
+        or resolution.get("run_id") != manifest.get("run_id")
+        or not isinstance(declarations, list)
+        or resolution.get("declaration_sha256") != hashlib.sha256(
+            core.canonical_json_bytes(declarations)).hexdigest()
+    )
+    if anchor_production_build_identity_invalid:
         raise ValueError("anchor production build identity is invalid")
     if not isinstance(trusted_resolution, dict):
         raise ValueError("anchor trusted resolution is malformed")
     trusted_declarations = trusted_resolution.get("declarations")
     declaration_fields = {"role", "name", "source", "expected_path", "sha256",
                           "expected_device", "expected_inode", "expected_size"}
-    if (trusted_resolution.get("schema") != "mw_perf.p0a.resolution.v2"
-            or trusted_resolution.get("run_id") != manifest.get("run_id")
-            or trusted_resolution.get("resolved") is not True
-            or trusted_resolution.get("conclusion") != "pass"
-            or declarations != trusted_declarations
-            or resolution.get("declaration_sha256") != trusted_resolution.get("declaration_sha256")
-            or len(declarations) != 2
-            or any(set(item) != declaration_fields for item in declarations)
-            or declarations != sorted(declarations, key=lambda item: tuple(
-                str(item[field]).encode("utf-8")
-                for field in ("role", "name", "source", "expected_path", "sha256")))
-            or len({(item["role"], item["name"]) for item in declarations}) != 2
-            or len({(item["source"], item["expected_path"]) for item in declarations}) != 2):
+    resolution_declarations_not_trusted = (
+        trusted_resolution.get("schema") != "mw_perf.p0a.resolution.v2"
+        or trusted_resolution.get("run_id") != manifest.get("run_id")
+        or trusted_resolution.get("resolved") is not True
+        or trusted_resolution.get("conclusion") != "pass"
+        or declarations != trusted_declarations
+        or resolution.get("declaration_sha256") != trusted_resolution.get("declaration_sha256")
+        or len(declarations) != 2
+        or any(set(item) != declaration_fields for item in declarations)
+        or declarations != sorted(declarations, key=lambda item: tuple(
+            str(item[field]).encode("utf-8")
+            for field in ("role", "name", "source", "expected_path", "sha256")))
+        or len({(item["role"], item["name"]) for item in declarations}) != 2
+        or len({(item["source"], item["expected_path"]) for item in declarations}) != 2
+    )
+    if resolution_declarations_not_trusted:
         raise ValueError("anchor resolution declarations are not exact and trusted")
     selected = [{name: item.get(name) for name in ("role", "name", "source", "sha256")}
-                for item in declarations if isinstance(item, dict)
-                and (item.get("role"), item.get("source")) in {("sut", "exe"), ("extension", "maps")}]
+                for item in declarations if _is_rollback_image_declaration(item)]
     selected.sort(key=lambda item: tuple(str(item[name]) for name in ("role", "name", "source", "sha256")))
     if ({(item["role"], item["source"]) for item in selected} !=
             {("sut", "exe"), ("extension", "maps")}
             or len(selected) != 2 or any(not re.fullmatch(r"[0-9a-f]{64}", str(item["sha256"]))
                                          for item in selected)):
         raise ValueError("anchor production images are invalid")
-    production_hash = hashlib.sha256(core._canonical_json_bytes({
+    production_hash = hashlib.sha256(core.canonical_json_bytes({
         "schema": "mw_perf.p0a.fault_build_identity.v1", "runtime_images": selected})).hexdigest()
     return {"run_id": manifest.get("run_id"),
             "root_manifest_sha256": hashlib.sha256(manifest_raw).hexdigest(),
             "evidence_manifest_sha256": hashlib.sha256(evidence_raw).hexdigest(),
             "registration_contract": {"id": contract_version,
-                                       "sha256": hashlib.sha256(contract_raw).hexdigest()},
+                                      "sha256": hashlib.sha256(contract_raw).hexdigest()},
             "production_build_identity_sha256": production_hash}
 
 
-def _revalidate_packaging(result: Mapping[str, Any], anchor_run: Path, logs: Path) -> tuple[dict[str, Any], dict[str, bytes]]:
+def _revalidate_packaging(result: Mapping[str, Any], anchor_run: Path, logs: Path) -> tuple[dict[str, Any],
+                                                                                            dict[str, bytes]]:
     """Rebuild all package authority from runner-provided locations only."""
     work = Path(result.get("work_root", "")).resolve(strict=True)
     build = Path(result.get("build_dir", "")).resolve(strict=True)
@@ -2666,15 +2805,16 @@ def _revalidate_packaging(result: Mapping[str, Any], anchor_run: Path, logs: Pat
     readelf = fresh_cache.get("CMAKE_READELF", {}).get("value") or shutil.which("readelf")
     if not nm or not readelf:
         raise ValueError("nm and readelf are required")
-    audit_logs = logs / "packaging-audit"; audit_logs.mkdir(mode=0o700, parents=True, exist_ok=True)
+    audit_logs = logs / "packaging-audit"
+    audit_logs.mkdir(mode=0o700, parents=True, exist_ok=True)
     extension_bytes, extension_open = _read_immutable_file(extension, "extension image")
     candidate_bytes, candidate_open = _read_immutable_file(candidate, "executable image")
     image_bytes = {"extension": extension_bytes, "executable": candidate_bytes}
     image_open = {"extension": extension_open, "executable": candidate_open}
     images = {"extension": _audit_image(extension, audit_logs, nm, readelf,
-                                         re.compile(r"DdsTransportDriver|(?:init|Init).*extension", re.I)),
+                                        re.compile(r"DdsTransportDriver|(?:init|Init).*extension", re.I)),
               "executable": _audit_image(candidate, audit_logs, nm, readelf,
-                                           re.compile(r"(?:^|\s)main(?:\(|$)"))}
+                                         re.compile(r"(?:^|\s)main(?:\(|$)"))}
     provider = _provider_identity(fresh_cache, readelf)
     link_closure = capture_link_closure(build, anchor_cache_path.parent, images, provider)
     if result.get("link_closure") != link_closure:
@@ -2698,8 +2838,11 @@ def _revalidate_packaging(result: Mapping[str, Any], anchor_run: Path, logs: Pat
     source_after = source_identity(source)
     _require_same_source_identity(source_before, source_after)
     claimed_source = result.get("source_identity")
-    if (not isinstance(claimed_source, dict) or claimed_source.get("before") != source_before
-            or claimed_source.get("after") != source_after or source_current != source_after):
+    claimed_source_identity_differs = (
+        not isinstance(claimed_source, dict) or claimed_source.get("before") != source_before
+        or claimed_source.get("after") != source_after or source_current != source_after
+    )
+    if claimed_source_identity_differs:
         raise ValueError("claimed source identity differs from independent validation")
     claimed_product = result.get("product_options")
     fresh_product = {"anchor": anchor_selected, "fresh": fresh_selected,
@@ -2754,6 +2897,9 @@ def _revalidate_packaging(result: Mapping[str, Any], anchor_run: Path, logs: Pat
     return authority, image_bytes
 
 
+_INVENTORY_SUMMARY_FIELDS = ("record_count", "content_sha256", "registered_records", "other_records", "claim")
+
+
 def build_trace_off_rollback_companion(result: dict, anchor_run: Path, payload_root: Path,
                                        object_store: Path, campaign_id: str,
                                        companion_id: str) -> dict[str, Any]:
@@ -2785,16 +2931,22 @@ def build_trace_off_rollback_companion(result: dict, anchor_run: Path, payload_r
             "managed-candidate build control")
     if delta["IBMW_ENABLE_COMM_TRACE"].get("fresh") != "OFF":
         raise ValueError("rollback trace option is not OFF")
-    if (set(product) != {"anchor", "fresh", "delta"}
-            or not isinstance(product["anchor"], dict) or not isinstance(product["fresh"], dict)
-            or product["delta"] != delta or option_delta(product["anchor"], product["fresh"]) != delta
-            or delta["IBMW_ENABLE_COMM_TRACE"].get("anchor") != "ON"):
+    product_evidence_unbound = (
+        set(product) != {"anchor", "fresh", "delta"}
+        or not isinstance(product["anchor"], dict) or not isinstance(product["fresh"], dict)
+        or product["delta"] != delta or option_delta(product["anchor"], product["fresh"]) != delta
+        or delta["IBMW_ENABLE_COMM_TRACE"].get("anchor") != "ON"
+    )
+    if product_evidence_unbound:
         raise ValueError(
             "rollback product evidence does not bind the communication-trace delta and optional "
             "managed-candidate target-build delta")
     runtime = result.get("runtime")
-    if (not isinstance(runtime, dict) or runtime.get("returncode") != 0
-            or not runtime.get("executable_matches") or not runtime.get("extension_matches")):
+    rollback_runtime_evidence_incomplete = (
+        not isinstance(runtime, dict) or runtime.get("returncode") != 0
+        or not runtime.get("executable_matches") or not runtime.get("extension_matches")
+    )
+    if rollback_runtime_evidence_incomplete:
         raise ValueError("rollback runtime evidence is incomplete")
     images = result.get("images")
     if not isinstance(images, dict):
@@ -2807,14 +2959,17 @@ def build_trace_off_rollback_companion(result: dict, anchor_run: Path, payload_r
     for name in _IMAGE_NAMES:
         item = images[name]
         audits = item.get("audits") if isinstance(item, dict) else None
-        if (not isinstance(audits, dict) or set(audits) != {"nm_all", "nm_dynamic"} or any(
+        rollback_symbol_audit_empty = (
+            not isinstance(audits, dict) or set(audits) != {"nm_all", "nm_dynamic"} or any(
                 not isinstance(a.get("symbol_count"), int) or a["symbol_count"] <= 0
                 for a in audits.values() if isinstance(a, dict))
-                or any(not isinstance(a, dict) for a in audits.values())):
+            or any(not isinstance(a, dict) for a in audits.values())
+        )
+        if rollback_symbol_audit_empty:
             raise ValueError("rollback symbol audit is empty")
     provider = result.get("provider_identity")
     if not isinstance(provider, dict) or any(not isinstance(provider.get(f), dict)
-                                              for f in ("dds", "cdr")):
+                                             for f in ("dds", "cdr")):
         raise ValueError("rollback provider identity is incomplete")
     matches = runtime.get("provider_matches")
     if not isinstance(matches, dict) or any(not matches.get(f) for f in ("dds", "cdr")):
@@ -2846,56 +3001,58 @@ def build_trace_off_rollback_companion(result: dict, anchor_run: Path, payload_r
     normalized_dependency = _portable_dependency_source(result.get("dependency_source_control"))
     normalized_runtime = _runtime_projection(runtime)
     build_identity = _path_free({"schema": "mw_perf.rollback_build_identity.v1",
-        "production_build_identity_sha256": anchor["production_build_identity_sha256"],
-        "source": normalized_source, "product": {"delta": delta},
-        "tools": normalized_tools, "providers": normalized_provider,
-        "dependency_source_control": normalized_dependency,
-        "compile": result.get("compile_inventory"), "link_closure": link_closure, "images": {
-            name: {"sha256": image_hashes[name], "build_id": images[name].get("build_id"),
-                   "audits": images[name].get("audits")} for name in _IMAGE_NAMES},
-        "runtime": normalized_runtime})
-    build_hash = hashlib.sha256(core._canonical_json_bytes(build_identity)).hexdigest()
+                                 "production_build_identity_sha256": anchor["production_build_identity_sha256"],
+                                 "source": normalized_source, "product": {"delta": delta},
+                                 "tools": normalized_tools, "providers": normalized_provider,
+                                 "dependency_source_control": normalized_dependency,
+                                 "compile": result.get("compile_inventory"), "link_closure": link_closure, "images": {
+                                     name: {"sha256": image_hashes[name], "build_id": images[name].get("build_id"),
+                                            "audits": images[name].get("audits")} for name in _IMAGE_NAMES},
+                                 "runtime": normalized_runtime})
+    build_hash = hashlib.sha256(core.canonical_json_bytes(build_identity)).hexdigest()
     selected_delta_claim = "communication trace ON-to-OFF"
     if candidate_delta is not None:
         selected_delta_claim += " and managed-candidate build ON-to-OFF"
     report = {"schema": _ROLLBACK_SCHEMA, "classification": {
-                  "classification": "candidate", "metric_availability": "unsupported",
-                  "valid_for_comparison": False, "failure_code": "P0A_ARTIFACT"},
-              "claim": ("trace-off rollback candidate matches selected controls, registered-source "
-                        "inventory, final-link closure, audited images, providers, and one runtime "
-                        f"roundtrip under selected-control deltas ({selected_delta_claim}); the "
-                        "managed-candidate build option controls only construction, audit, and "
-                        "installation of a separate target, while audited rollback product targets "
-                        "retain independent compile and final-link closure"),
-              "limitations": ["candidate-only rollback evidence; no whole-product equivalence or performance claim",
-                              "FetchContent dependencies were configured from identified, private source-only copies; their compilation is irrelevant to audited output links and is not image-consumption proof"],
-              "anchor": anchor, "source": normalized_source, "product_delta": _path_free(delta),
-              "evidence_control": _path_free(result.get("evidence_control", {})),
-              "dependency_source_control": normalized_dependency,
-              "compile_out": {name: compile_inventory.get(name) for name in (
-                  "record_count", "content_sha256", "registered_records", "other_records", "claim")},
-              "link_closure": link_summary,
-              "image_summaries": {name: {"sha256": image_hashes[name], "build_id": images[name].get("build_id")}
-                                  for name in _IMAGE_NAMES},
-              "symbol_summary": {name: {audit: images[name]["audits"][audit]["symbol_count"]
-                                         for audit in ("nm_all", "nm_dynamic")} for name in _IMAGE_NAMES},
-              "provider_summary": normalized_provider,
-              "runtime_summary": normalized_runtime,
-              "rollback_build_identity_sha256": build_hash}
-    report_schema = json.loads((Path(__file__).parent / "schemas/rollback-trace-off-result.schema.v2.json").read_bytes())
-    if core._schema_errors(report, report_schema):
+        "classification": "candidate", "metric_availability": "unsupported",
+        "valid_for_comparison": False, "failure_code": "P0A_ARTIFACT"},
+        "claim": ("trace-off rollback candidate matches selected controls, registered-source "
+                  "inventory, final-link closure, audited images, providers, and one runtime "
+                  f"roundtrip under selected-control deltas ({selected_delta_claim}); the "
+                  "managed-candidate build option controls only construction, audit, and "
+                  "installation of a separate target, while audited rollback product targets "
+                  "retain independent compile and final-link closure"),
+        "limitations": ["candidate-only rollback evidence; no whole-product equivalence or performance claim",
+                        "FetchContent dependencies were configured from identified, private source-only copies; "
+                        "their compilation is irrelevant to audited output links and is not image-consumption proof"],
+        "anchor": anchor, "source": normalized_source, "product_delta": _path_free(delta),
+        "evidence_control": _path_free(result.get("evidence_control", {})),
+        "dependency_source_control": normalized_dependency,
+        "compile_out": {name: compile_inventory.get(name) for name in _INVENTORY_SUMMARY_FIELDS},
+        "link_closure": link_summary,
+        "image_summaries": {name: {"sha256": image_hashes[name], "build_id": images[name].get("build_id")}
+                            for name in _IMAGE_NAMES},
+        "symbol_summary": {name: {audit: images[name]["audits"][audit]["symbol_count"]
+                                  for audit in ("nm_all", "nm_dynamic")} for name in _IMAGE_NAMES},
+        "provider_summary": normalized_provider,
+        "runtime_summary": normalized_runtime,
+        "rollback_build_identity_sha256": build_hash}
+    report_schema = json.loads(
+        (Path(__file__).parent / "schemas/rollback-trace-off-result.schema.v2.json").read_bytes())
+    if core.json_schema_errors(report, report_schema):
         raise ValueError("rollback report schema validation failed")
     if Path(payload_root).exists():
         raise ValueError("payload_root must not already exist")
-    root = Path(payload_root); root.mkdir(mode=0o700, parents=False)
+    root = Path(payload_root)
+    root.mkdir(mode=0o700, parents=False)
     try:
         files: dict[str, bytes] = {}
         build_plan = {"schema": "mw_perf.rollback_build_plan.v1",
                       "build_identity_sha256": build_hash,
                       "anchor": {"run_id": anchor["run_id"],
-                                  "root_manifest_sha256": anchor["root_manifest_sha256"],
-                                  "evidence_manifest_sha256": anchor["evidence_manifest_sha256"],
-                                  "contract_sha256": anchor["registration_contract"]["sha256"]},
+                                 "root_manifest_sha256": anchor["root_manifest_sha256"],
+                                 "evidence_manifest_sha256": anchor["evidence_manifest_sha256"],
+                                 "contract_sha256": anchor["registration_contract"]["sha256"]},
                       "compile": {"records": compile_inventory["records"],
                                   "record_count": compile_inventory["record_count"],
                                   "content_sha256": compile_inventory["content_sha256"]},
@@ -2905,12 +3062,12 @@ def build_trace_off_rollback_companion(result: dict, anchor_run: Path, payload_r
         for relative, value in (("rollback_trace_off.json", report),
                                 ("build_plan.json", build_plan),
                                 ("compile_source_inventory.json", _path_free(result.get("compile_inventory"))),
-                                 ("link_closure.json", link_closure),
+                                ("link_closure.json", link_closure),
                                 ("build_identity.json", build_identity),
                                 ("symbol_audit.json", _path_free(report["symbol_summary"])),
                                 ("runtime_resolution.json", report["runtime_summary"]),
                                 ("provider_identity.json", normalized_provider)):
-            files[relative] = core._canonical_json_bytes(value, newline=True)
+            files[relative] = core.canonical_json_bytes(value, newline=True)
         for name, relative in _IMAGE_NAMES.items():
             files[relative] = authoritative_image_bytes[name]
             if hashlib.sha256(files[relative]).hexdigest() != image_hashes[name]:
@@ -2919,22 +3076,25 @@ def build_trace_off_rollback_companion(result: dict, anchor_run: Path, payload_r
                                  "size": len(files[name]), "role": role}
                           for name, role in _ROLLBACK_PAYLOAD_ROLES.items()}
         manifest = {"schema": _ROLLBACK_MANIFEST_SCHEMA, "expected_files": expected_files}
-        manifest_schema = json.loads((Path(__file__).parent / "schemas/rollback-evidence-manifest.schema.v1.json").read_bytes())
-        if core._schema_errors(manifest, manifest_schema):
+        manifest_schema = json.loads(
+            (Path(__file__).parent / "schemas/rollback-evidence-manifest.schema.v1.json").read_bytes())
+        if core.json_schema_errors(manifest, manifest_schema):
             raise ValueError("rollback evidence manifest schema validation failed")
-        files["rollback_evidence_manifest.json"] = core._canonical_json_bytes(manifest, newline=True)
+        files["rollback_evidence_manifest.json"] = core.canonical_json_bytes(manifest, newline=True)
         for relative, data in files.items():
             _write_exclusive(root / relative, data)
         snapshot = capture_payload_snapshot(root)
         metadata = {"campaign_id": campaign_id, "role": "rollback_trace_off",
                     "companion_id": companion_id,
-                    "run_id": "rollback-" + hashlib.sha256((campaign_id + "\0" + companion_id + "\0" + build_hash).encode()).hexdigest(),
+                    "run_id": "rollback-" + hashlib.sha256(
+                        (campaign_id + "\0" + companion_id + "\0" + build_hash).encode()).hexdigest(),
                     "evidence_contract": anchor["registration_contract"],
                     "root_manifest_sha256": hashlib.sha256(files["rollback_trace_off.json"]).hexdigest(),
                     "evidence_manifest_sha256": hashlib.sha256(files["rollback_evidence_manifest.json"]).hexdigest(),
                     "build_identity_sha256": build_hash}
         descriptor = build_companion_object_from_snapshot(snapshot, Path(object_store), metadata)
-        object_path = Path(object_store) / "sha256" / descriptor["object_sha256"][:2] / (descriptor["object_sha256"] + ".tar")
+        object_path = Path(object_store) / "sha256" / descriptor["object_sha256"][:2] / (
+            descriptor["object_sha256"] + ".tar")
         if not validate_companion_object(object_path, descriptor)["valid"]:
             raise ValueError("rollback companion failed descriptor validation")
         if not validate_trace_off_rollback_companion(object_path, descriptor)["valid"]:
@@ -2956,7 +3116,7 @@ def _strict_json_object(data: bytes, label: str) -> dict[str, Any]:
             value[key] = item
         return value
     value = json.loads(data.decode("utf-8"), object_pairs_hook=pairs)
-    if not isinstance(value, dict) or data != core._canonical_json_bytes(value, newline=True):
+    if not isinstance(value, dict) or data != core.canonical_json_bytes(value, newline=True):
         raise ValueError(f"{label} is not a canonical object")
     return value
 
@@ -2992,16 +3152,19 @@ def validate_trace_off_rollback_companion(
             raise ValueError("rollback payload member set is not exact")
         manifest = _strict_json_object(payloads["rollback_evidence_manifest.json"], "rollback manifest")
         schema = json.loads((Path(__file__).parent / "schemas/rollback-evidence-manifest.schema.v1.json").read_bytes())
-        if core._schema_errors(manifest, schema):
+        if core.json_schema_errors(manifest, schema):
             raise ValueError("rollback manifest schema is invalid")
         expected_files = manifest.get("expected_files")
         if not isinstance(expected_files, dict) or set(expected_files) != set(_ROLLBACK_PAYLOAD_ROLES):
             raise ValueError("rollback manifest member set is not exact")
         for relative, role in _ROLLBACK_PAYLOAD_ROLES.items():
             entry, data = expected_files[relative], payloads[relative]
-            if (not isinstance(entry, dict) or entry.get("role") != role
-                    or entry.get("size") != len(data)
-                    or entry.get("sha256") != hashlib.sha256(data).hexdigest()):
+            rollback_manifest_file_binding_invalid = (
+                not isinstance(entry, dict) or entry.get("role") != role
+                or entry.get("size") != len(data)
+                or entry.get("sha256") != hashlib.sha256(data).hexdigest()
+            )
+            if rollback_manifest_file_binding_invalid:
                 raise ValueError("rollback manifest file binding is invalid")
         report = _strict_json_object(payloads["rollback_trace_off.json"], "rollback report")
         report_schemas: dict[str, str] = {
@@ -3014,7 +3177,7 @@ def validate_trace_off_rollback_companion(
         if schema_name is None:
             raise ValueError("rollback report schema ID is unsupported")
         report_schema = json.loads((Path(__file__).parent / "schemas" / schema_name).read_bytes())
-        if core._schema_errors(report, report_schema):
+        if core.json_schema_errors(report, report_schema):
             raise ValueError("rollback report schema is invalid")
         if report.get("schema") == "mw_perf.rollback_trace_off.v2":
             _validate_v2_dependency_summary(report.get("dependency_source_control"))
@@ -3026,15 +3189,21 @@ def validate_trace_off_rollback_companion(
         providers = _strict_json_object(payloads["provider_identity.json"], "provider identity")
         runtime = _strict_json_object(payloads["runtime_resolution.json"], "runtime resolution")
         symbols = _strict_json_object(payloads["symbol_audit.json"], "symbol audit")
-        _path_free(report); _path_free(build_identity); _path_free(inventory); _path_free(link_closure)
-        _path_free(providers); _path_free(runtime); _path_free(symbols)
+        _path_free(report)
+        _path_free(build_identity)
+        _path_free(inventory)
+        _path_free(link_closure)
+        _path_free(providers)
+        _path_free(runtime)
+        _path_free(symbols)
         _validate_packaged_inventory(inventory)
         _validate_link_closure(link_closure)
         _validate_link_inventory_binding(link_closure, inventory)
         _validate_link_tool_binding(link_closure, build_identity.get("tools", {}).get(
             "active_toolchain"))
-        runtime_schema = json.loads((Path(__file__).parent / "schemas/rollback-runtime-resolution.schema.v1.json").read_bytes())
-        if core._schema_errors(runtime, runtime_schema):
+        runtime_schema = json.loads(
+            (Path(__file__).parent / "schemas/rollback-runtime-resolution.schema.v1.json").read_bytes())
+        if core.json_schema_errors(runtime, runtime_schema):
             raise ValueError("rollback runtime resolution schema is invalid")
         archive_descriptor = generic.get("descriptor")
         if not isinstance(archive_descriptor, dict):
@@ -3043,26 +3212,29 @@ def validate_trace_off_rollback_companion(
         if (not isinstance(identity_product, dict)
                 or report.get("product_delta") != identity_product.get("delta")):
             raise ValueError("rollback product delta binding is inconsistent")
-        build_hash = hashlib.sha256(core._canonical_json_bytes(build_identity)).hexdigest()
+        build_hash = hashlib.sha256(core.canonical_json_bytes(build_identity)).hexdigest()
         plan_compile = build_plan.get("compile", {})
         expected_plan_records = inventory["records"]
         declared_build_hash = build_identity.get("build_identity_sha256")
-        if (report.get("rollback_build_identity_sha256") != build_hash
-                or build_plan.get("build_identity_sha256") != build_hash
-                or (declared_build_hash is not None and declared_build_hash != build_hash)
-                or archive_descriptor.get("build_identity_sha256") != build_hash
-                or plan_compile.get("records") != expected_plan_records
-                or plan_compile.get("record_count") != inventory.get("record_count")
-                or plan_compile.get("content_sha256") != inventory.get("content_sha256")
-                or build_identity.get("compile") != inventory
-                or build_identity.get("link_closure") != link_closure
-                or build_plan.get("link_closure") != _link_closure_summary(link_closure)
-                or build_identity.get("source") != report.get("source")
-                or build_identity.get("providers") != providers
-                or build_identity.get("dependency_source_control") !=
-                   report.get("dependency_source_control")):
+        rollback_build_identity_hash_invalid = (
+            report.get("rollback_build_identity_sha256") != build_hash
+            or build_plan.get("build_identity_sha256") != build_hash
+            or (declared_build_hash is not None and declared_build_hash != build_hash)
+            or archive_descriptor.get("build_identity_sha256") != build_hash
+            or plan_compile.get("records") != expected_plan_records
+            or plan_compile.get("record_count") != inventory.get("record_count")
+            or plan_compile.get("content_sha256") != inventory.get("content_sha256")
+            or build_identity.get("compile") != inventory
+            or build_identity.get("link_closure") != link_closure
+            or build_plan.get("link_closure") != _link_closure_summary(link_closure)
+            or build_identity.get("source") != report.get("source")
+            or build_identity.get("providers") != providers
+            or build_identity.get("dependency_source_control") !=
+            report.get("dependency_source_control")
+        )
+        if rollback_build_identity_hash_invalid:
             raise ValueError("rollback build identity hash is invalid")
-        _trusted_contract, trusted_raw = core._trusted_p0a_contract(_ROLLBACK_CONTRACT)
+        _trusted_contract, trusted_raw = core.trusted_p0a_contract(_ROLLBACK_CONTRACT)
         trusted_hash = hashlib.sha256(trusted_raw).hexdigest()
         trusted_binding = {"id": _ROLLBACK_CONTRACT, "sha256": trusted_hash}
         anchor = report.get("anchor", {})
@@ -3105,8 +3277,7 @@ def validate_trace_off_rollback_companion(
                     or {audit: value.get("symbol_count")
                         for audit, value in identity_image.get("audits", {}).items()} != symbols.get(name)):
                 raise ValueError("rollback build image semantics are inconsistent")
-        expected_compile = {name: inventory.get(name) for name in (
-            "record_count", "content_sha256", "registered_records", "other_records", "claim")}
+        expected_compile = {name: inventory.get(name) for name in _INVENTORY_SUMMARY_FIELDS}
         if report.get("compile_out") != expected_compile:
             raise ValueError("rollback report compile summary is inconsistent")
         if symbols != report.get("symbol_summary") or providers != report.get("provider_summary"):
@@ -3114,18 +3285,21 @@ def validate_trace_off_rollback_companion(
         if (runtime != report.get("runtime_summary")
                 or runtime != build_identity.get("runtime")):
             raise ValueError("rollback report runtime summary is inconsistent")
-        if (runtime.get("executable_sha256") != image_hashes["executable"]
-                or runtime.get("extension_sha256") != image_hashes["extension"]
-                or runtime.get("dds_provider_sha256") != providers.get("dds", {}).get("sha256")
-                or runtime.get("cdr_provider_sha256") != providers.get("cdr", {}).get("sha256")
-                or set(runtime.get("executable_matches", [])) != {image_hashes["executable"]}
-                or set(runtime.get("extension_matches", [])) != {image_hashes["extension"]}
-                or set(runtime.get("provider_matches", {}).get("dds", [])) != {
-                    providers.get("dds", {}).get("sha256")}
-                or set(runtime.get("provider_matches", {}).get("cdr", [])) != {
-                    providers.get("cdr", {}).get("sha256")}):
+        rollback_runtime_byte_binding_invalid = (
+            runtime.get("executable_sha256") != image_hashes["executable"]
+            or runtime.get("extension_sha256") != image_hashes["extension"]
+            or runtime.get("dds_provider_sha256") != providers.get("dds", {}).get("sha256")
+            or runtime.get("cdr_provider_sha256") != providers.get("cdr", {}).get("sha256")
+            or set(runtime.get("executable_matches", [])) != {image_hashes["executable"]}
+            or set(runtime.get("extension_matches", [])) != {image_hashes["extension"]}
+            or set(runtime.get("provider_matches", {}).get("dds", [])) != {
+                providers.get("dds", {}).get("sha256")}
+            or set(runtime.get("provider_matches", {}).get("cdr", [])) != {
+                providers.get("cdr", {}).get("sha256")}
+        )
+        if rollback_runtime_byte_binding_invalid:
             raise ValueError("rollback runtime byte binding is invalid")
-    except (OSError, tarfile.TarError, UnicodeError, json.JSONDecodeError, KeyError,
+    except (OSError, tarfile.TarError, KeyError,
             TypeError, ValueError):
         codes.add("ROLLBACK_OBJECT_SEMANTICS")
     return {"valid": not codes, "failure_codes": sorted(codes),

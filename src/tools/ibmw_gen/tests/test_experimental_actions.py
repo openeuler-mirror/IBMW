@@ -1,6 +1,16 @@
 #!/usr/bin/env python3
-# Copyright (c) 2025-2026, IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
-# All rights reserved.
+# Copyright (c) 2025-2026 IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
 
 import pathlib
 import re
@@ -134,8 +144,10 @@ class TestExperimentalActions(unittest.TestCase):
                              f"stdout={result.stdout}\nstderr={result.stderr}")
 
             cmake_text = (out_dir / "CMakeLists.txt").read_text(encoding="utf-8")
-            server_text = (out_dir / "src/experimental_actions/fibonacci/server/fibonacci_action_server.cpp").read_text(encoding="utf-8")
-            client_text = (out_dir / "src/experimental_actions/fibonacci/client/fibonacci_action_client.cpp").read_text(encoding="utf-8")
+            server_text = (out_dir / "src/experimental_actions/fibonacci/server/fibonacci_action_server.cpp").read_text(
+                encoding="utf-8")
+            client_text = (out_dir / "src/experimental_actions/fibonacci/client/fibonacci_action_client.cpp").read_text(
+                encoding="utf-8")
             common_header = out_dir / "src/experimental_actions/fibonacci/common/fibonacci_action_common.h"
             traits_header = out_dir / "src/experimental_actions/fibonacci/common/fibonacci_action_traits.h"
             internal_header_dir = out_dir / "src/experimental_actions/fibonacci/common/internal/ros2_action_dds"
@@ -167,11 +179,14 @@ class TestExperimentalActions(unittest.TestCase):
             self.assertIn("ibmw_gen_fibonacci_action_dds_client", cmake_text)
             self.assertTrue(
                 server_text.startswith(
-                    "// Copyright (c) 2025-2026, IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame."
+                    "/*\n"
+                    " * Copyright (c) 2025-2026 IB-Robot Group & openEuler Embedded SIG & openharmony-robot "
+                    "sig_RoboFrame.\n"
+                    " * Licensed under the Apache License, Version 2.0"
                 )
             )
             self.assertEqual(
-                server_text.splitlines()[3],
+                server_text.splitlines()[15],
                 "// IBMW_GEN_EXPERIMENTAL_ACTION_FIBONACCI_DDS_ONLY",
             )
             self.assertNotIn("file(COPY ${CMAKE_CURRENT_SOURCE_DIR}/cfg", cmake_text)
@@ -238,7 +253,6 @@ class TestExperimentalActions(unittest.TestCase):
             )
         finally:
             shutil.rmtree(tmpdir, ignore_errors=True)
-
 
     def test_emitter_byte_equals_handwritten_typesupport(self) -> None:
         from generators.action_gen import (
@@ -342,7 +356,7 @@ class TestActionMetadataEngineGeneric(unittest.TestCase):
         )
         self.assertIn(f"#ifndef {guard}", header)
         self.assertIn(f"#define {guard}", header)
-        self.assertIn(f"#endif  // {guard}", header)
+        self.assertIn(f"#endif // {guard}", header)
 
         self.assertIn(
             "#include <nav2_msgs/action/detail/"

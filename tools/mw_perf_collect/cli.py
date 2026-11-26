@@ -1,7 +1,26 @@
+# Copyright (c) 2025-2026 IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
 from __future__ import annotations
-import argparse, hashlib, json, os, secrets, stat
+import argparse
+import hashlib
+import json
+import os
+import secrets
+import stat
 from pathlib import Path
-from .core import VERSION, EXIT_FAILED, EXIT_INVALID, run, report, validate_dir, load_config, adapter_doctor, _schema_errors, _schema_audit, _validation_matches_current, _resource_integrity_errors
+from .core import (VERSION, EXIT_FAILED, EXIT_INVALID, run, report, validate_dir, load_config, adapter_doctor,
+                   json_schema_errors, _schema_audit, validation_matches_current, resource_integrity_errors)
 from .json_strict import loads as strict_json_loads
 from .metric_qualification import build_metric_qualification, validate_metric_qualification
 from .ohos_capture import CaptureSemanticError, validate_capture_semantics
@@ -35,9 +54,12 @@ def _read_strict_regular_json(path_value: str, label: str):
         raise CaptureSemanticError(f"{label} JSON open failed") from error
     try:
         before = os.fstat(fd)
-        if (not stat.S_ISREG(before.st_mode) or before.st_nlink != 1
-                or (before.st_dev, before.st_ino) != (named.st_dev, named.st_ino)
-                or before.st_size > _OHOS_JSON_LIMIT):
+        not_bounded_regular_json = (
+            not stat.S_ISREG(before.st_mode) or before.st_nlink != 1
+            or (before.st_dev, before.st_ino) != (named.st_dev, named.st_ino)
+            or before.st_size > _OHOS_JSON_LIMIT
+        )
+        if not_bounded_regular_json:
             raise CaptureSemanticError(f"{label} JSON must be a bounded regular file")
         data = bytearray()
         while len(data) <= _OHOS_JSON_LIMIT:
@@ -49,11 +71,11 @@ def _read_strict_regular_json(path_value: str, label: str):
         if (len(data) > _OHOS_JSON_LIMIT
                 or (before.st_dev, before.st_ino, before.st_size, before.st_mtime_ns,
                     before.st_ctime_ns) !=
-                   (after.st_dev, after.st_ino, after.st_size, after.st_mtime_ns,
+            (after.st_dev, after.st_ino, after.st_size, after.st_mtime_ns,
                     after.st_ctime_ns)):
             raise CaptureSemanticError(f"{label} JSON changed while reading")
         value = strict_json_loads(data)
-    except (OSError, UnicodeError, ValueError, json.JSONDecodeError) as error:
+    except (OSError, ValueError) as error:
         if isinstance(error, CaptureSemanticError):
             raise
         raise CaptureSemanticError(f"{label} JSON is invalid") from error
@@ -222,13 +244,14 @@ def _run_ohos_registration_create(args):
         raw = canonical_bytes(value)
         _publish_no_replace(args.output, raw)
         print(_canonical_json_line({"schema": "mw_perf.ohos_p0a_registration_result.v1",
-            "valid": True, "registration_id": value["registration_id"],
-            "sha256": hashlib.sha256(raw).hexdigest(), "output": args.output}).decode("ascii"), end="")
+                                    "valid": True, "registration_id": value["registration_id"],
+                                    "sha256": hashlib.sha256(raw).hexdigest(),
+                                    "output": args.output}).decode("ascii"), end="")
         return 0
     except (OhosRegistrationError, CaptureSemanticError, OSError, TypeError, KeyError,
             ValueError) as error:
         print(_canonical_json_line({"schema": "mw_perf.ohos_p0a_registration_result.v1",
-            "valid": False, "error": str(error)[:256]}).decode("ascii"), end="")
+                                    "valid": False, "error": str(error)[:256]}).decode("ascii"), end="")
         return EXIT_INVALID
 
 
@@ -238,12 +261,12 @@ def _run_ohos_registration_validate(args):
             args.registration, args.sha256, approval_path=args.approval,
             expected_approval_sha256=args.approval_sha256)
         print(_canonical_json_line({"schema": "mw_perf.ohos_p0a_registration_result.v1",
-            "valid": True, "registration_id": value["registration_id"],
-            "sha256": hashlib.sha256(raw).hexdigest()}).decode("ascii"), end="")
+                                    "valid": True, "registration_id": value["registration_id"],
+                                    "sha256": hashlib.sha256(raw).hexdigest()}).decode("ascii"), end="")
         return 0
     except (OhosRegistrationError, OSError, TypeError, ValueError) as error:
         print(_canonical_json_line({"schema": "mw_perf.ohos_p0a_registration_result.v1",
-            "valid": False, "error": str(error)[:256]}).decode("ascii"), end="")
+                                    "valid": False, "error": str(error)[:256]}).decode("ascii"), end="")
         return EXIT_INVALID
 
 
@@ -256,8 +279,9 @@ def _is_metric_qualification(path: Path) -> bool:
         document = strict_json_loads((path / "metric_qualification.json").read_bytes())
         return isinstance(document, dict) and document.get("schema") == (
             "mw_perf.metric_qualification.v1")
-    except (OSError, ValueError, json.JSONDecodeError):
+    except (OSError, ValueError):
         return False
+
 
 def _comparison_audit(version=1, result_version=None):
     """Audit the plan schema and the run schema the compared lane set uses."""
@@ -266,21 +290,38 @@ def _comparison_audit(version=1, result_version=None):
                           "comparison_plan": (f"comparison-plan.schema.v{version}.json", "comparison_plan")},
                          validation_mode="comparison")
 
+
 def main(argv=None):
-    p=argparse.ArgumentParser(prog="mw-perf-collect"); s=p.add_subparsers(dest="action", required=True)
-    d=s.add_parser("doctor"); d.add_argument("--adapter", default="generic"); d.add_argument("--config")
-    r=s.add_parser("run"); r.add_argument("--adapter", default="generic"); r.add_argument("--config"); r.add_argument("--output", default="runs"); r.add_argument("--override-command", action="store_true"); r.add_argument("command", nargs=argparse.REMAINDER)
-    report_parser=s.add_parser("report"); report_parser.add_argument("path"); report_parser.add_argument("--profile", choices=("standard", "p0a"), default="standard")
-    validate_parser=s.add_parser("validate"); validate_parser.add_argument("path"); validate_parser.add_argument("--profile", choices=("standard", "p0a"), default="standard")
-    c=s.add_parser("compare"); c.add_argument("--plan", required=True); c.add_argument("--output", default="comparison"); c.add_argument("--valid-blocks", type=int); c.add_argument("--order")
-    qb=s.add_parser("metric-qualification-build")
-    qv=s.add_parser("metric-qualification-validate")
-    oi=s.add_parser("import-ohos-capture")
+    p = argparse.ArgumentParser(prog="mw-perf-collect")
+    s = p.add_subparsers(dest="action", required=True)
+    d = s.add_parser("doctor")
+    d.add_argument("--adapter", default="generic")
+    d.add_argument("--config")
+    r = s.add_parser("run")
+    r.add_argument("--adapter", default="generic")
+    r.add_argument("--config")
+    r.add_argument("--output", default="runs")
+    r.add_argument("--override-command", action="store_true")
+    r.add_argument("command", nargs=argparse.REMAINDER)
+    report_parser = s.add_parser("report")
+    report_parser.add_argument("path")
+    report_parser.add_argument("--profile", choices=("standard", "p0a"), default="standard")
+    validate_parser = s.add_parser("validate")
+    validate_parser.add_argument("path")
+    validate_parser.add_argument("--profile", choices=("standard", "p0a"), default="standard")
+    c = s.add_parser("compare")
+    c.add_argument("--plan", required=True)
+    c.add_argument("--output", default="comparison")
+    c.add_argument("--valid-blocks", type=int)
+    c.add_argument("--order")
+    qb = s.add_parser("metric-qualification-build")
+    qv = s.add_parser("metric-qualification-validate")
+    oi = s.add_parser("import-ohos-capture")
     oi.add_argument("--archive", required=True)
     oi.add_argument("--result", required=True)
     oi.add_argument("--request", required=True)
     oi.add_argument("--output")
-    op=s.add_parser("materialize-ohos-p0a-candidate")
+    op = s.add_parser("materialize-ohos-p0a-candidate")
     op.add_argument("--archive", required=True)
     op.add_argument("--result", required=True)
     op.add_argument("--request", required=True)
@@ -289,23 +330,30 @@ def main(argv=None):
     op.add_argument("--approval", required=True)
     op.add_argument("--approval-sha256", required=True)
     op.add_argument("--destination", required=True)
-    orc=s.add_parser("create-ohos-p0a-registration")
-    orc.add_argument("--input", required=True); orc.add_argument("--output", required=True)
-    orc.add_argument("--approval", required=True); orc.add_argument("--approval-sha256", required=True)
-    orv=s.add_parser("validate-ohos-p0a-registration")
-    orv.add_argument("--registration", required=True); orv.add_argument("--sha256", required=True)
-    orv.add_argument("--approval", required=True); orv.add_argument("--approval-sha256", required=True)
-    of=s.add_parser("materialize-ohos-remote-fault")
-    for name in ("archive", "result", "request", "registration", "registration-sha256", "approval", "approval-sha256", "destination"):
+    orc = s.add_parser("create-ohos-p0a-registration")
+    orc.add_argument("--input", required=True)
+    orc.add_argument("--output", required=True)
+    orc.add_argument("--approval", required=True)
+    orc.add_argument("--approval-sha256", required=True)
+    orv = s.add_parser("validate-ohos-p0a-registration")
+    orv.add_argument("--registration", required=True)
+    orv.add_argument("--sha256", required=True)
+    orv.add_argument("--approval", required=True)
+    orv.add_argument("--approval-sha256", required=True)
+    of = s.add_parser("materialize-ohos-remote-fault")
+    for name in ("archive", "result", "request", "registration", "registration-sha256", "approval", "approval-sha256",
+                 "destination"):
         of.add_argument("--" + name, required=True)
-    oe=s.add_parser("evaluate-ohos-remote-fault")
-    oe.add_argument("--subjects", required=True); oe.add_argument("--destination", required=True)
+    oe = s.add_parser("evaluate-ohos-remote-fault")
+    oe.add_argument("--subjects", required=True)
+    oe.add_argument("--destination", required=True)
     oe.add_argument("--production-anchor", required=True)
     oe.add_argument("--companion-id", required=True)
     oe.add_argument("--trusted-roots", required=True)
     oe.add_argument("--trusted-roots-sha256", required=True)
-    ok=s.add_parser("package-ohos-remote-fault")
-    ok.add_argument("--matrix", required=True); ok.add_argument("--object-store", required=True)
+    ok = s.add_parser("package-ohos-remote-fault")
+    ok.add_argument("--matrix", required=True)
+    ok.add_argument("--object-store", required=True)
     ok.add_argument("--campaign-id", required=True)
     ok.add_argument("--trusted-roots", required=True)
     ok.add_argument("--trusted-roots-sha256", required=True)
@@ -318,7 +366,7 @@ def main(argv=None):
         parser.add_argument("--campaign-id", required=True)
     qb.add_argument("--destination", required=True)
     qv.add_argument("--qualification", required=True)
-    a=p.parse_args(argv)
+    a = p.parse_args(argv)
     if a.action == "import-ohos-capture":
         return _run_ohos_import(a)
     if a.action == "materialize-ohos-p0a-candidate":
@@ -340,7 +388,7 @@ def main(argv=None):
             return 0
         except (OhosRemoteFaultError, OSError, ValueError, TypeError, KeyError) as error:
             print(_canonical_json_line({"schema": "mw_perf.p0a.ohos_remote_fault_receipt.v1",
-                "materialized": False, "error": str(error)[:256]}).decode("ascii"), end="")
+                                        "materialized": False, "error": str(error)[:256]}).decode("ascii"), end="")
             return EXIT_INVALID
     if a.action == "evaluate-ohos-remote-fault":
         try:
@@ -354,35 +402,45 @@ def main(argv=None):
             return 0
         except (OhosRemoteFaultError, OSError, ValueError, TypeError, KeyError) as error:
             print(_canonical_json_line({"schema": "mw_perf.p0a.ohos_remote_fault_runtime_matrix.v1",
-                "finalized": False, "error": str(error)[:256]}).decode("ascii"), end="")
+                                        "finalized": False, "error": str(error)[:256]}).decode("ascii"), end="")
             return EXIT_INVALID
     if a.action == "package-ohos-remote-fault":
         try:
             result = package_ohos_remote_fault_matrix(a.matrix, a.object_store,
-                campaign_id=a.campaign_id,
-                trusted_roots_path=a.trusted_roots,
-                expected_trusted_roots_sha256=a.trusted_roots_sha256)
+                                                      campaign_id=a.campaign_id,
+                                                      trusted_roots_path=a.trusted_roots,
+                                                      expected_trusted_roots_sha256=a.trusted_roots_sha256)
             print(_canonical_json_line(result).decode("ascii"), end="")
             return 0
         except (OSError, ValueError, TypeError, KeyError) as error:
             print(_canonical_json_line({"valid": False, "error": str(error)[:256]}).decode("ascii"), end="")
             return EXIT_INVALID
-    if a.action=="doctor":
+    if a.action == "doctor":
         try:
-            result=adapter_doctor(a.adapter,load_config(a.config)); result["tool_version"]=VERSION
-            result["common"]={"proc":Path('/proc').exists(),"sysfs_network":Path('/sys/class/net').exists(),"yaml":_yaml()}
-            print(json.dumps(result,indent=2)); return 0
-        except Exception as e: print(e); return EXIT_FAILED
-    if a.action=="run": return run(a)
-    if a.action=="report":
+            result = adapter_doctor(a.adapter, load_config(a.config))
+            result["tool_version"] = VERSION
+            result["common"] = {"proc": Path('/proc').exists(), "sysfs_network": Path('/sys/class/net').exists(),
+                                "yaml": _yaml()}
+            print(json.dumps(result, indent=2))
+            return 0
+        except Exception as e:
+            print(e)
+            return EXIT_FAILED
+    if a.action == "run":
+        return run(a)
+    if a.action == "report":
         try:
             report(Path(a.path), profile=a.profile)
             return 0
         except Exception as exc:
             print(f"RESOURCE_OR_REPORT_ERROR: {exc}")
             return EXIT_FAILED
-    if a.action=="validate":
-        v=validate_dir(Path(a.path), profile=a.profile); Path(a.path).mkdir(parents=True,exist_ok=True); (Path(a.path)/"validation.json").write_text(json.dumps(v,indent=2)+"\n"); print(json.dumps(v,indent=2)); return 0 if v["valid_for_metric"] else EXIT_INVALID
+    if a.action == "validate":
+        v = validate_dir(Path(a.path), profile=a.profile)
+        Path(a.path).mkdir(parents=True, exist_ok=True)
+        (Path(a.path) / "validation.json").write_text(json.dumps(v, indent=2) + "\n")
+        print(json.dumps(v, indent=2))
+        return 0 if v["valid_for_metric"] else EXIT_INVALID
     if a.action == "metric-qualification-build":
         try:
             result = build_metric_qualification(
@@ -394,16 +452,18 @@ def main(argv=None):
             print(json.dumps({"valid": False, "failure_codes": [
                 "METRIC_QUALIFICATION_INVALID"], "error": str(exc)}))
             return EXIT_INVALID
-        print(json.dumps(result, indent=2)); return 0
+        print(json.dumps(result, indent=2))
+        return 0
     if a.action == "metric-qualification-validate":
         result = validate_metric_qualification(
             Path(a.qualification), campaign_root=Path(a.campaign),
             object_store=Path(a.object_store), registry_path=Path(a.registry),
             expected_registry_sha256=a.registry_sha256, provider=a.provider,
             campaign_id=a.campaign_id)
-        print(json.dumps(result, indent=2)); return 0 if result["valid"] else EXIT_INVALID
+        print(json.dumps(result, indent=2))
+        return 0 if result["valid"] else EXIT_INVALID
     try:
-        plan=load_config(a.plan)
+        plan = load_config(a.plan)
         if not isinstance(plan, dict):
             raise ValueError("PLAN_MUST_BE_OBJECT")
         schema = plan.get("schema")
@@ -426,44 +486,68 @@ def main(argv=None):
         return _compare_plan_v1(plan, a.output, a.valid_blocks)
     if plan.get("schema") == "mw_perf.comparison-plan.v2":
         return _compare_plan_v2(plan, a.output, a.valid_blocks)
-    rows=[]; failures=list(_resource_integrity_errors()); expected_contract=None; expected_profile=None; blocks={}
-    plan_validation_profile=plan.get("validation_profile", "standard")
-    if plan_validation_profile not in ("standard", "p0a"): failures.append("VALIDATION_PROFILE_INVALID")
-    for item in plan.get("runs",[]):
+    rows = []
+    failures = list(resource_integrity_errors())
+    expected_contract = None
+    expected_profile = None
+    blocks = {}
+    plan_validation_profile = plan.get("validation_profile", "standard")
+    if plan_validation_profile not in ("standard", "p0a"):
+        failures.append("VALIDATION_PROFILE_INVALID")
+    for item in plan.get("runs", []):
         path = Path(item if isinstance(item, (str, Path)) else item.get("path", ""))
         try:
             if _is_metric_qualification(path):
                 raise ValueError("METRIC_QUALIFICATION_NOT_COMPARABLE")
-            m=strict_json_loads((path/"manifest.json").read_bytes())
+            m = strict_json_loads((path / "manifest.json").read_bytes())
             # The legacy prototype predates lane sets; only v1 metadata (A/B/C) may use it.
             if "comparison_schema" in m and m["comparison_schema"] != "mw_perf.comparison-metadata.v1":
                 raise ValueError("COMPARISON_METADATA_VERSION_UNSUPPORTED")
-            validation_path = path/"validation.json"
-            if not validation_path.exists(): raise ValueError("VALIDATION_MISSING")
-            v=strict_json_loads(validation_path.read_bytes())
-            validation_profile=(item.get("validation_profile", plan_validation_profile)
-                                if isinstance(item, dict) else plan_validation_profile)
-            if validation_profile not in ("standard", "p0a"): raise ValueError("VALIDATION_PROFILE_INVALID")
-            if v.get("validation_profile", "standard") != validation_profile: raise ValueError("VALIDATION_PROFILE_MISMATCH")
-            current=validate_dir(path, profile=validation_profile)
-            if not _validation_matches_current(v, current): raise ValueError("VALIDATION_STALE_OR_TAMPERED")
-            v=current
-            if v.get("valid_for_comparison") is not True: raise ValueError("RUN_NOT_VALID_FOR_COMPARISON")
-            contract=m.get("scenario_contract_hash"); profile=m.get("resource_accounting_profile", m.get("profile", m.get("scenario_profile"))); block=m.get("comparison_block_id", m.get("block", m.get("block_id"))); order=m.get("sequence_index", m.get("order_index"))
-            if any(value is None for value in (contract, profile, block, order)): raise ValueError("COMPARISON_METADATA_MISSING")
+            validation_path = path / "validation.json"
+            if not validation_path.exists():
+                raise ValueError("VALIDATION_MISSING")
+            v = strict_json_loads(validation_path.read_bytes())
+            validation_profile = (item.get("validation_profile", plan_validation_profile)
+                                  if isinstance(item, dict) else plan_validation_profile)
+            if validation_profile not in ("standard", "p0a"):
+                raise ValueError("VALIDATION_PROFILE_INVALID")
+            if v.get("validation_profile", "standard") != validation_profile:
+                raise ValueError("VALIDATION_PROFILE_MISMATCH")
+            current = validate_dir(path, profile=validation_profile)
+            if not validation_matches_current(v, current):
+                raise ValueError("VALIDATION_STALE_OR_TAMPERED")
+            v = current
+            if v.get("valid_for_comparison") is not True:
+                raise ValueError("RUN_NOT_VALID_FOR_COMPARISON")
+            contract = m.get("scenario_contract_hash")
+            profile = m.get("resource_accounting_profile", m.get("profile", m.get("scenario_profile")))
+            block = m.get("comparison_block_id", m.get("block", m.get("block_id")))
+            order = m.get("sequence_index", m.get("order_index"))
+            if any(value is None for value in (contract, profile, block, order)):
+                raise ValueError("COMPARISON_METADATA_MISSING")
             expected_contract = contract if expected_contract is None else expected_contract
             expected_profile = profile if expected_profile is None else expected_profile
-            if contract != expected_contract: raise ValueError("CONTRACT_MISMATCH")
-            if profile != expected_profile: raise ValueError("PROFILE_MISMATCH")
-            order_policy=m.get("order", m.get("order_policy", m.get("randomization_order")))
-            if a.order is not None and order_policy != a.order: raise ValueError("ORDER_MISMATCH")
-            if order in blocks.setdefault(str(block), set()): raise ValueError("ORDER_DUPLICATE")
+            if contract != expected_contract:
+                raise ValueError("CONTRACT_MISMATCH")
+            if profile != expected_profile:
+                raise ValueError("PROFILE_MISMATCH")
+            order_policy = m.get("order", m.get("order_policy", m.get("randomization_order")))
+            if a.order is not None and order_policy != a.order:
+                raise ValueError("ORDER_MISMATCH")
+            if order in blocks.setdefault(str(block), set()):
+                raise ValueError("ORDER_DUPLICATE")
             blocks[str(block)].add(order)
-            rows.append({"run_id":m["run_id"],"status":m["run_status"],"adapter":m.get("adapter")})
-        except (OSError, ValueError, json.JSONDecodeError, KeyError) as exc:
+            rows.append({"run_id": m["run_id"], "status": m["run_status"], "adapter": m.get("adapter")})
+        except (OSError, ValueError, KeyError) as exc:
             failures.append(str(exc))
-    if a.valid_blocks is not None and len(blocks) < a.valid_blocks: failures.append("INSUFFICIENT_VALID_BLOCKS")
-    Path(a.output).mkdir(parents=True,exist_ok=True); (Path(a.output)/"comparison.json").write_text(json.dumps({"schema_version":1,"runs":rows,"valid_for_comparison":bool(rows and not failures),"failure_codes":failures,"note":"MVP comparison prototype","schema_audit":_comparison_audit()},indent=2)+"\n"); return 0 if rows and not failures else EXIT_INVALID
+    if a.valid_blocks is not None and len(blocks) < a.valid_blocks:
+        failures.append("INSUFFICIENT_VALID_BLOCKS")
+    Path(a.output).mkdir(parents=True, exist_ok=True)
+    (Path(a.output) / "comparison.json").write_text(
+        json.dumps({"schema_version": 1, "runs": rows, "valid_for_comparison": bool(rows and not failures),
+                    "failure_codes": failures, "note": "MVP comparison prototype", "schema_audit": _comparison_audit()},
+                   indent=2) + "\n")
+    return 0 if rows and not failures else EXIT_INVALID
 
 
 _COMPARISON_FIELDS = ("contract", "profile", "workload", "resource_scope", "order")
@@ -506,13 +590,14 @@ def _compare_plan_v2(plan, output, valid_blocks=None):
 
 def _compare_lane_plan(plan, output, valid_blocks, lanes, version):
     """Validate that every block holds exactly ``lanes``; empty means undeclared."""
-    reasons = list(_resource_integrity_errors())
+    reasons = list(resource_integrity_errors())
     if not lanes:
         reasons.append("PLAN_LANES_INVALID")
     try:
-        schema = strict_json_loads((Path(__file__).parent / f"schemas/comparison-plan.schema.v{version}.json").read_bytes())
-        reasons.extend(f"PLAN_SCHEMA:{error}" for error in _schema_errors(plan, schema))
-    except (OSError, ValueError, json.JSONDecodeError):
+        schema = strict_json_loads(
+            (Path(__file__).parent / f"schemas/comparison-plan.schema.v{version}.json").read_bytes())
+        reasons.extend(f"PLAN_SCHEMA:{error}" for error in json_schema_errors(plan, schema))
+    except (OSError, ValueError):
         reasons.append("PLAN_SCHEMA_UNAVAILABLE")
     if not isinstance(plan.get("blocks"), list) or not plan["blocks"]:
         reasons.append("PLAN_BLOCKS_MISSING")
@@ -553,7 +638,7 @@ def _compare_lane_plan(plan, output, valid_blocks, lanes, version):
         if lanes and (len(by_lane) != len(lanes) or len(block["runs"]) != len(lanes)):
             block_reasons.append("LANES_NOT_EXACTLY_" + "".join(lanes))
         if isinstance(expected["order"], list) and [entry.get("lane") for entry in block["runs"]
-                if isinstance(entry, dict)] != expected["order"]:
+                                                    if isinstance(entry, dict)] != expected["order"]:
             block_reasons.append("ORDER_SEQUENCE_MISMATCH")
         manifests = {}
         for lane, entry in by_lane.items():
@@ -588,7 +673,7 @@ def _compare_lane_plan(plan, output, valid_blocks, lanes, version):
                     raise ValueError("manifest must be an object")
                 recorded = strict_json_loads((path / "validation.json").read_bytes())
                 validation = validate_dir(path, profile=validation_profile)
-                if not _validation_matches_current(recorded, validation):
+                if not validation_matches_current(recorded, validation):
                     block_reasons.append(f"VALIDATION_STALE_OR_TAMPERED:{lane}")
                 if validation.get("valid_for_comparison") is not True:
                     block_reasons.append(f"RUN_NOT_VALID_FOR_COMPARISON:{lane}")
@@ -612,7 +697,7 @@ def _compare_lane_plan(plan, output, valid_blocks, lanes, version):
                 if version > 1 and _latency_label(manifest) != _LANE_LABELS[lane]:
                     block_reasons.append(f"LABEL_MISMATCH:{lane}")
                 manifests[lane] = manifest
-            except (OSError, ValueError, json.JSONDecodeError, TypeError):
+            except (OSError, ValueError, TypeError):
                 block_reasons.append(f"RUN_INVALID:{lane}")
         values = {}
         for lane, manifest in manifests.items():
@@ -638,7 +723,7 @@ def _compare_lane_plan(plan, output, valid_blocks, lanes, version):
         block["reasons"] = sorted(set(block["reasons"]))
         block["valid"] = not block["reasons"]
     all_reasons = sorted(set(reasons + [reason for block in block_results
-                                         for reason in block["reasons"]]))
+                                        for reason in block["reasons"]]))
     valid_block_ids = [b["block_id"] for b in block_results if b["valid"]]
     if valid_blocks is not None and (valid_blocks < 0 or len(valid_block_ids) < valid_blocks):
         all_reasons = sorted(set(all_reasons + ["INSUFFICIENT_VALID_BLOCKS"]))
@@ -656,9 +741,14 @@ def _compare_lane_plan(plan, output, valid_blocks, lanes, version):
     (Path(output) / "comparison.json").write_text(json.dumps(result, indent=2) + "\n")
     return 0 if result["valid_for_comparison"] else EXIT_INVALID
 
+
 def _yaml():
-    try: import yaml  # type: ignore
-    except ImportError: return False
+    try:
+        import yaml  # type: ignore
+    except ImportError:
+        return False
     return True
 
-if __name__ == "__main__": raise SystemExit(main())
+
+if __name__ == "__main__":
+    raise SystemExit(main())

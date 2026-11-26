@@ -46,7 +46,7 @@ ibmw/
     |  |  service/        #     ServiceDispatcher (RPC routing)
     |  |  transport/      #     TransportBus (pub/sub routing)
     |  main/              #   ibmw binary entry point
-    |  |  main.cc         #     CLI parsing, Engine lifecycle
+    |  |  main.cpp         #     CLI parsing, Engine lifecycle
     |  extension_api/     #   Public API for extension development
     api/                  # Public API for module development
     |  c/                 #   C ABI layer
@@ -232,7 +232,7 @@ To make a module loadable as a shared library by the `ibmw` runtime, create
 a package entry point:
 
 ```cpp
-// pkg_main.cc
+// pkg_main.cpp
 #include "ibmw/pkg/pkg_macro.h"
 #include "my_module.h"
 
@@ -247,8 +247,8 @@ IBMW_PKG_MAIN(kModuleArray)
 Build as a shared library:
 ```cmake
 add_library(my_module_pkg SHARED
-  my_module.cc
-  pkg_main.cc
+  my_module.cpp
+  pkg_main.cpp
 )
 target_link_libraries(my_module_pkg PRIVATE ibmw::api::pkg)
 ```
@@ -267,7 +267,7 @@ targets.
 ### Module as Standalone App (App Mode)
 
 ```cpp
-// main.cc
+// main.cpp
 #include <chrono>
 #include <csignal>
 #include <iostream>
@@ -500,7 +500,7 @@ class MyExtension : public ibmw::ExtensionBase {
 ### Extension Entry Points
 
 ```cpp
-// my_extension.cc, at global scope
+// my_extension.cpp, at global scope
 #include "my_extension.h"
 
 IBMW_EXT_ENTRY(MyExtension)
@@ -515,7 +515,7 @@ Use the extension logger macros for per-extension logging:
 #include "extension_logger.h"
 IBMW_DECLARE_EXTENSION_LOGGER(my_ext)
 
-// global.cc
+// global.cpp
 IBMW_DEFINE_EXTENSION_LOGGER(my_ext)
 ```
 
@@ -523,7 +523,7 @@ IBMW_DEFINE_EXTENSION_LOGGER(my_ext)
 
 ```cmake
 add_library(my_extension SHARED
-  my_extension.cc
+  my_extension.cpp
 )
 target_link_libraries(my_extension PRIVATE
   ibmw::core::extension_api
@@ -589,7 +589,7 @@ ibmw_dds_idl_gen(
 
 This generates:
 - `my_types.h` -- Type definitions
-- `my_types_cdr.h/.cc` -- FastCDR serialize/deserialize functions
+- `my_types_cdr.h/.cpp` -- FastCDR serialize/deserialize functions
 - `my_types_dds_types.h` -- DDS TopicDataType adapter
 
 ### Hand-Written Types (No Code Generation)

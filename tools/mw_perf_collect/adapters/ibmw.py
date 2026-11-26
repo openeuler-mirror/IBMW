@@ -1,3 +1,16 @@
+# Copyright (c) 2025-2026 IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
 """External, read-only IBMW P0 discovery adapter.
 
 The adapter deliberately has no dependency on IBMW runtime internals.  Its small
@@ -8,7 +21,6 @@ public interface is ``collect_ibmw(root, **options)`` and returns the common
 from __future__ import annotations
 
 import hashlib
-import json
 import os
 import re
 import shutil
@@ -39,11 +51,12 @@ def _version(root: Path) -> dict[str, Any]:
         match = re.search(r"#define\s+IBMW_RUNTIME_VERSION\s+\"([^\"]+)\"", header)
         if match:
             return {"value": match.group(1), "source": "src/api/cpp/util/version.h"}
+    git = shutil.which("git")
     try:
         commit = subprocess.run(
-            ["git", "-C", str(root), "rev-parse", "HEAD"],
+            [git, "-C", str(root), "rev-parse", "HEAD"],
             capture_output=True, text=True, check=True, timeout=2,
-        ).stdout.strip()
+        ).stdout.strip() if git else None
     except (OSError, subprocess.SubprocessError):
         commit = None
     return {"value": None, "source": None, "git_commit": commit}
@@ -113,7 +126,7 @@ def binary_identity(path: str | Path) -> dict[str, Any]:
             raise ValueError(f"artifact is not a readable file: {source}")
         _assert_path_identity(source, resolved, before)
         digest = hashlib.sha256()
-        while chunk := os.read(fd, 1024 * 1024):
+        for chunk in iter(lambda: os.read(fd, 1024 * 1024), b""):
             digest.update(chunk)
         after = os.fstat(fd)
         if _stable_stat_key(before) != _stable_stat_key(after):
@@ -129,8 +142,12 @@ def binary_identity(path: str | Path) -> dict[str, Any]:
 
 def source_identity(root: str | Path) -> dict[str, Any]:
     source = Path(root).expanduser().resolve()
+    executable = shutil.which("git")
+    if executable is None:
+        raise FileNotFoundError("git is required for source identity but is not on PATH")
+
     def git(*args: str) -> bytes:
-        return subprocess.run(["git", "-C", str(source), *args], check=True,
+        return subprocess.run([executable, "-C", str(source), *args], check=True,
                               capture_output=True, timeout=15).stdout
     commit = git("rev-parse", "HEAD").decode().strip()
     branch = git("branch", "--show-current").decode().strip()
@@ -174,7 +191,8 @@ def collect_provenance(root: str | Path, build: dict[str, Any], *, required: boo
                        artifact_binaries: list[str | Path] | None) -> dict[str, Any]:
     artifacts = list(artifact_binaries or [])
     declared = list(artifacts)
-    if sut_executable is not None: declared.insert(0, sut_executable)
+    if sut_executable is not None:
+        declared.insert(0, sut_executable)
     if required and (not sut_executable or not artifacts):
         raise ValueError("required IBMW provenance needs sut_executable and artifact_binaries")
     binaries = [binary_identity(path) for path in dict.fromkeys(map(str, declared))]
@@ -194,7 +212,8 @@ def _transport(path: str | Path | None) -> dict[str, Any]:
     summary: dict[str, Any] = {}
     # Keep this dependency-free and intentionally summarize only transport-like keys.
     for line in text.splitlines():
-        match = re.match(r"\s*([A-Za-z0-9_.-]*(?:transport|driver|shm|dds|iceoryx|zenoh|mqtt)[A-Za-z0-9_.-]*)\s*:\s*(.*?)\s*(?:#.*)?$", line, re.I)
+        match = re.match(r"\s*([A-Za-z0-9_.-]*(?:transport|driver|shm|dds|iceoryx|zenoh|mqtt)[A-Za-z0-9_.-]*)"
+                         r"\s*:\s*(.*?)\s*(?:#.*)?$", line, re.I)
         if match:
             value: Any = match.group(2).strip().strip("'\"")
             if value.lower() in {"true", "false"}:
@@ -212,7 +231,7 @@ def _core_capability(path: str | Path | None) -> dict[str, Any]:
         return {"status": "unsupported", "available": False, "path": str(capability_path), "reason": "file unavailable"}
     try:
         value = strict_json_loads(text)
-    except (json.JSONDecodeError, ValueError):
+    except ValueError:
         value = {"raw": text.strip()}
     return {"status": "supported", "available": True, "path": str(capability_path), "value": value}
 
@@ -244,10 +263,10 @@ def core_metrics_snapshot(value: Any) -> dict[str, Any]:
     if path is None:
         return {"exists": False, "path": None}
     try:
-        stat = path.stat()
+        path_info = path.stat()
         content_sha256 = hashlib.sha256(path.read_bytes()).hexdigest()
-        return {"exists": path.is_file(), "path": str(path), "mtime_ns": stat.st_mtime_ns,
-                "size": stat.st_size, "inode": stat.st_ino, "content_sha256": content_sha256}
+        return {"exists": path.is_file(), "path": str(path), "mtime_ns": path_info.st_mtime_ns,
+                "size": path_info.st_size, "inode": path_info.st_ino, "content_sha256": content_sha256}
     except OSError:
         return {"exists": False, "path": str(path)}
 
@@ -275,7 +294,7 @@ def validate_core_metrics(path: Path) -> dict[str, Any]:
             continue
         try:
             record = strict_json_loads(line)
-        except (json.JSONDecodeError, ValueError) as exc:
+        except ValueError as exc:
             errors.append(f"line {number}: invalid JSON: {exc}")
             continue
         if not isinstance(record, dict):
@@ -304,10 +323,10 @@ def validate_core_metrics(path: Path) -> dict[str, Any]:
 
 
 def archive_core_metrics(value: Any, baseline: dict[str, Any], destination: Path, *, managed: bool,
-                          graceful_finalization: bool = True, run_id: str | None = None,
-                          adapter: str = "ibmw", build: Any = None, root: str | None = None,
-                          mode: str | None = None, sut_pid: int | None = None,
-                          sut_start_time_ticks: int | None = None) -> dict[str, Any]:
+                         graceful_finalization: bool = True, run_id: str | None = None,
+                         adapter: str = "ibmw", build: Any = None, root: str | None = None,
+                         mode: str | None = None, sut_pid: int | None = None,
+                         sut_start_time_ticks: int | None = None) -> dict[str, Any]:
     config = core_metrics_config(value)
     metadata = ("exists", "path", "mtime_ns", "size", "inode")
     current = core_metrics_snapshot(value)
@@ -331,13 +350,17 @@ def archive_core_metrics(value: Any, baseline: dict[str, Any], destination: Path
     if source is None:
         return {**result, "status": "unsupported", "reason": "core metrics not configured"}
     if not current["exists"]:
-        reason = "no final artifact after managed SUT stop" if managed else "attached mode has no final artifact; SUT was not stopped"
+        reason = ("no final artifact after managed SUT stop" if managed
+                  else "attached mode has no final artifact; SUT was not stopped")
         return {**result, "status": "unsupported", "source_path": str(source), "reason": reason}
     diagnostics = {"baseline": {key: baseline.get(key) for key in metadata},
                    "final": {key: current.get(key) for key in metadata}}
-    if (baseline.get("exists") and baseline.get("content_sha256") is not None
-            and current.get("content_sha256") == baseline.get("content_sha256")
-            and current.get("inode") == baseline.get("inode")):
+    source_unchanged = (
+        baseline.get("exists") and baseline.get("content_sha256") is not None
+        and current.get("content_sha256") == baseline.get("content_sha256")
+        and current.get("inode") == baseline.get("inode")
+    )
+    if source_unchanged:
         return {**result, "status": "stale", "source_path": str(source),
                 "content_sha256": current.get("content_sha256"), "metadata_diagnostics": diagnostics,
                 "reason": "artifact content unchanged since run baseline"}
@@ -345,7 +368,8 @@ def archive_core_metrics(value: Any, baseline: dict[str, Any], destination: Path
     try:
         shutil.copy2(source, destination)
     except OSError as exc:
-        return {**result, "status": "invalid", "source_path": str(source), "validation_errors": [f"archive failed: {exc}"]}
+        return {**result, "status": "invalid", "source_path": str(source),
+                "validation_errors": [f"archive failed: {exc}"]}
     validation = validate_core_metrics(destination)
     try:
         provenance["archive_sha256"] = hashlib.sha256(destination.read_bytes()).hexdigest()
@@ -392,14 +416,16 @@ def collect_ibmw(
     if metrics_config["configured"]:
         core = {"status": "unsupported", "available": False, "required": metrics_config["required"],
                 "source_path": str(resolve_core_metrics(core_metrics)), "reason": "awaiting final artifact"}
-    return {
-        "schema_version": "mw_perf_collect.v1",
-        "manifest": {"middleware": "ibmw", "source_root": str(source), "version": _version(source), "build": cmake,
-                     "provenance": provenance_result},
-        "topology": {"transport": _transport(transport_config), "runtime": {"manifest": "external-only", "drivers": []}},
-        "capability": {"core_metrics": core, "external_p0": {"status": "supported", "features": ["version", "cmake", "transport_summary"]},
-                       "degradations": [] if core["available"] else ["core_metrics: unsupported; external P0 collection continues"]},
-    }
+    return {"schema_version": "mw_perf_collect.v1",
+            "manifest": {"middleware": "ibmw", "source_root": str(source), "version": _version(source), "build": cmake,
+                         "provenance": provenance_result},
+            "topology": {"transport": _transport(transport_config),
+                         "runtime": {"manifest": "external-only", "drivers": []}},
+            "capability": {"core_metrics": core,
+                           "external_p0": {"status": "supported",
+                                           "features": ["version", "cmake", "transport_summary"]},
+                           "degradations": [] if core["available"] else [
+                               "core_metrics: unsupported; external P0 collection continues"]}}
 
 
 __all__ = ["archive_core_metrics", "binary_identity", "collect_ibmw", "collect_provenance",

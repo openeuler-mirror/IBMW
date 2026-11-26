@@ -87,7 +87,7 @@ readelf -d "$BUILD_DIR/<target-artifact>"
 - 依赖来自 `$OHOS_SDK_NATIVE_ROOT` 或 `$ROS2_TARGET_PREFIX`；
 - `DT_NEEDED` 不含绝对主机路径；
 - 安装后的 CMake 配置不引用 `$BUILD_DIR`；
-- 全新 external consumer 能只依赖安装前缀完成配置和构建。
+- 新建的 external consumer 能只依赖安装前缀完成配置和构建。
 
 ## 6. 能力边界
 

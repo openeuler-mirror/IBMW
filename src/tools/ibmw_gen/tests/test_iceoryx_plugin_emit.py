@@ -1,7 +1,17 @@
 #!/usr/bin/env python3
-# Copyright (c) 2025-2026, IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
-# All rights reserved.
+# Copyright (c) 2025-2026 IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
 #
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
 # Iceoryx plugin emit_module contract tests.
 #
 # Mirrors test_dds_plugin_emit.py. Verifies:
@@ -16,8 +26,12 @@
 # Usage:
 #   python3 -m pytest tests/test_iceoryx_plugin_emit.py -v
 
+import os
 import pathlib
+import shutil
+import subprocess
 import sys
+import tempfile
 import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]  # ibmw_gen/
@@ -109,20 +123,20 @@ class TestIceoryxPluginEmit(unittest.TestCase):
         self.assertIn("type_support/ros2/ros2_transport.h", inc_h)
         self.assertIn("geometry_msgs/msg/point.hpp", inc_h)
         self.assertIn("std::is_trivially_copyable_v", inc_h)
-        # Seven-macro public loan contract.
+        # Public loan contract: four macros in inc.h, two members in inc.cpp.
         for macro in (
             "IBMW_TS_LOANED_PUB_MSG_TYPE",
             "IBMW_TS_LOANED_PUB_STATIC_ASSERT",
             "IBMW_TS_LOANED_PUB_MEMBER",
-            "IBMW_TS_LOANED_PUB_SETUP",
-            "IBMW_TS_LOANED_PUB_RUN_INIT",
             "IBMW_TS_LOANED_PUB_HOT_LOOP_BODY",
-            "IBMW_TS_LOANED_PUB_PRINT_STATS",
         ):
             self.assertIn(f"#define {macro}", inc_h,
                           f"inc.h must define {macro}")
+        inc_cc = ts_info["inc_cc_content"]
+        self.assertIn("::SetupPublisher()", inc_cc)
+        self.assertIn("::PrintStatistics()", inc_cc)
         self.assertIn("SenderAccess<", inc_h)
-        self.assertIn("RegisterLoanedPodTopic", inc_h)
+        self.assertIn("RegisterLoanedPodTopic", inc_cc)
         self.assertIn("publisher_->Loan()", inc_h)
         self.assertIn("publisher_->Publish", inc_h)
         self.assertNotIn("iceoryx_ext/", inc_h)
@@ -144,29 +158,29 @@ class TestIceoryxPluginEmit(unittest.TestCase):
             paths,
             {
                 f"src/{mod_dir}/demo_loan_pub.h",
-                f"src/{mod_dir}/demo_loan_pub.cc",
+                f"src/{mod_dir}/demo_loan_pub.cpp",
                 f"src/{mod_dir}/demo_loan_pub_typesupport.inc.h",
-                f"src/{mod_dir}/demo_loan_pub_typesupport.inc.cc",
+                f"src/{mod_dir}/demo_loan_pub_typesupport.inc.cpp",
             },
         )
         out_by_path = dict(all_out)
         user_h = out_by_path[f"src/{mod_dir}/demo_loan_pub.h"]
-        user_cc = out_by_path[f"src/{mod_dir}/demo_loan_pub.cc"]
+        user_cc = out_by_path[f"src/{mod_dir}/demo_loan_pub.cpp"]
         # R1: no transport / driver headers in user-facing .h.
         self.assertNotIn("cpp/transport/loaned_sample.h", user_h)
         self.assertNotIn("iceoryx_transport_driver.h", user_h)
         self.assertNotIn("ros2_types/transport/ros2_transport.h", user_h)
         self.assertNotIn("geometry_msgs/msg/point.hpp", user_h)
         self.assertIn("demo_loan_pub_typesupport.inc.h", user_h)
-        # R2: no concrete LoanedSample<T> / Borrow / Publish in user .cc.
+        # R2: no concrete LoanedSample<T> / Borrow / Publish in user .cpp.
         self.assertNotIn(
             "LoanedSample<geometry_msgs::msg::Point>", user_cc)
         self.assertNotIn("EnsurePodTopic", user_cc)
         self.assertIn("IBMW_TS_LOANED_PUB_HOT_LOOP_BODY", user_cc)
-        self.assertIn("IBMW_TS_LOANED_PUB_SETUP", user_cc)
-        self.assertIn("IBMW_TS_LOANED_PUB_RUN_INIT", user_cc)
-        # R9: user.cc includes the inc.cc TU fragment.
-        self.assertIn("demo_loan_pub_typesupport.inc.cc", user_cc)
+        self.assertIn("if (!SetupPublisher()) {", user_cc)
+        self.assertIn("if (!publisher_) {", user_cc)
+        # R9: user.cpp includes the inc.cpp TU fragment.
+        self.assertIn("demo_loan_pub_typesupport.inc.cpp", user_cc)
 
     def test_emit_loaned_subscriber_shape(self):
         # loaned_subscriber flows through the unified
@@ -207,11 +221,12 @@ class TestIceoryxPluginEmit(unittest.TestCase):
         self.assertIn("IBMW_TS_LOANED_SUB_MSG_TYPE", inc_h)
         self.assertIn("IBMW_TS_LOANED_SUB_STATIC_ASSERT", inc_h)
         self.assertIn("IBMW_TS_LOANED_SUB_ON_MESSAGE_DECL", inc_h)
-        self.assertIn("IBMW_TS_LOANED_SUB_ATTACH", inc_h)
+        self.assertNotIn("IBMW_TS_LOANED_SUB_ATTACH", inc_h)
         self.assertIn("std::is_trivially_copyable_v", inc_h)
-        self.assertIn("LoanedSubscriber<", inc_h)
-        self.assertIn("AttachBytes(", inc_h)
-        # inc.cc carries the default OnMessage body with the user-code marker.
+        self.assertIn("::AttachSubscriber()", inc_cc)
+        self.assertIn("LoanedSubscriber<", inc_cc)
+        self.assertIn("AttachBytes(", inc_cc)
+        # inc.cpp carries the default OnMessage body with the user-code marker.
         self.assertIn("on_message_body", inc_cc)
         self.assertIn("OnMessage(const geometry_msgs::msg::Point&", inc_cc)
 
@@ -226,26 +241,26 @@ class TestIceoryxPluginEmit(unittest.TestCase):
             paths,
             {
                 f"src/{mod_dir}/demo_loan_sub.h",
-                f"src/{mod_dir}/demo_loan_sub.cc",
+                f"src/{mod_dir}/demo_loan_sub.cpp",
                 f"src/{mod_dir}/demo_loan_sub_typesupport.inc.h",
-                f"src/{mod_dir}/demo_loan_sub_typesupport.inc.cc",
+                f"src/{mod_dir}/demo_loan_sub_typesupport.inc.cpp",
             },
         )
         out_by_path = dict(all_out)
         user_h = out_by_path[f"src/{mod_dir}/demo_loan_sub.h"]
-        user_cc = out_by_path[f"src/{mod_dir}/demo_loan_sub.cc"]
+        user_cc = out_by_path[f"src/{mod_dir}/demo_loan_sub.cpp"]
         # R1: no transport-layer headers in the user-facing .h.
         self.assertNotIn("cpp/transport/loaned_subscriber.h", user_h)
         self.assertNotIn("ros2_types/transport/ros2_transport.h", user_h)
         self.assertNotIn("geometry_msgs/msg/point.hpp", user_h)
         self.assertIn("demo_loan_sub_typesupport.inc.h", user_h)
-        # R2: no LoanedSubscriber<ConcreteType> in main .cc (it lives in
-        # the macro expansion inside inc.cc only).
+        # R2: no LoanedSubscriber<ConcreteType> in main .cpp (it lives in
+        # the macro expansion inside inc.cpp only).
         self.assertNotIn(
             "LoanedSubscriber<geometry_msgs::msg::Point>", user_cc)
-        self.assertIn("IBMW_TS_LOANED_SUB_ATTACH", user_cc)
-        # R3: user.cc includes the transport-specific inc.cc TU fragment.
-        self.assertIn("demo_loan_sub_typesupport.inc.cc", user_cc)
+        self.assertIn("if (!AttachSubscriber()) {", user_cc)
+        # R3: user.cpp includes the transport-specific inc.cpp TU fragment.
+        self.assertIn("demo_loan_sub_typesupport.inc.cpp", user_cc)
 
     def test_emit_returns_none_for_unknown_type(self):
         mod = {
@@ -269,7 +284,7 @@ class TestIceoryxPluginEmit(unittest.TestCase):
         self.assertIsNotNone(out)
         out_by_path = dict(out)
         header = out_by_path["src/direct_pub_module/direct_pub.h"]
-        source = out_by_path["src/direct_pub_module/direct_pub.cc"]
+        source = out_by_path["src/direct_pub_module/direct_pub.cpp"]
 
         begin = header.index("// IBMW_R1_EXEMPT_BEGIN")
         include = header.index('#include "iceoryx_ext/iceoryx_transport_driver.h"')
@@ -293,7 +308,7 @@ class TestIceoryxPluginEmit(unittest.TestCase):
         self.assertIsNotNone(out)
         out_by_path = dict(out)
         header = out_by_path["src/direct_sub_module/direct_sub.h"]
-        source = out_by_path["src/direct_sub_module/direct_sub.cc"]
+        source = out_by_path["src/direct_sub_module/direct_sub.cpp"]
 
         begin = header.index("// IBMW_R1_EXEMPT_BEGIN")
         include = header.index('#include "iceoryx_ext/iceoryx_transport_driver.h"')
@@ -416,11 +431,6 @@ class TestIceoryxPluginEmit(unittest.TestCase):
 # loses the implicit `transport: iceoryx` derivation in the generated cfg
 # yaml. Spawns the real ibmw_gen.py via subprocess (mirrors the harness
 # in test_no_overwrite.py) — must NOT bypass the CLI.
-
-import os
-import shutil
-import subprocess
-import tempfile
 
 IBMW_GEN_CLI = ROOT / "ibmw_gen.py"
 

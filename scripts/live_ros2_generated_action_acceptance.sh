@@ -1,5 +1,17 @@
 #!/usr/bin/env bash
-# Copyright (c) 2025-2026, IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
+# Copyright (c) 2025-2026 IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
 # Live ROS2 peer acceptance for generated .action runtime headers.
 
 set -euo pipefail
@@ -1647,7 +1659,7 @@ find_package(nav2_msgs REQUIRED)
 find_package(rmw REQUIRED)
 find_package(trajectory_msgs REQUIRED)
 find_package(unique_identifier_msgs REQUIRED)
-add_executable(server server.cc)
+add_executable(server server.cpp)
 target_include_directories(server PRIVATE
   ${import_dir}/include
   ${ROOT_DIR}/src/api
@@ -1809,25 +1821,25 @@ python3 "${ROOT_DIR}/src/tools/ibmw_gen/ibmw_gen.py" import \
 
 case "${ACTION_CASE}" in
   fibonacci)
-    write_success_server_source "${SERVER_SRC_DIR}/server.cc"
+    write_success_server_source "${SERVER_SRC_DIR}/server.cpp"
     ;;
   gripper_command)
-    write_gripper_server_source "${SERVER_SRC_DIR}/server.cc"
+    write_gripper_server_source "${SERVER_SRC_DIR}/server.cpp"
     ;;
   navigate_to_pose)
-    write_nav2_server_source "${SERVER_SRC_DIR}/server.cc"
+    write_nav2_server_source "${SERVER_SRC_DIR}/server.cpp"
     ;;
   follow_path)
-    write_follow_path_server_source "${SERVER_SRC_DIR}/server.cc"
+    write_follow_path_server_source "${SERVER_SRC_DIR}/server.cpp"
     ;;
   navigate_through_poses)
-    write_navigate_through_poses_server_source "${SERVER_SRC_DIR}/server.cc"
+    write_navigate_through_poses_server_source "${SERVER_SRC_DIR}/server.cpp"
     ;;
   execute_trajectory)
-    write_execute_trajectory_server_source "${SERVER_SRC_DIR}/server.cc"
+    write_execute_trajectory_server_source "${SERVER_SRC_DIR}/server.cpp"
     ;;
   move_group)
-    write_move_group_server_source "${SERVER_SRC_DIR}/server.cc"
+    write_move_group_server_source "${SERVER_SRC_DIR}/server.cpp"
     ;;
 esac
 write_server_cmake "${SERVER_SRC_DIR}/CMakeLists.txt" "${IMPORT_DIR}"

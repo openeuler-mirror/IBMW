@@ -1,0 +1,477 @@
+/*
+ * Copyright (c) 2025-2026 IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+#include <algorithm>
+#include <atomic>
+#include <chrono>
+#include <condition_variable>
+#include <cstdint>
+#include <cstdlib>
+#include <fstream>
+#include <iomanip>
+#include <iostream>
+#include <memory>
+#include <mutex>
+#include <numeric>
+#include <string>
+#include <thread>
+#include <vector>
+
+#include "base/benchmark_util.h"
+#include "example_ros2/msg/benchmark_message.hpp"
+#include "rclcpp/rclcpp.hpp"
+
+namespace {
+
+using BenchmarkMessage = example_ros2::msg::BenchmarkMessage;
+using Clock = std::chrono::steady_clock;
+
+// Exit code of a usage, CSV or empty-report error; 1 means messages were dropped.
+constexpr int EXIT_CODE_ERROR = 2;
+// History depth beyond msgCount, so warm-up messages do not push samples out.
+constexpr uint32_t QOS_DEPTH_HEADROOM = 16;
+constexpr int REPORT_PRECISION = 3;
+constexpr double NS_PER_US = 1000.0;
+constexpr double PERCENTILE_P50 = 0.50;
+constexpr double PERCENTILE_P90 = 0.90;
+constexpr double PERCENTILE_P99 = 0.99;
+constexpr double PERCENTILE_P999 = 0.999;
+constexpr std::chrono::milliseconds MATCH_POLL_INTERVAL{100};
+constexpr std::chrono::milliseconds WARMUP_INTERVAL{10};
+
+struct Options {
+    std::string role = "both";
+    std::string executor = "multi";
+    uint32_t threads = 4;
+    uint32_t msgSize = 4096;
+    uint32_t msgCount = 1024;
+    uint32_t frequency = 1000;
+    uint32_t warmupCount = 10;
+    uint32_t waitAfterSendMs = 2000;
+    uint32_t waitForMatchMs = 10000;
+    uint32_t listenMs = 15000;
+    std::string topic = "native_ros2_benchmark_topic";
+    std::string label = "native_ros2";
+    std::string csvPath;
+    std::string reliability = "reliable";
+};
+
+struct Samples {
+    std::mutex mutex;
+    std::condition_variable cv;
+    std::vector<uint64_t> latenciesNs;
+    std::vector<bool> received;
+    std::atomic<uint32_t> recvCount{0};
+
+    explicit Samples(uint32_t count) : latenciesNs(count, 0), received(count, false) {}
+};
+
+uint64_t NowNs()
+{
+    return static_cast<uint64_t>(
+        std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now().time_since_epoch()).count());
+}
+
+void PrintUsage(const char* argv0)
+{
+    std::cerr << "Usage: " << argv0;
+    std::cerr << " [--role both|pub|sub] [--executor single|multi] [--threads N]"
+                 " [--msg-size N] [--msg-count N] [--frequency N] [--topic NAME]"
+                 " [--wait-after-send-ms N] [--wait-for-match-ms N] [--listen-ms N]"
+                 " [--warmup-count N] [--reliability reliable|best_effort]"
+                 " [--label LABEL] [--csv-path PATH]\n";
+}
+
+bool ParseUint(const std::string& value, uint32_t* out)
+{
+    char* end = nullptr;
+    unsigned long parsed = std::strtoul(value.c_str(), &end, 10);
+    if (end == value.c_str() || *end != '\0') {
+        return false;
+    }
+    *out = static_cast<uint32_t>(parsed);
+    return true;
+}
+
+struct StringOption {
+    const char* name;
+    std::string Options::*field;
+};
+
+struct UintOption {
+    const char* name;
+    uint32_t Options::*field;
+};
+
+const StringOption STRING_OPTIONS[] = {
+    {"--role", &Options::role},   {"--executor", &Options::executor}, {"--reliability", &Options::reliability},
+    {"--topic", &Options::topic}, {"--label", &Options::label},       {"--csv-path", &Options::csvPath},
+};
+
+const UintOption UINT_OPTIONS[] = {
+    {"--threads", &Options::threads},
+    {"--msg-size", &Options::msgSize},
+    {"--msg-count", &Options::msgCount},
+    {"--frequency", &Options::frequency},
+    {"--warmup-count", &Options::warmupCount},
+    {"--wait-after-send-ms", &Options::waitAfterSendMs},
+    {"--wait-for-match-ms", &Options::waitForMatchMs},
+    {"--listen-ms", &Options::listenMs},
+};
+
+enum class OptionResult : uint8_t { HANDLED, FAILED, UNKNOWN };
+
+const char* TakeValue(int argc, char** argv, int* ii, const char* name)
+{
+    if (*ii >= argc) {
+        std::cerr << "Missing value for " << name << "\n";
+        return nullptr;
+    }
+    return argv[(*ii)++];
+}
+
+OptionResult ParseTableOption(const std::string& arg, int argc, char** argv, int* ii, Options* options)
+{
+    for (const auto& option : STRING_OPTIONS) {
+        if (arg != option.name) {
+            continue;
+        }
+        const char* value = TakeValue(argc, argv, ii, option.name);
+        if (value == nullptr) {
+            return OptionResult::FAILED;
+        }
+        options->*option.field = value;
+        return OptionResult::HANDLED;
+    }
+    for (const auto& option : UINT_OPTIONS) {
+        if (arg != option.name) {
+            continue;
+        }
+        const char* value = TakeValue(argc, argv, ii, option.name);
+        if (value == nullptr || !ParseUint(value, &(options->*option.field))) {
+            return OptionResult::FAILED;
+        }
+        return OptionResult::HANDLED;
+    }
+    return OptionResult::UNKNOWN;
+}
+
+bool ParseArgs(int argc, char** argv, Options* options)
+{
+    int ii = 1;
+    while (ii < argc) {
+        std::string arg = argv[ii++];
+        if (arg == "--help" || arg == "-h") {
+            PrintUsage(argv[0]);
+            return false;
+        }
+        const OptionResult result = ParseTableOption(arg, argc, argv, &ii, options);
+        if (result == OptionResult::FAILED) {
+            return false;
+        }
+        if (result == OptionResult::UNKNOWN) {
+            std::cerr << "Unknown argument: " << arg << "\n";
+            return false;
+        }
+        if (arg == "--reliability" && options->reliability != "reliable" && options->reliability != "best_effort") {
+            std::cerr << "Invalid --reliability: " << options->reliability << "\n";
+            return false;
+        }
+    }
+
+    if ((options->role != "both" && options->role != "pub" && options->role != "sub") ||
+        (options->executor != "single" && options->executor != "multi") || options->threads == 0 ||
+        options->msgCount == 0 || options->frequency == 0) {
+        return false;
+    }
+    return true;
+}
+
+std::shared_ptr<rclcpp::Executor> CreateExecutor(const Options& options)
+{
+    if (options.executor == "single") {
+        return std::make_shared<rclcpp::executors::SingleThreadedExecutor>();
+    }
+    return std::make_shared<rclcpp::executors::MultiThreadedExecutor>(rclcpp::ExecutorOptions(), options.threads);
+}
+
+rclcpp::QoS CreateQos(const Options& options)
+{
+    rclcpp::QoS qos(options.msgCount + QOS_DEPTH_HEADROOM);
+    if (options.reliability == "best_effort") {
+        qos.best_effort();
+    } else {
+        qos.reliable();
+    }
+    qos.keep_last(options.msgCount + QOS_DEPTH_HEADROOM);
+    return qos;
+}
+
+uint64_t Percentile(const std::vector<uint64_t>& sorted, double pct)
+{
+    if (sorted.empty()) {
+        return 0;
+    }
+    // Keep the same coarse bucket-index percentile convention used by the
+    // IBMW benchmark reporters; this is not an interpolated quantile.
+    size_t index = static_cast<size_t>(static_cast<double>(sorted.size()) * pct);
+    if (index >= sorted.size()) {
+        index = sorted.size() - 1;
+    }
+    return sorted[index];
+}
+
+int AppendCsvReport(const Options& options, ibmw::common::util::LatencyStats& stats)
+{
+    bool needHeader = false;
+    {
+        std::ifstream peek(options.csvPath, std::ios::binary | std::ios::ate);
+        if (!peek.is_open() || peek.tellg() == std::streampos(0)) {
+            needHeader = true;
+        }
+    }
+    std::ofstream out(options.csvPath, std::ios::binary | std::ios::app);
+    if (!out.is_open()) {
+        std::cerr << "failed to open CSV path for append: " << options.csvPath << "\n";
+        return EXIT_CODE_ERROR;
+    }
+    if (needHeader) {
+        out << ibmw::common::util::LatencyStats::kCsvHeader;
+    }
+    stats.AppendCsvRow(out);
+    std::cout << "csv path: " << options.csvPath << "\n";
+    return 0;
+}
+
+int PrintReport(const Options& options, const Samples& samples)
+{
+    std::vector<uint64_t> values;
+    values.reserve(options.msgCount);
+    ibmw::common::util::LatencyStats stats(options.label);
+    stats.Reserve(options.msgCount);
+    for (uint32_t ii = 0; ii < options.msgCount; ++ii) {
+        if (samples.received[ii]) {
+            values.push_back(samples.latenciesNs[ii]);
+            stats.Add(samples.latenciesNs[ii]);
+        }
+    }
+
+    std::sort(values.begin(), values.end());
+    const uint32_t receivedCount = static_cast<uint32_t>(values.size());
+    const uint32_t dropped = options.msgCount - receivedCount;
+    const double lossRate = static_cast<double>(dropped) * 100.0 / static_cast<double>(options.msgCount);
+
+    std::cout << "Native ROS2 benchmark completed, report:\n";
+    std::cout << "role: " << options.role << "\n";
+    std::cout << "executor: " << options.executor << "\n";
+    std::cout << "threads: " << (options.executor == "multi" ? options.threads : 1) << "\n";
+    std::cout << "frequency: " << options.frequency << " hz\n";
+    std::cout << "warmup count: " << options.warmupCount << "\n";
+    std::cout << "msg size: " << options.msgSize << " bytes\n";
+    std::cout << "send count : " << options.msgCount << "\n";
+    std::cout << "recv count: " << receivedCount << "\n";
+    std::cout << "label: " << options.label << "\n";
+    std::cout << std::fixed << std::setprecision(REPORT_PRECISION);
+    std::cout << "loss rate: " << lossRate << " %\n";
+
+    if (!options.csvPath.empty() && AppendCsvReport(options, stats) != 0) {
+        return EXIT_CODE_ERROR;
+    }
+
+    if (values.empty()) {
+        std::cout << "no latency samples\n";
+        return EXIT_CODE_ERROR;
+    }
+
+    const uint64_t sum = std::accumulate(values.begin(), values.end(), uint64_t{0});
+    std::cout << "min latency: " << values.front() / NS_PER_US << " us\n";
+    std::cout << "max latency: " << values.back() / NS_PER_US << " us\n";
+    std::cout << "avg latency: " << (sum / static_cast<double>(values.size())) / NS_PER_US << " us\n";
+    std::cout << "p50 latency: " << Percentile(values, PERCENTILE_P50) / NS_PER_US << " us\n";
+    std::cout << "p90 latency: " << Percentile(values, PERCENTILE_P90) / NS_PER_US << " us\n";
+    std::cout << "p99 latency: " << Percentile(values, PERCENTILE_P99) / NS_PER_US << " us\n";
+    std::cout << "p999 latency: " << Percentile(values, PERCENTILE_P999) / NS_PER_US << " us\n";
+
+    return dropped == 0 ? 0 : 1;
+}
+
+rclcpp::Subscription<BenchmarkMessage>::SharedPtr CreateSubscription(const Options& options,
+                                                                     const std::shared_ptr<rclcpp::Node>& node,
+                                                                     Samples* samples)
+{
+    return node->create_subscription<BenchmarkMessage>(
+        options.topic, CreateQos(options), [samples, count = options.msgCount](const BenchmarkMessage::SharedPtr msg) {
+            const uint64_t recvTimestamp = NowNs();
+            if (msg->seq >= count) {
+                return;
+            }
+
+            std::lock_guard<std::mutex> lock(samples->mutex);
+            if (samples->received[msg->seq]) {
+                return;
+            }
+            samples->received[msg->seq] = true;
+            samples->latenciesNs[msg->seq] = recvTimestamp >= msg->timestamp ? recvTimestamp - msg->timestamp : 0;
+            samples->recvCount.fetch_add(1, std::memory_order_relaxed);
+            samples->cv.notify_one();
+        });
+}
+
+bool WaitForSubscriber(const rclcpp::Publisher<BenchmarkMessage>::SharedPtr& publisher,
+                       std::chrono::milliseconds timeout)
+{
+    const auto deadline = Clock::now() + timeout;
+    while (Clock::now() < deadline) {
+        if (publisher->get_subscription_count() > 0) {
+            return true;
+        }
+        std::this_thread::sleep_for(MATCH_POLL_INTERVAL);
+    }
+    return false;
+}
+
+void PublishMessages(const Options& options, const rclcpp::Publisher<BenchmarkMessage>::SharedPtr& publisher)
+{
+    BenchmarkMessage warmup;
+    warmup.data.resize(options.msgSize, 0x5a);
+    for (uint32_t ii = 0; ii < options.warmupCount; ++ii) {
+        warmup.seq = options.msgCount + ii;
+        warmup.timestamp = NowNs();
+        publisher->publish(warmup);
+        std::this_thread::sleep_for(WARMUP_INTERVAL);
+    }
+
+    BenchmarkMessage msg;
+    msg.data.resize(options.msgSize, 0x42);
+    const auto period = std::chrono::nanoseconds(1000000000ULL / options.frequency);
+    auto nextSend = Clock::now();
+    for (uint32_t seq = 0; seq < options.msgCount; ++seq) {
+        msg.seq = seq;
+        msg.timestamp = NowNs();
+        publisher->publish(msg);
+        nextSend += period;
+        std::this_thread::sleep_until(nextSend);
+    }
+}
+
+int RunPublisherOnly(const Options& options)
+{
+    auto node = std::make_shared<rclcpp::Node>("native_ros2_benchmark_pub");
+    auto publisher = node->create_publisher<BenchmarkMessage>(options.topic, CreateQos(options));
+    auto executor = CreateExecutor(options);
+    executor->add_node(node);
+    std::thread spinThread([&executor]() { executor->spin(); });
+
+    if (!WaitForSubscriber(publisher, std::chrono::milliseconds(options.waitForMatchMs))) {
+        std::cerr << "Native ROS2 publisher failed: no matched subscriber before publish\n";
+        executor->cancel();
+        if (spinThread.joinable()) {
+            spinThread.join();
+        }
+        return 1;
+    }
+
+    PublishMessages(options, publisher);
+    std::this_thread::sleep_for(std::chrono::milliseconds(options.waitAfterSendMs));
+    executor->cancel();
+    if (spinThread.joinable()) {
+        spinThread.join();
+    }
+    return 0;
+}
+
+int RunSubscriberOnly(const Options& options)
+{
+    auto node = std::make_shared<rclcpp::Node>("native_ros2_benchmark_sub");
+    Samples samples(options.msgCount);
+    auto subscription = CreateSubscription(options, node, &samples);
+    auto executor = CreateExecutor(options);
+    executor->add_node(node);
+    std::thread spinThread([&executor]() { executor->spin(); });
+
+    {
+        std::unique_lock<std::mutex> lock(samples.mutex);
+        samples.cv.wait_for(lock, std::chrono::milliseconds(options.listenMs), [&samples, &options]() {
+            return samples.recvCount.load(std::memory_order_relaxed) >= options.msgCount;
+        });
+    }
+
+    executor->cancel();
+    if (spinThread.joinable()) {
+        spinThread.join();
+    }
+    return PrintReport(options, samples);
+}
+
+int RunCombined(const Options& options)
+{
+    auto pubNode = std::make_shared<rclcpp::Node>("native_ros2_benchmark_pub");
+    auto subNode = std::make_shared<rclcpp::Node>("native_ros2_benchmark_sub");
+    Samples samples(options.msgCount);
+    auto subscription = CreateSubscription(options, subNode, &samples);
+    auto publisher = pubNode->create_publisher<BenchmarkMessage>(options.topic, CreateQos(options));
+    auto executor = CreateExecutor(options);
+    executor->add_node(pubNode);
+    executor->add_node(subNode);
+    std::thread spinThread([&executor]() { executor->spin(); });
+
+    std::this_thread::sleep_for(std::chrono::seconds(1));
+    PublishMessages(options, publisher);
+    {
+        std::unique_lock<std::mutex> lock(samples.mutex);
+        samples.cv.wait_for(lock, std::chrono::milliseconds(options.waitAfterSendMs), [&samples, &options]() {
+            return samples.recvCount.load(std::memory_order_relaxed) >= options.msgCount;
+        });
+    }
+
+    executor->cancel();
+    if (spinThread.joinable()) {
+        spinThread.join();
+    }
+    return PrintReport(options, samples);
+}
+
+int RunBenchmark(const Options& options)
+{
+    if (options.role == "pub") {
+        return RunPublisherOnly(options);
+    }
+    if (options.role == "sub") {
+        return RunSubscriberOnly(options);
+    }
+    return RunCombined(options);
+}
+
+} // namespace
+
+int main(int argc, char** argv)
+{
+    Options options;
+    if (!ParseArgs(argc, argv, &options)) {
+        PrintUsage(argv[0]);
+        return EXIT_CODE_ERROR;
+    }
+
+    rclcpp::init(argc, argv);
+    int result = 1;
+    try {
+        result = RunBenchmark(options);
+    } catch (const std::exception& e) {
+        std::cerr << "Native ROS2 benchmark failed: " << e.what() << "\n";
+        result = 1;
+    }
+    rclcpp::shutdown();
+    return result;
+}

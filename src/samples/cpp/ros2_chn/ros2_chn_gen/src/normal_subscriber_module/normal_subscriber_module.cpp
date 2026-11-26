@@ -1,0 +1,63 @@
+/*
+ * Copyright (c) 2025-2026 IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+#include "normal_subscriber_module/normal_subscriber_module.h"
+
+// Include the transport-specific typesupport translation unit.
+// This header is produced by the transport plugin
+// and carries every dds/ros2/json-specific symbol referenced below
+// (type aliases, ReceiverAccess<T>, subscriber free functions).
+#include "normal_subscriber_module/normal_subscriber_module_typesupport.inc.cpp"
+
+namespace ros2_chn_demo {
+
+bool NormalSubscriberModule::Setup(ibmw::Runtime core)
+{
+    core_ = core;
+
+    // Bind a stack-local ReceiverAccess<T> to the configured topic. The
+    // message type comes from <name>_typesupport.inc.h, so this file never
+    // names a transport-coupled type.
+    auto subscriber = core_.GetTransport().GetSubscriber("test_topic");
+    ibmw::transport::ReceiverAccess<IBMW_TS_RECEIVER_MSG_TYPE> access(subscriber);
+
+    bool ret = access.OnMessage([this](const std::shared_ptr<const IBMW_TS_RECEIVER_MSG_TYPE>& msg) {
+        // IBMW_PUBSUB_SUBSCRIBER_BODY_BEGIN
+        // IBMW: user code begin (on_message_body)
+        MW_INFO("Received message: num={}, data size={}", msg->num, msg->data.size());
+        // IBMW: user code end (on_message_body)
+        // IBMW_PUBSUB_SUBSCRIBER_BODY_END
+    });
+    if (!ret) {
+        MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelError, "Subscribe failed!");
+        return false;
+    }
+
+    MW_INFO("NormalSubscriberModule::Setup succeeded.");
+    return true;
+}
+
+bool NormalSubscriberModule::Run()
+{
+    MW_INFO("NormalSubscriberModule::Run succeeded.");
+    return true;
+}
+
+void NormalSubscriberModule::Stop()
+{
+    MW_INFO("NormalSubscriberModule::Stop succeeded.");
+}
+
+} // namespace ros2_chn_demo

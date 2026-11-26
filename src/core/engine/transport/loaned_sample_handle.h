@@ -1,8 +1,19 @@
-// Copyright (c) 2025-2026, IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
-// All rights reserved.
+/*
+ * Copyright (c) 2025-2026 IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 
 // LoanedSampleHandle - core abstraction for end-to-end zero-copy publishing.
-//
 // Background
 // ----------
 // Some transports (notably iceoryx and DDS with Plain types) can hand the
@@ -10,13 +21,11 @@
 // shared-memory region. Writing the message directly into that buffer and
 // then "publishing" the buffer descriptor avoids a memcpy on the send side
 // and (for SHM transports) on the receive side as well.
-//
 // This header defines a *transport-agnostic* handle so that:
 //   - applications get a uniform borrow/publish/release surface;
 //   - transports that don't support loaned samples return false from
 //     LoanSample(...); this API does not silently publish through Send();
 //   - the core abstraction does NOT pull in any transport-specific headers.
-//
 // Wire-format modes
 // -----------------
 // LoanedSampleHandle carries a `mode` enum. Two modes are public wire-format
@@ -31,7 +40,6 @@
 //                     is followed by the user payload bytes. user_payload_ptr
 //                     points to the start of the payload region; the header
 //                     is populated by the driver when PublishLoaned is called.
-//
 // Threading
 // ---------
 // A LoanedSampleHandle is a unique resource. The owner must call exactly one
@@ -45,15 +53,15 @@
 
 namespace ibmw::runtime::core::transport {
 
-class TransportDriver;  // forward decl; included in transport_driver.h
+class TransportDriver; // forward decl; included in transport_driver.h
 
 enum class LoanMode : uint8_t {
-  kPodOnly = 0,                ///< raw payload, no header
-  kCtxMetaThenPayload = 1,     ///< driver-private header followed by payload
-  // Internal completion discriminator used by transports whose reported and
-  // unreported ctx-meta loans have different driver-token layouts. Callers
-  // must continue to request kCtxMetaThenPayload.
-  kCtxMetaThenPayloadUnreported = 2,
+    kPodOnly = 0,            ///< raw payload, no header
+    kCtxMetaThenPayload = 1, ///< driver-private header followed by payload
+    // Internal completion discriminator used by transports whose reported and
+    // unreported ctx-meta loans have different driver-token layouts. Callers
+    // must continue to request kCtxMetaThenPayload.
+    kCtxMetaThenPayloadUnreported = 2,
 };
 
 /**
@@ -79,23 +87,23 @@ enum class LoanMode : uint8_t {
  * dispatcher-level Loan/PublishLoaned ops that fan out across drivers.
  */
 struct LoanedSampleHandle {
-  /// Pointer to the start of the user-writable payload region.
-  /// Valid until PublishLoaned() or ReleaseLoaned() is called.
-  void* user_payload_ptr = nullptr;
+    /// Pointer to the start of the user-writable payload region.
+    /// Valid until PublishLoaned() or ReleaseLoaned() is called.
+    void* user_payload_ptr = nullptr;
 
-  /// Size in bytes of the user-writable payload region.
-  size_t user_payload_size = 0;
+    /// Size in bytes of the user-writable payload region.
+    size_t user_payload_size = 0;
 
-  /// Layout mode of the loaned region.
-  LoanMode mode = LoanMode::kPodOnly;
+    /// Layout mode of the loaned region.
+    LoanMode mode = LoanMode::kPodOnly;
 
-  /// Driver-private bookkeeping. The core never dereferences this pointer.
-  void* driver_token = nullptr;
+    /// Driver-private bookkeeping. The core never dereferences this pointer.
+    void* driver_token = nullptr;
 
-  /// Driver that issued this loan. Used by dispatcher/wrapper layers to
-  /// route Publish/Release calls without a topic-to-driver lookup.
-  /// Drivers MUST set this in LoanSample() on success.
-  TransportDriver* source_driver = nullptr;
+    /// Driver that issued this loan. Used by dispatcher/wrapper layers to
+    /// route Publish/Release calls without a topic-to-driver lookup.
+    /// Drivers MUST set this in LoanSample() on success.
+    TransportDriver* source_driver = nullptr;
 };
 
-}  // namespace ibmw::runtime::core::transport
+} // namespace ibmw::runtime::core::transport

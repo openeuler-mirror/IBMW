@@ -1,7 +1,17 @@
 #!/usr/bin/env python3
-# Copyright (c) 2026, IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
-# All rights reserved.
+# Copyright (c) 2025-2026 IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
 #
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
 # TOOL-022: names from the yaml file are part of generated paths; none may
 # lead out of the output directory.
 
@@ -22,11 +32,11 @@ QUICKSTART_YAML = ROOT.parent.parent / "samples" / "cpp" / "quickstart" / "quick
 
 class OutputPathGuardTest(unittest.TestCase):
     def test_paths_inside_output_dir_are_joined(self):
-        self.assertEqual(output_file_path("/out", "src/app/main.cc"), "/out/src/app/main.cc")
+        self.assertEqual(output_file_path("/out", "src/app/main.cpp"), "/out/src/app/main.cpp")
         self.assertEqual(output_file_path("/out", "src/a/../b/x.h"), "/out/src/a/../b/x.h")
 
     def test_paths_leaving_output_dir_are_refused(self):
-        for rel_path in ("../x.cc", "src/../../x.cc", "/etc/x.cc"):
+        for rel_path in ("../x.cpp", "src/../../x.cpp", "/etc/x.cpp"):
             with self.assertRaises(ValueError, msg=rel_path):
                 output_file_path("/out", rel_path)
 

@@ -1,6 +1,16 @@
-# Copyright (c) 2025-2026, IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
-# All rights reserved.
+# Copyright (c) 2025-2026 IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
 #
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
 # shm_send: iox_send on the self-developed shm transport (shm_ext).
 #
 # Same publisher/subscriber modules as iox_send (built from its sources),
@@ -26,14 +36,14 @@ set(SHM_SEND_LIBS
   ibmw::samples::cpp::transport_benchmark::bench_common)
 
 add_executable(shm_send_publisher_app
-  ${IOX_SEND_DIR}/standalone/publisher_app/main.cc
-  ${IOX_SEND_DIR}/managed/publisher_module/publisher_module.cc)
+  ${IOX_SEND_DIR}/standalone/publisher_app/main.cpp
+  ${IOX_SEND_DIR}/managed/publisher_module/publisher_module.cpp)
 target_include_directories(shm_send_publisher_app PRIVATE ${IOX_SEND_DIR}/managed ${IOX_SEND_DIR})
 target_link_libraries(shm_send_publisher_app PRIVATE ${SHM_SEND_LIBS})
 
 add_executable(shm_send_subscriber_app
-  ${IOX_SEND_DIR}/standalone/subscriber_app/main.cc
-  ${IOX_SEND_DIR}/managed/subscriber_module/subscriber_module.cc)
+  ${IOX_SEND_DIR}/standalone/subscriber_app/main.cpp
+  ${IOX_SEND_DIR}/managed/subscriber_module/subscriber_module.cpp)
 target_include_directories(shm_send_subscriber_app PRIVATE ${IOX_SEND_DIR}/managed ${IOX_SEND_DIR})
 target_link_libraries(shm_send_subscriber_app PRIVATE ${SHM_SEND_LIBS})
 

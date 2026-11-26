@@ -1,5 +1,15 @@
 # Copyright (c) 2025-2026 IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
-# Ibmw is licensed under Mulan PSL v2.
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
 
 cmake_minimum_required(VERSION 3.24)
 
@@ -13,7 +23,7 @@ message(STATUS "Building ros2_interop_demo")
 
 # ========== Publisher Module ==========
 add_library(ros2_interop_publisher_module STATIC
-  managed/publisher_module/publisher_module.cc
+  managed/publisher_module/publisher_module.cpp
 )
 
 target_include_directories(ros2_interop_publisher_module
@@ -49,7 +59,7 @@ endif()
 
 # ========== Subscriber Module ==========
 add_library(ros2_interop_subscriber_module STATIC
-  managed/subscriber_module/subscriber_module.cc
+  managed/subscriber_module/subscriber_module.cpp
 )
 
 target_include_directories(ros2_interop_subscriber_module
@@ -85,7 +95,7 @@ endif()
 
 # ========== App Mode Executable ==========
 add_executable(ros2_interop_app
-  standalone/ros2_interop_app/main.cc
+  standalone/ros2_interop_app/main.cpp
 )
 
 target_link_libraries(ros2_interop_app
@@ -97,7 +107,7 @@ target_link_libraries(ros2_interop_app
 
 # ========== Publisher Only App ==========
 add_executable(ros2_pub_only_app
-  standalone/ros2_pub_only_app/main.cc
+  standalone/ros2_pub_only_app/main.cpp
 )
 
 target_link_libraries(ros2_pub_only_app
@@ -108,7 +118,7 @@ target_link_libraries(ros2_pub_only_app
 
 # ========== Subscriber Only App ==========
 add_executable(ros2_sub_only_app
-  standalone/ros2_sub_only_app/main.cc
+  standalone/ros2_sub_only_app/main.cpp
 )
 
 target_link_libraries(ros2_sub_only_app

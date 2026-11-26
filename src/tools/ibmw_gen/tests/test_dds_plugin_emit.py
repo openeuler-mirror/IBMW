@@ -1,7 +1,17 @@
 #!/usr/bin/env python3
-# Copyright (c) 2025-2026, IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
-# All rights reserved.
+# Copyright (c) 2025-2026 IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
 #
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
 # DDS plugin emit_module contract tests.
 #
 # Verifies that:
@@ -44,7 +54,8 @@ def _canonical_rpc_client_markers():
     header_path = REPO_ROOT / "src/api/cpp/rpc_marker.h"
     header_text = header_path.read_text(encoding="utf-8")
     return re.findall(
-        r'inline constexpr char kRpcClient(?:RequestParameterBuild|ResponseParameterConsume|ReturnStatusHandling)\[] =\s*"([^"]+)";',
+        r'inline constexpr char kRpcClient(?:RequestParameterBuild|ResponseParameterConsume|ReturnStatusHandling)\[] '
+        r'=\s*"([^"]+)";',
         header_text,
     )
 
@@ -149,8 +160,9 @@ class TestDdsPluginEmit(unittest.TestCase):
                       ts_info["inc_h_content"])
         self.assertIn("IBMW_TS_SENDER_ACCESS_MEMBER",
                       ts_info["inc_h_content"])
-        self.assertIn("IBMW_TS_SENDER_ACCESS_INIT",
-                      ts_info["inc_h_content"])
+        # The topic binding is plain code in the unified .cpp, no macro.
+        self.assertNotIn("IBMW_TS_SENDER_ACCESS_INIT",
+                         ts_info["inc_h_content"])
         self.assertIn("access_->Send(msg);", ts_info["publish_stmt"])
 
         # Now exercise the unified driver end-to-end (module_gen entry
@@ -165,9 +177,9 @@ class TestDdsPluginEmit(unittest.TestCase):
             paths,
             {
                 f"src/{mod_dir}/demo_pub.h",
-                f"src/{mod_dir}/demo_pub.cc",
+                f"src/{mod_dir}/demo_pub.cpp",
                 f"src/{mod_dir}/demo_pub_typesupport.inc.h",
-                f"src/{mod_dir}/demo_pub_typesupport.inc.cc",
+                f"src/{mod_dir}/demo_pub_typesupport.inc.cpp",
             },
         )
         out_by_path = dict(all_out)
@@ -183,6 +195,9 @@ class TestDdsPluginEmit(unittest.TestCase):
         self.assertNotIn("SenderAccess<ibmw::protocols::demo::DemoMsg>",
                          user_h)
         self.assertIn("IBMW_TS_SENDER_ACCESS_MEMBER access_;", user_h)
+        user_cc = out_by_path[f"src/{mod_dir}/demo_pub.cpp"]
+        self.assertIn('auto publisher = core_.GetTransport().GetPublisher("/demo");', user_cc)
+        self.assertIn("access_.emplace(publisher);", user_cc)
 
     def test_emit_subscriber_shape_and_stability(self):
         # Subscriber flows through the unified path.
@@ -216,8 +231,8 @@ class TestDdsPluginEmit(unittest.TestCase):
                       ts_info["inc_h_content"])
         self.assertIn("IBMW_TS_RECEIVER_MSG_TYPE",
                       ts_info["inc_h_content"])
-        self.assertIn("IBMW_TS_RECEIVER_ACCESS_SETUP",
-                      ts_info["inc_h_content"])
+        self.assertNotIn("IBMW_TS_RECEIVER_ACCESS_SETUP",
+                         ts_info["inc_h_content"])
 
         # Unified end-to-end: 4 files + R1/R2 guards.
         project = {
@@ -230,9 +245,9 @@ class TestDdsPluginEmit(unittest.TestCase):
             paths,
             {
                 f"src/{mod_dir}/demo_sub.h",
-                f"src/{mod_dir}/demo_sub.cc",
+                f"src/{mod_dir}/demo_sub.cpp",
                 f"src/{mod_dir}/demo_sub_typesupport.inc.h",
-                f"src/{mod_dir}/demo_sub_typesupport.inc.cc",
+                f"src/{mod_dir}/demo_sub_typesupport.inc.cpp",
             },
         )
         out_by_path = dict(all_out)
@@ -241,11 +256,12 @@ class TestDdsPluginEmit(unittest.TestCase):
         self.assertNotIn("dds_types/transport/dds_transport.h", user_h)
         self.assertNotIn("demo_dds_types.h", user_h)
         self.assertIn("demo_sub_typesupport.inc.h", user_h)
-        # R2: no ReceiverAccess<ConcreteType> in main .cc.
-        user_cc = out_by_path[f"src/{mod_dir}/demo_sub.cc"]
+        # R2: no ReceiverAccess<ConcreteType> in main .cpp.
+        user_cc = out_by_path[f"src/{mod_dir}/demo_sub.cpp"]
         self.assertNotIn(
             "ReceiverAccess<ibmw::protocols::demo::DemoMsg>", user_cc)
-        self.assertIn("IBMW_TS_RECEIVER_ACCESS_SETUP", user_cc)
+        self.assertIn('auto subscriber = core_.GetTransport().GetSubscriber("/demo");', user_cc)
+        self.assertIn("ibmw::transport::ReceiverAccess<IBMW_TS_RECEIVER_MSG_TYPE> access(subscriber);", user_cc)
         self.assertIn("on_message_body", user_cc)
 
     def test_emit_returns_none_for_unknown_type(self):
@@ -293,11 +309,13 @@ class TestDdsPluginEmit(unittest.TestCase):
         self.assertIn("IBMW_TS_LOANED_SUB_MSG_TYPE", inc_h)
         self.assertIn("IBMW_TS_LOANED_SUB_STATIC_ASSERT", inc_h)
         self.assertIn("IBMW_TS_LOANED_SUB_ON_MESSAGE_DECL", inc_h)
-        self.assertIn("IBMW_TS_LOANED_SUB_ATTACH", inc_h)
+        self.assertNotIn("IBMW_TS_LOANED_SUB_ATTACH", inc_h)
         # dds uses shared_ptr<const T> signature, not (const T&, size_t).
         self.assertIn("std::shared_ptr<", inc_h)
-        self.assertIn("ibmw::ros2::transport::OnMessage<", inc_h)
-        # inc.cc carries the default OnMessage body with the user-code marker.
+        # inc.cpp binds the subscriber callback in AttachSubscriber().
+        self.assertIn("bool demo_loan_sub::AttachSubscriber()", inc_cc)
+        self.assertIn("ibmw::ros2::transport::OnMessage<", inc_cc)
+        # inc.cpp carries the default OnMessage body with the user-code marker.
         self.assertIn("on_message_body", inc_cc)
         self.assertIn("std::shared_ptr<const geometry_msgs::msg::Point>",
                       inc_cc)
@@ -313,24 +331,24 @@ class TestDdsPluginEmit(unittest.TestCase):
             paths,
             {
                 f"src/{mod_dir}/demo_loan_sub.h",
-                f"src/{mod_dir}/demo_loan_sub.cc",
+                f"src/{mod_dir}/demo_loan_sub.cpp",
                 f"src/{mod_dir}/demo_loan_sub_typesupport.inc.h",
-                f"src/{mod_dir}/demo_loan_sub_typesupport.inc.cc",
+                f"src/{mod_dir}/demo_loan_sub_typesupport.inc.cpp",
             },
         )
         out_by_path = dict(all_out)
         user_h = out_by_path[f"src/{mod_dir}/demo_loan_sub.h"]
-        user_cc = out_by_path[f"src/{mod_dir}/demo_loan_sub.cc"]
+        user_cc = out_by_path[f"src/{mod_dir}/demo_loan_sub.cpp"]
         # R1: no dds / ros2-transport headers in the user-facing .h.
         self.assertNotIn("ros2_types/transport/ros2_transport.h", user_h)
         self.assertNotIn("geometry_msgs/msg/point.hpp", user_h)
         self.assertIn("demo_loan_sub_typesupport.inc.h", user_h)
-        # R2: no ros2::transport::OnMessage<ConcreteType> in main .cc.
+        # R2: no ros2::transport::OnMessage<ConcreteType> in main .cpp.
         self.assertNotIn(
             "OnMessage<geometry_msgs::msg::Point>", user_cc)
-        self.assertIn("IBMW_TS_LOANED_SUB_ATTACH", user_cc)
-        # R3: user.cc includes the transport-specific inc.cc TU fragment.
-        self.assertIn("demo_loan_sub_typesupport.inc.cc", user_cc)
+        self.assertIn("if (!AttachSubscriber()) {", user_cc)
+        # R3: user.cpp includes the transport-specific inc.cpp TU fragment.
+        self.assertIn("demo_loan_sub_typesupport.inc.cpp", user_cc)
 
     def test_emit_loaned_publisher_shape(self):
         # loaned_publisher flows through the unified
@@ -373,13 +391,14 @@ class TestDdsPluginEmit(unittest.TestCase):
             "IBMW_TS_LOANED_PUB_MSG_TYPE",
             "IBMW_TS_LOANED_PUB_STATIC_ASSERT",
             "IBMW_TS_LOANED_PUB_MEMBER",
-            "IBMW_TS_LOANED_PUB_SETUP",
-            "IBMW_TS_LOANED_PUB_RUN_INIT",
             "IBMW_TS_LOANED_PUB_HOT_LOOP_BODY",
-            "IBMW_TS_LOANED_PUB_PRINT_STATS",
         ):
             self.assertIn(f"#define {macro}", inc_h,
                           f"inc.h must define {macro}")
+        # Setup and statistics are plain members defined in inc.cpp.
+        self.assertIn("bool demo_loan_pub::SetupPublisher()", inc_cc)
+        self.assertIn("void demo_loan_pub::PrintStatistics()", inc_cc)
+        self.assertIn("publisher_->RegisterSendType()", inc_cc)
         self.assertIn("SenderAccess<", inc_h)
         self.assertIn("publisher_->Loan()", inc_h)
         self.assertIn("publisher_->Publish", inc_h)
@@ -405,14 +424,14 @@ class TestDdsPluginEmit(unittest.TestCase):
             paths,
             {
                 f"src/{mod_dir}/demo_loan_pub.h",
-                f"src/{mod_dir}/demo_loan_pub.cc",
+                f"src/{mod_dir}/demo_loan_pub.cpp",
                 f"src/{mod_dir}/demo_loan_pub_typesupport.inc.h",
-                f"src/{mod_dir}/demo_loan_pub_typesupport.inc.cc",
+                f"src/{mod_dir}/demo_loan_pub_typesupport.inc.cpp",
             },
         )
         out_by_path = dict(all_out)
         user_h = out_by_path[f"src/{mod_dir}/demo_loan_pub.h"]
-        user_cc = out_by_path[f"src/{mod_dir}/demo_loan_pub.cc"]
+        user_cc = out_by_path[f"src/{mod_dir}/demo_loan_pub.cpp"]
         # R1: no transport / driver headers in user-facing .h.
         self.assertNotIn("dds_ext/", user_h)
         self.assertNotIn("ros2_types/transport/ros2_transport.h", user_h)
@@ -420,16 +439,16 @@ class TestDdsPluginEmit(unittest.TestCase):
         self.assertNotIn("geometry_msgs/msg/point.hpp", user_h)
         self.assertIn("demo_loan_pub_typesupport.inc.h", user_h)
         # R2: no concrete Ros2StylePublisher<T> / create_publisher_*<T> in
-        # user .cc.
+        # user .cpp.
         self.assertNotIn(
             "Ros2StylePublisher<geometry_msgs::msg::Point>", user_cc)
         self.assertNotIn(
             "create_publisher_with_driver_config<", user_cc)
         self.assertIn("IBMW_TS_LOANED_PUB_HOT_LOOP_BODY", user_cc)
-        self.assertIn("IBMW_TS_LOANED_PUB_SETUP", user_cc)
-        self.assertIn("IBMW_TS_LOANED_PUB_RUN_INIT", user_cc)
-        # R9: user.cc includes the inc.cc TU fragment.
-        self.assertIn("demo_loan_pub_typesupport.inc.cc", user_cc)
+        self.assertIn("if (!SetupPublisher()) {", user_cc)
+        self.assertIn("if (!publisher_) {", user_cc)
+        # R9: user.cpp includes the inc.cpp TU fragment.
+        self.assertIn("demo_loan_pub_typesupport.inc.cpp", user_cc)
 
     def test_emit_dds_rpc_server_typesupport_shape(self):
         mod = {
@@ -465,13 +484,15 @@ class TestDdsPluginEmit(unittest.TestCase):
             "ibmw::protocols::demo::CalculatorServiceCoServer",
         )
         self.assertIn("demo_rpc.ibmw_rpc.dds.h", ts_info["inc_h_content"])
-        self.assertIn("IBMW_TS_RPC_SERVER_SETUP", ts_info["inc_h_content"])
         self.assertIn(
             "IBMW_TS_RPC_SERVER_HANDLER_DECL", ts_info["inc_h_content"])
         self.assertIn(
-            "IBMW_TS_RPC_SERVER_HANDLER_IMPL", ts_info["inc_h_content"])
+            "bool demo_rpc_server::SetupRpcServer()", ts_info["inc_cc_content"])
         self.assertIn(
-            "IBMW_TS_RPC_SERVER_HANDLER_IMPL", ts_info["inc_cc_content"])
+            "ibmw::rpc::Status demo_rpc_server::OnAdd(", ts_info["inc_cc_content"])
+        for text in (ts_info["inc_h_content"], ts_info["inc_cc_content"]):
+            self.assertNotIn("IBMW_TS_RPC_SERVER_SETUP", text)
+            self.assertNotIn("IBMW_TS_RPC_SERVER_HANDLER_IMPL", text)
 
     def test_emit_dds_rpc_server_macro_contract(self):
         mod = {
@@ -492,9 +513,9 @@ class TestDdsPluginEmit(unittest.TestCase):
 
         inc_h = self.spec.emit_rpc_server_typesupport(
             mod, "ibmw::demo")["inc_h_content"]
-        self.assertIn("#define IBMW_TS_RPC_SERVER_SETUP(", inc_h)
         self.assertIn("#define IBMW_TS_RPC_SERVER_HANDLER_DECL", inc_h)
-        self.assertIn("#define IBMW_TS_RPC_SERVER_HANDLER_IMPL(", inc_h)
+        # The module class writes the semicolon after the macro.
+        self.assertTrue(inc_h.rstrip().endswith("demo::Add_Response& rsp)"), inc_h)
 
     def test_dds_rpc_server_marker_presence(self):
         mod = {
@@ -553,10 +574,11 @@ class TestDdsPluginEmit(unittest.TestCase):
         )
         inc_h = ts_info["inc_h_content"]
         inc_cc = ts_info["inc_cc_content"]
-        self.assertIn("server_handle->Add.ServeInline(", inc_h)
+        self.assertNotIn("serverHandle->Add.ServeInline(", inc_h)
+        self.assertIn("serverHandle->Add.ServeInline(", inc_cc)
         self.assertIn(
-            "_ibmw_dds_rpc_server_marshalling_helper_demo_rpc_server_add",
-            inc_h,
+            "return _ibmw_dds_rpc_server_marshalling_helper_demo_rpc_server_add(this, ctx, req, rsp);",
+            inc_cc,
         )
         self.assertIn("template <typename ServerT>", inc_cc)
         self.assertIn(
@@ -604,8 +626,10 @@ class TestDdsPluginEmit(unittest.TestCase):
         self.assertIn("demo_rpc.ibmw_rpc.dds.h", ts_info["inc_h_content"])
         self.assertIn("IBMW_TS_RPC_CLIENT_LOOP_DECL",
                       ts_info["inc_h_content"])
-        self.assertIn("IBMW_TS_RPC_CLIENT_LOOP_IMPL",
-                      ts_info["inc_h_content"])
+        self.assertNotIn("IBMW_TS_RPC_CLIENT_LOOP_IMPL",
+                         ts_info["inc_h_content"])
+        self.assertIn("ibmw::co::Task<void> demo_rpc_client::RpcLoop()",
+                      ts_info["inc_cc_content"])
 
     def test_dds_rpc_client_request_marker_presence(self):
         mod = {
@@ -685,7 +709,6 @@ class TestDdsPluginEmit(unittest.TestCase):
         self.assertIn("co_await self->client_.Add.Call(req, rsp);", inc_cc)
         self.assertIn("co_await ibmw::co::ScheduleAfter(", inc_cc)
 
-
     def test_emit_dds_rpc_client_coroutine_contract(self):
         mod = {
             "name": "demo_rpc_client",
@@ -703,10 +726,9 @@ class TestDdsPluginEmit(unittest.TestCase):
             },
         }
 
-        inc_h = self.spec.emit_rpc_client_typesupport(
-            mod, "ibmw::demo")["inc_h_content"]
-        self.assertIn("co::Task<void>", inc_h)
-        self.assertIn("co_await", inc_h)
+        ts_info = self.spec.emit_rpc_client_typesupport(mod, "ibmw::demo")
+        self.assertIn("co::Task<void> RpcLoop();", ts_info["inc_h_content"])
+        self.assertIn("co_await", ts_info["inc_cc_content"])
 
 
 if __name__ == "__main__":

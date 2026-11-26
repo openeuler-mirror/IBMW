@@ -1,10 +1,24 @@
+# Copyright (c) 2025-2026 IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
 import json
 import os
 from pathlib import Path
 
 import pytest
 
-from mw_perf_collect.adapters.ibmw import archive_core_metrics, binary_identity, collect_ibmw, core_metrics_snapshot, source_identity, validate_core_metrics
+from mw_perf_collect.adapters.ibmw import (archive_core_metrics, binary_identity, collect_ibmw, core_metrics_snapshot,
+                                           source_identity, validate_core_metrics)
 
 
 def test_collects_version_cmake_transport_and_degrades_core(tmp_path: Path):
@@ -36,8 +50,10 @@ def test_reads_optional_core_capability_json(tmp_path: Path):
 
 
 def test_binary_identity_resolves_and_hashes(tmp_path: Path):
-    binary = tmp_path/"real"; binary.write_bytes(b"abc")
-    link = tmp_path/"link"; link.symlink_to(binary)
+    binary = tmp_path / "real"
+    binary.write_bytes(b"abc")
+    link = tmp_path / "link"
+    link.symlink_to(binary)
     value = binary_identity(link)
     assert value["resolved_path"] == str(binary)
     assert value["device"] == binary.stat().st_dev
@@ -76,9 +92,13 @@ def test_binary_identity_rejects_path_replacement_during_fd_hash(tmp_path: Path,
 
 
 def test_required_provenance_needs_explicit_artifact_list(tmp_path: Path):
-    source = tmp_path/"source"; source.mkdir()
-    build = tmp_path/"build"; build.mkdir(); (build/"CMakeCache.txt").write_text("X:BOOL=ON\n")
-    executable = tmp_path/"sut"; executable.write_bytes(b"x")
+    source = tmp_path / "source"
+    source.mkdir()
+    build = tmp_path / "build"
+    build.mkdir()
+    (build / "CMakeCache.txt").write_text("X:BOOL=ON\n")
+    executable = tmp_path / "sut"
+    executable.write_bytes(b"x")
     try:
         collect_ibmw(source, build_dir=build, provenance={"required": True, "sut_executable": str(executable)})
     except ValueError as exc:
@@ -92,10 +112,12 @@ def test_source_identity_binds_untracked_content(tmp_path: Path):
     subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
     subprocess.run(["git", "-C", str(tmp_path), "config", "user.email", "test@example.invalid"], check=True)
     subprocess.run(["git", "-C", str(tmp_path), "config", "user.name", "Test"], check=True)
-    tracked = tmp_path/"tracked"; tracked.write_text("tracked\n")
+    tracked = tmp_path / "tracked"
+    tracked.write_text("tracked\n")
     subprocess.run(["git", "-C", str(tmp_path), "add", "tracked"], check=True)
     subprocess.run(["git", "-C", str(tmp_path), "commit", "-qm", "initial"], check=True)
-    untracked = tmp_path/"new-file"; untracked.write_text("one")
+    untracked = tmp_path / "new-file"
+    untracked.write_text("one")
     first = source_identity(tmp_path)
     untracked.write_text("two")
     second = source_identity(tmp_path)
@@ -111,7 +133,8 @@ def _record(seq=1, kind="latency"):
 
 def test_core_metrics_validator_accepts_multiple_and_unknown_kinds(tmp_path: Path):
     path = tmp_path / "metrics.jsonl"
-    path.write_text("\n".join(json.dumps(_record(seq, kind)) for seq, kind in ((1, "latency"), (2, "future_kind"))) + "\n")
+    records = ((1, "latency"), (2, "future_kind"))
+    path.write_text("\n".join(json.dumps(_record(seq, kind)) for seq, kind in records) + "\n")
     result = validate_core_metrics(path)
     assert result == {"valid": True, "record_count": 2, "kinds": ["future_kind", "latency"], "validation_errors": []}
 
@@ -124,7 +147,8 @@ def test_core_metrics_validator_rejects_contract_errors(tmp_path: Path):
         "duplicate": json.dumps(_record()) + "\n" + json.dumps(_record()) + "\n",
     }
     for name, content in cases.items():
-        path = tmp_path / f"{name}.jsonl"; path.write_text(content)
+        path = tmp_path / f"{name}.jsonl"
+        path.write_text(content)
         assert validate_core_metrics(path)["valid"] is False, name
 
 
@@ -140,28 +164,33 @@ def test_core_metrics_validator_rejects_empty_and_truncated_jsonl(tmp_path: Path
 
 
 def test_core_metrics_archive_detects_stale_and_missing_optional(tmp_path: Path):
-    directory = tmp_path / "source"; directory.mkdir()
-    missing = archive_core_metrics({"directory": directory}, core_metrics_snapshot({"directory": directory}), tmp_path/"missing.jsonl", managed=False)
+    directory = tmp_path / "source"
+    directory.mkdir()
+    missing = archive_core_metrics({"directory": directory}, core_metrics_snapshot({"directory": directory}),
+                                   tmp_path / "missing.jsonl", managed=False)
     assert missing["status"] == "unsupported" and missing["required"] is False
-    source = directory / "metrics.jsonl"; source.write_text(json.dumps(_record()) + "\n")
+    source = directory / "metrics.jsonl"
+    source.write_text(json.dumps(_record()) + "\n")
     baseline = core_metrics_snapshot({"directory": directory})
-    stale = archive_core_metrics({"directory": directory}, baseline, tmp_path/"archive.jsonl", managed=True)
+    stale = archive_core_metrics({"directory": directory}, baseline, tmp_path / "archive.jsonl", managed=True)
     assert stale["status"] == "stale"
 
 
 def test_core_metrics_staleness_uses_content_not_metadata(tmp_path: Path):
-    directory = tmp_path / "source"; directory.mkdir()
-    source = directory / "metrics.jsonl"; source.write_text(json.dumps(_record()) + "\n")
+    directory = tmp_path / "source"
+    directory.mkdir()
+    source = directory / "metrics.jsonl"
+    source.write_text(json.dumps(_record()) + "\n")
     baseline = core_metrics_snapshot({"directory": directory})
     os.utime(source, ns=(baseline["mtime_ns"] + 1, baseline["mtime_ns"] + 1))
     assert archive_core_metrics({"directory": directory}, baseline,
-                                tmp_path/"stale.jsonl", managed=True)["status"] == "stale"
+                                tmp_path / "stale.jsonl", managed=True)["status"] == "stale"
 
     replacement = json.dumps(_record(kind="network")) + "\n"
     assert len(replacement.encode()) == source.stat().st_size
     source.write_text(replacement)
     changed = archive_core_metrics({"directory": directory}, baseline,
-                                   tmp_path/"changed.jsonl", managed=True, run_id="run-1",
+                                   tmp_path / "changed.jsonl", managed=True, run_id="run-1",
                                    build={"configured": True}, root=str(tmp_path))
     assert changed["status"] == "supported"
     assert changed["content_sha256"] != baseline["content_sha256"]
@@ -173,10 +202,12 @@ def test_core_metrics_staleness_uses_content_not_metadata(tmp_path: Path):
 
 
 def test_stale_archive_preserves_provenance_diagnostics(tmp_path: Path):
-    directory = tmp_path / "source"; directory.mkdir()
-    source = directory / "metrics.jsonl"; source.write_text(json.dumps(_record()) + "\n")
+    directory = tmp_path / "source"
+    directory.mkdir()
+    source = directory / "metrics.jsonl"
+    source.write_text(json.dumps(_record()) + "\n")
     baseline = core_metrics_snapshot({"directory": directory})
-    result = archive_core_metrics({"directory": directory}, baseline, tmp_path/"archive.jsonl",
+    result = archive_core_metrics({"directory": directory}, baseline, tmp_path / "archive.jsonl",
                                   managed=True, run_id="stale-run", build={}, root=str(directory))
     assert result["status"] == "stale"
     assert result["provenance"]["source_sha256"] == baseline["content_sha256"]
@@ -184,18 +215,19 @@ def test_stale_archive_preserves_provenance_diagnostics(tmp_path: Path):
 
 
 def test_attached_required_fails_closed_but_optional_is_diagnostic(tmp_path: Path):
-    directory = tmp_path / "source"; directory.mkdir()
+    directory = tmp_path / "source"
+    directory.mkdir()
     baseline = core_metrics_snapshot({"directory": directory})
     (directory / "metrics.jsonl").write_text(json.dumps(_record()) + "\n")
     required = archive_core_metrics({"directory": directory, "required": True}, baseline,
-                                    tmp_path/"required.jsonl", managed=False, mode="attached")
+                                    tmp_path / "required.jsonl", managed=False, mode="attached")
     optional = archive_core_metrics({"directory": directory}, baseline,
-                                    tmp_path/"optional.jsonl", managed=False, mode="attached")
+                                    tmp_path / "optional.jsonl", managed=False, mode="attached")
     assert required["status"] == "invalid"
     assert optional["status"] == "partial"
     assert required["provenance"]["final_snapshot"] is False
     assert optional["provenance"]["final_snapshot"] is False
-    assert optional["archive_path"] == str(tmp_path/"optional.jsonl")
+    assert optional["archive_path"] == str(tmp_path / "optional.jsonl")
 
 
 def test_managed_archive_returns_complete_provenance_closure(tmp_path: Path):

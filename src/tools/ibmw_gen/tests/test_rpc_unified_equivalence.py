@@ -1,6 +1,16 @@
 #!/usr/bin/env python3
-# Copyright (c) 2025-2026, IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
-# All rights reserved.
+# Copyright (c) 2025-2026 IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
 
 import pathlib
 import sys
@@ -26,7 +36,8 @@ class _RpcTypesupportSpec(Protocol):
 
 
 class _TransportsModule(Protocol):
-    def get(self, name: str) -> object | None: ...
+    def get(self, name: str) -> object | None:
+        ...
 
 
 def _transports_module() -> _TransportsModule:
@@ -116,6 +127,11 @@ def _generate_modules(project: dict[str, object]) -> list[tuple[str, str]]:
     return render(project)
 
 
+def _both(info: dict[str, str]) -> str:
+    """inc.h followed by inc.cpp: the setup and loop bodies live in inc.cpp."""
+    return info["inc_h_content"] + info["inc_cc_content"]
+
+
 def _server_inc_h_by_transport() -> dict[str, str]:
     dds_mod: dict[str, object] = {
         "name": "demo_rpc_server",
@@ -160,9 +176,9 @@ def _server_inc_h_by_transport() -> dict[str, str]:
     assert json_spec.emit_rpc_server_typesupport is not None
 
     return {
-        "dds": dds_spec.emit_rpc_server_typesupport(dds_mod, "ibmw::demo")["inc_h_content"],
-        "ros2": ros2_spec.emit_rpc_server_typesupport(ros2_mod, "ibmw::demo")["inc_h_content"],
-        "json": json_spec.emit_rpc_server_typesupport(json_mod, "ibmw::demo")["inc_h_content"],
+        "dds": _both(dds_spec.emit_rpc_server_typesupport(dds_mod, "ibmw::demo")),
+        "ros2": _both(ros2_spec.emit_rpc_server_typesupport(ros2_mod, "ibmw::demo")),
+        "json": _both(json_spec.emit_rpc_server_typesupport(json_mod, "ibmw::demo")),
     }
 
 
@@ -210,9 +226,9 @@ def _client_inc_h_by_transport() -> dict[str, str]:
     assert json_spec.emit_rpc_client_typesupport is not None
 
     return {
-        "dds": dds_spec.emit_rpc_client_typesupport(dds_mod, "ibmw::demo")["inc_h_content"],
-        "ros2": ros2_spec.emit_rpc_client_typesupport(ros2_mod, "ibmw::demo")["inc_h_content"],
-        "json": json_spec.emit_rpc_client_typesupport(json_mod, "ibmw::demo")["inc_h_content"],
+        "dds": _both(dds_spec.emit_rpc_client_typesupport(dds_mod, "ibmw::demo")),
+        "ros2": _both(ros2_spec.emit_rpc_client_typesupport(ros2_mod, "ibmw::demo")),
+        "json": _both(json_spec.emit_rpc_client_typesupport(json_mod, "ibmw::demo")),
     }
 
 
@@ -300,23 +316,23 @@ def test_macro_name_parity_across_transports() -> None:
     client_inc_h = _client_inc_h_by_transport()
 
     for transport, inc_h in server_inc_h.items():
-        assert "#define IBMW_TS_RPC_SERVER_SETUP(" in inc_h, (
-            f"{transport} server missing SETUP macro"
-        )
         assert "#define IBMW_TS_RPC_SERVER_HANDLER_DECL" in inc_h, (
             f"{transport} server missing HANDLER_DECL macro"
         )
-        assert "#define IBMW_TS_RPC_SERVER_HANDLER_IMPL(" in inc_h, (
-            f"{transport} server missing HANDLER_IMPL macro"
+        assert "::SetupRpcServer()" in inc_h, (
+            f"{transport} server missing SetupRpcServer definition"
         )
+        assert "IBMW_TS_RPC_SERVER_SETUP" not in inc_h
+        assert "IBMW_TS_RPC_SERVER_HANDLER_IMPL" not in inc_h
 
     for transport, inc_h in client_inc_h.items():
         assert "#define IBMW_TS_RPC_CLIENT_LOOP_DECL" in inc_h, (
             f"{transport} client missing LOOP_DECL macro"
         )
-        assert "#define IBMW_TS_RPC_CLIENT_LOOP_IMPL(" in inc_h, (
-            f"{transport} client missing LOOP_IMPL macro"
+        assert "::RpcLoop()" in inc_h, (
+            f"{transport} client missing RpcLoop definition"
         )
+        assert "IBMW_TS_RPC_CLIENT_LOOP_IMPL" not in inc_h
 
 
 def test_client_loop_expansion_diverges_by_transport() -> None:
@@ -366,22 +382,24 @@ def test_unified_rpc_dispatch_emits_marker_driven_shells() -> None:
     out = _module_output(_generate_modules(project))
 
     server_h = out["src/demo_rpc_server_module/demo_rpc_server.h"]
-    server_cc = out["src/demo_rpc_server_module/demo_rpc_server.cc"]
-    server_inc_cc = out["src/demo_rpc_server_module/demo_rpc_server_typesupport.inc.cc"]
+    server_cc = out["src/demo_rpc_server_module/demo_rpc_server.cpp"]
+    server_inc_cc = out["src/demo_rpc_server_module/demo_rpc_server_typesupport.inc.cpp"]
     client_h = out["src/demo_rpc_client_module/demo_rpc_client.h"]
-    client_cc = out["src/demo_rpc_client_module/demo_rpc_client.cc"]
+    client_cc = out["src/demo_rpc_client_module/demo_rpc_client.cpp"]
     client_inc_h = out["src/demo_rpc_client_module/demo_rpc_client_typesupport.inc.h"]
-    client_inc_cc = out["src/demo_rpc_client_module/demo_rpc_client_typesupport.inc.cc"]
+    client_inc_cc = out["src/demo_rpc_client_module/demo_rpc_client_typesupport.inc.cpp"]
 
     assert "demo_rpc_server_typesupport.inc.h" in server_h
     assert "IBMW_TS_RPC_SERVER_HANDLER_DECL" in server_h
-    assert "IBMW_TS_RPC_SERVER_SETUP(core);" in server_cc
-    assert "IBMW_TS_RPC_SERVER_HANDLER_IMPL(demo_rpc_server)" in server_cc
+    assert "return SetupRpcServer();" in server_cc
+    assert "IBMW_TS_RPC_SERVER_HANDLER_IMPL" not in server_cc
+    assert "bool demo_rpc_server::SetupRpcServer()" in server_inc_cc
     assert "// IBMW_RPC_SERVER_HANDLER_BODY_ADD_BEGIN" in server_inc_cc
 
     assert "demo_rpc_client_typesupport.inc.h" in client_h
     assert "IBMW_TS_RPC_CLIENT_LOOP_DECL" in client_h
-    assert "IBMW_TS_RPC_CLIENT_LOOP_IMPL(demo_rpc_client)" in client_cc
+    assert "IBMW_TS_RPC_CLIENT_LOOP_IMPL" not in client_cc
+    assert "void demo_rpc_client::RpcLoop()" in client_inc_cc
     assert "void RpcLoop();" in client_inc_h
     assert "std::thread([this]() { RpcLoop(); }).detach();" not in client_cc
     assert "loop_thread_ = std::thread([this]() { RpcLoop(); });" in client_cc

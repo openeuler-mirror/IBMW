@@ -1,4 +1,17 @@
 #!/usr/bin/env python3
+# Copyright (c) 2025-2026 IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
 """Diagnostic Reporter micro-control projection; not an E2E performance gate."""
 import argparse
 import itertools
@@ -87,12 +100,15 @@ def parse_benchmark_output(stdout, expected_order):
         raise InvalidRun("benchmark lane set is invalid")
     for name in LANES:
         lane = lanes[name]
-        if (not isinstance(lane, dict) or
-                not isinstance(lane.get("elapsed_ns"), int) or
-                lane["elapsed_ns"] < 0 or
-                not isinstance(lane.get("ns_per_message"), (int, float)) or
-                isinstance(lane["ns_per_message"], bool) or
-                not math.isfinite(lane["ns_per_message"])):
+        invalid_lane_result = (
+            not isinstance(lane, dict) or
+            not isinstance(lane.get("elapsed_ns"), int) or
+            lane["elapsed_ns"] < 0 or
+            not isinstance(lane.get("ns_per_message"), (int, float)) or
+            isinstance(lane["ns_per_message"], bool) or
+            not math.isfinite(lane["ns_per_message"])
+        )
+        if invalid_lane_result:
             raise InvalidRun(f"invalid lane result: {name}")
     atomic = value.get("atomic")
     if (not isinstance(atomic, dict) or
@@ -246,7 +262,7 @@ def main(argv=None):
     try:
         out_cores = load_cores(args.out_cores, "out")
         off_cores = load_cores(args.off_cores, "off")
-    except (OSError, ValueError, TypeError, json.JSONDecodeError) as error:
+    except (OSError, ValueError, TypeError) as error:
         parser.error(str(error))
     orders = registered_orders()
     if not validate_orders(orders):
@@ -283,7 +299,7 @@ def main(argv=None):
         write_json(output / "summary.json", summary)
         print(json.dumps(summary, indent=2, sort_keys=True))
         return 0
-    except (InvalidRun, OSError, ValueError, json.JSONDecodeError) as error:
+    except (InvalidRun, OSError, ValueError) as error:
         summary = {
             "schema": "ibmw-core-metrics-micro-round9-summary-v1",
             "purpose": "diagnostic/projection only; not a substitute for E2E or latency evidence",

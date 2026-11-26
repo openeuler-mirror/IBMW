@@ -1,6 +1,16 @@
-# Copyright (c) 2025-2026, IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
-# All rights reserved.
+# Copyright (c) 2025-2026 IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
 #
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
 # shm_interproc_demo: iceoryx_interproc_demo on the self-developed shm
 # transport (shm_ext). Same publisher/subscriber modules and process entries
 # (built from the iceoryx_interproc_demo sources), different extension in the
@@ -26,7 +36,7 @@ set(SHM_INTERPROC_DEMO_DEFINITIONS
 # --- Module static libraries ---
 
 add_library(shm_interproc_demo_publisher_module STATIC
-  ${IOX_INTERPROC_DIR}/managed/publisher_module/publisher_module.cc)
+  ${IOX_INTERPROC_DIR}/managed/publisher_module/publisher_module.cpp)
 
 target_include_directories(shm_interproc_demo_publisher_module
   PUBLIC ${IOX_INTERPROC_DIR}/managed)
@@ -37,7 +47,7 @@ target_link_libraries(shm_interproc_demo_publisher_module
          ibmw::schema::sensor_idl_gencode)
 
 add_library(shm_interproc_demo_subscriber_module STATIC
-  ${IOX_INTERPROC_DIR}/managed/subscriber_module/subscriber_module.cc)
+  ${IOX_INTERPROC_DIR}/managed/subscriber_module/subscriber_module.cpp)
 
 target_include_directories(shm_interproc_demo_subscriber_module
   PUBLIC ${IOX_INTERPROC_DIR}/managed)
@@ -50,7 +60,7 @@ target_link_libraries(shm_interproc_demo_subscriber_module
 # --- Apps (separate processes) ---
 
 add_executable(shm_interproc_publisher_app
-  ${IOX_INTERPROC_DIR}/standalone/publisher_app/main.cc)
+  ${IOX_INTERPROC_DIR}/standalone/publisher_app/main.cpp)
 
 target_compile_definitions(shm_interproc_publisher_app PRIVATE
   ${SHM_INTERPROC_DEMO_DEFINITIONS})
@@ -63,7 +73,7 @@ target_link_libraries(shm_interproc_publisher_app PRIVATE
   shm_interproc_demo_publisher_module)
 
 add_executable(shm_interproc_subscriber_app
-  ${IOX_INTERPROC_DIR}/standalone/subscriber_app/main.cc)
+  ${IOX_INTERPROC_DIR}/standalone/subscriber_app/main.cpp)
 
 target_compile_definitions(shm_interproc_subscriber_app PRIVATE
   ${SHM_INTERPROC_DEMO_DEFINITIONS})

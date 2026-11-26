@@ -1,3 +1,16 @@
+# Copyright (c) 2025-2026 IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
 """Fail-closed parser/validator for the DDS exact callback artifact."""
 from __future__ import annotations
 
@@ -28,10 +41,13 @@ def parse_records(data: bytes) -> list[dict[str, Any]]:
         low = struct.unpack_from("<I", record, 36)[0]
         registration = struct.unpack_from("<Q", record, 56)[0]
         kind, status, schema = record[64], record[65], record[66]
-        if (end < start or writer == ZERO_GUID or reader == ZERO_GUID or
-                (high == -1 and low == 0) or registration == 0 or
-                kind != KIND_CALLBACK_SPAN or status not in (0, 1) or
-                schema != SCHEMA_VERSION or any(record[67:])):
+        invalid_exact_record = (
+            end < start or writer == ZERO_GUID or reader == ZERO_GUID or
+            (high == -1 and low == 0) or registration == 0 or
+            kind != KIND_CALLBACK_SPAN or status not in (0, 1) or
+            schema != SCHEMA_VERSION or any(record[67:])
+        )
+        if invalid_exact_record:
             raise ValueError(f"invalid exact record at {offset // RECORD_SIZE}")
         identity = (writer, high, low, reader, registration)
         if identity in seen:
@@ -65,7 +81,10 @@ def parse_binary(data: bytes) -> dict[str, Any]:
     version, header_size, record_size, endian = struct.unpack_from("<HHHB", data, 8)
     if (version, header_size, record_size, endian) != (1, HEADER_SIZE, RECORD_SIZE, 1):
         raise ValueError("unsupported exact stream format")
-    if data[15] != 0 or any(data[68:72]) or not any(data[16:32]) or not any(data[32:64]):
+    invalid_exact_stream_reserved_identity = (
+        data[15] != 0 or any(data[68:72]) or not any(data[16:32]) or not any(data[32:64])
+    )
+    if invalid_exact_stream_reserved_identity:
         raise ValueError("invalid exact stream reserved or identity fields")
     payload = data[HEADER_SIZE:]
     if len(payload) % RECORD_SIZE or hashlib.sha256(payload).digest() != data[128:160]:
@@ -97,7 +116,8 @@ def validate_managed_exact(files: dict[str, bytes], schemas: dict[str, dict[str,
         raise ValueError("required exact meta, stream, and seal are missing or duplicated")
     meta = strict_json_loads(files[meta_names[0]])
     seal = strict_json_loads(files[seal_names[0]])
-    if schema_errors(meta, schemas["mw_perf.dds_exact_callback.meta.v1"]) or schema_errors(seal, schemas["mw_perf.dds_exact_callback.seal.v1"]):
+    if (schema_errors(meta, schemas["mw_perf.dds_exact_callback.meta.v1"])
+            or schema_errors(seal, schemas["mw_perf.dds_exact_callback.seal.v1"])):
         raise ValueError("invalid exact meta or seal schema")
     for record in (meta, seal):
         if any(record.get(field) != value for field, value in expected.items()):
@@ -109,7 +129,8 @@ def validate_managed_exact(files: dict[str, bytes], schemas: dict[str, dict[str,
     if any(v is not None and meta.get(k) != v for k, v in controls.items()):
         raise ValueError("exact meta collector control mismatch")
     parsed = parse_binary(files[stream_names[0]])
-    if parsed["stream_id"] != meta["stream_id"] or parsed["meta_sha256"] != hashlib.sha256(files[meta_names[0]]).hexdigest():
+    if (parsed["stream_id"] != meta["stream_id"]
+            or parsed["meta_sha256"] != hashlib.sha256(files[meta_names[0]]).hexdigest()):
         raise ValueError("exact stream/meta hash mismatch")
     producer_fields = ("producer_pid", "producer_start_time_ticks")
     if any(meta[field] != seal[field] or meta[field] != parsed[field]
@@ -117,11 +138,16 @@ def validate_managed_exact(files: dict[str, bytes], schemas: dict[str, dict[str,
         raise ValueError("exact producer identity mismatch")
     fields = ("producer_pid", "producer_start_time_ticks", "record_count", "dropped",
               "invalid_identity", "missing_registration", "unsupported_async", "unsupported_multi_handler")
-    if any(seal[k] != parsed[k] for k in fields): raise ValueError("exact seal/header mismatch")
-    if (seal.get("finalized") is not True or seal.get("sealed") is not True
-            or seal.get("io_error") is not False or seal.get("pending") != 0):
+    if any(seal[k] != parsed[k] for k in fields):
+        raise ValueError("exact seal/header mismatch")
+    exact_seal_not_finalized = (
+        seal.get("finalized") is not True or seal.get("sealed") is not True
+        or seal.get("io_error") is not False or seal.get("pending") != 0
+    )
+    if exact_seal_not_finalized:
         raise ValueError("exact seal is not finalized")
-    if any(parsed[k] != 0 for k in fields[3:]): raise ValueError("exact loss or unsupported counter is nonzero")
+    if any(parsed[k] != 0 for k in fields[3:]):
+        raise ValueError("exact loss or unsupported counter is nonzero")
     return {"status": "exact_correlated", "stream_id": parsed["stream_id"],
             "record_count": parsed["record_count"], "events": parsed["events"],
             "dropped": 0, "invalid_identity": 0, "missing_registration": 0,

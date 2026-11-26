@@ -1,7 +1,17 @@
 #!/usr/bin/env python3
-# Copyright (c) 2025-2026, IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
-# All rights reserved.
+# Copyright (c) 2025-2026 IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
 #
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
 # CMakeLists.txt generator for ibmw-gen.
 
 """Generate CMakeLists.txt for the generated project."""
@@ -13,6 +23,7 @@ try:
     from typing import Any
 
     from .. import config as _ibmw_gen_config
+    from ._common import src_ext
     from .type_support_pkg_gen import collect_package_type_support
 except ImportError:  # pragma: no cover — direct-script invocation fallback
     from typing import Any
@@ -21,6 +32,7 @@ except ImportError:  # pragma: no cover — direct-script invocation fallback
     import os as _os
     _sys.path.insert(0, _os.path.dirname(_os.path.dirname(_os.path.abspath(__file__))))
     import config as _ibmw_gen_config  # type: ignore
+    from generators._common import src_ext
     from generators.type_support_pkg_gen import collect_package_type_support
 
 
@@ -55,7 +67,8 @@ def _emit_experimental_fibonacci_action(lines: list[str], action: dict[str, Any]
     lines.append("ibmw_find_target_package(action_msgs QUIET FEATURE ibmw-gen-experimental-action-fibonacci)")
     lines.append("ibmw_find_target_package(builtin_interfaces QUIET FEATURE ibmw-gen-experimental-action-fibonacci)")
     lines.append("ibmw_find_target_package(example_interfaces QUIET FEATURE ibmw-gen-experimental-action-fibonacci)")
-    lines.append("ibmw_find_target_package(unique_identifier_msgs QUIET FEATURE ibmw-gen-experimental-action-fibonacci)")
+    lines.append("ibmw_find_target_package(unique_identifier_msgs QUIET FEATURE "
+                 "ibmw-gen-experimental-action-fibonacci)")
     lines.append("")
     lines.append("set(IBMW_GEN_ACTION_FIBONACCI_DDS_ROS2_HEADERS")
     lines.append("  action_msgs::action_msgs__rosidl_generator_cpp")
@@ -65,7 +78,8 @@ def _emit_experimental_fibonacci_action(lines: list[str], action: dict[str, Any]
     lines.append("set(IBMW_GEN_ACTION_FIBONACCI_DDS_ROS2_LIBS)")
     lines.append("if(CMAKE_CROSSCOMPILING AND IBMW_TARGET_ROS2_TIER STREQUAL \"rosidl\")")
     lines.append("  ibmw_resolve_target_ros2_include_root(IBMW_GEN_ACTION_FIBONACCI_ROS2_INCLUDE_ROOT rmw/rmw/types.h)")
-    lines.append("  set(IBMW_GEN_ACTION_FIBONACCI_ROS2_RMW_INCLUDE_DIR ${IBMW_GEN_ACTION_FIBONACCI_ROS2_INCLUDE_ROOT}/rmw)")
+    lines.append("  set(IBMW_GEN_ACTION_FIBONACCI_ROS2_RMW_INCLUDE_DIR "
+                 "${IBMW_GEN_ACTION_FIBONACCI_ROS2_INCLUDE_ROOT}/rmw)")
     lines.append("  foreach(_ibmw_gen_action_ros2_lib IN ITEMS")
     lines.append("      example_interfaces__rosidl_typesupport_fastrtps_cpp")
     lines.append("      action_msgs__rosidl_typesupport_fastrtps_cpp")
@@ -119,7 +133,8 @@ def _emit_experimental_fibonacci_action(lines: list[str], action: dict[str, Any]
         lines.append(f"  add_executable({target} ${{{target}_SRC}})")
         lines.append(f"  target_include_directories({target}")
         lines.append("    PRIVATE $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/experimental_actions/fibonacci>")
-        lines.append("            $<$<BOOL:${IBMW_GEN_ACTION_FIBONACCI_ROS2_RMW_INCLUDE_DIR}>:${IBMW_GEN_ACTION_FIBONACCI_ROS2_RMW_INCLUDE_DIR}>)")
+        lines.append("            $<$<BOOL:${IBMW_GEN_ACTION_FIBONACCI_ROS2_RMW_INCLUDE_DIR}>:"
+                     "${IBMW_GEN_ACTION_FIBONACCI_ROS2_RMW_INCLUDE_DIR}>)")
         lines.append(f"  target_link_libraries({target}")
         lines.append("    PRIVATE gflags::gflags")
         lines.append("            ibmw::core::engine")
@@ -129,9 +144,15 @@ def _emit_experimental_fibonacci_action(lines: list[str], action: dict[str, Any]
         lines.append("            ${IBMW_GEN_ACTION_FIBONACCI_DDS_ROS2_LIBS})")
         lines.append(f"  set_target_properties({target} PROPERTIES OUTPUT_NAME {target})")
         lines.append("else()")
-        lines.append(f"  message(STATUS \"Skipping {target}: requires DDS Action proof generated type targets and ${{{target}_SRC}}\")")
+        lines.append(f"  message(STATUS \"Skipping {target}: requires DDS Action proof generated type targets and "
+                     f"${{{target}_SRC}}\")")
         lines.append("endif()")
         lines.append("")
+
+
+def _needs_local_idl_gencode(group: dict) -> bool:
+    """A DDS group needs local IDL code generation when it has messages and no pre-shipped target."""
+    return bool(group.get("messages")) and not group.get("idl_gencode_target")
 
 
 def generate_cmake(project: dict) -> str:
@@ -244,7 +265,8 @@ def generate_cmake(project: dict) -> str:
     # ros2_interop / loaned_* / direct_iceoryx_* / direct_shm_* modules.
     if ros2_msg_packages:
         lines.append("# --------------------------------------------------------------------------")
-        lines.append("# ROS2 message packages required by ros2_interop / loaned_* / direct_iceoryx_* / direct_shm_* modules.")
+        lines.append("# ROS2 message packages required by ros2_interop / loaned_* / direct_iceoryx_* / direct_shm_* "
+                     "modules.")
         lines.append("# --------------------------------------------------------------------------")
         lines.append("find_package(ament_cmake REQUIRED)")
         for pkg in ros2_msg_packages:
@@ -323,10 +345,8 @@ def generate_cmake(project: dict) -> str:
 
         # Determine which groups/services need local gencode generation
         # (i.e., not provided by external pre-shipped targets)
-        local_groups = [g for g in groups if not g.get("idl_gencode_target")
-                        and g.get("messages")]
-        local_rpc_services = [s for s in rpc_services
-                              if not s.get("rpc_gencode_target")]
+        local_groups = [g for g in groups if _needs_local_idl_gencode(g)]
+        local_rpc_services = [s for s in rpc_services if not s.get("rpc_gencode_target")]
 
         # Include cmake modules if we need to generate IDL/RPC code
         if local_groups or local_rpc_services:
@@ -381,7 +401,7 @@ def generate_cmake(project: dict) -> str:
             rpc_target = f"{snake_svc}_rpc_gencode"
             rpc_gencode_targets[svc_name] = rpc_target
             idl_target = group_idl_target.get(group_name,
-                f"{_snake(group_name)}_idl_gencode")
+                                              f"{_snake(group_name)}_idl_gencode")
 
             lines.append(f"# RPC gencode: {svc_name}")
             lines.append(f"add_dds_idl_rpc_gencode_target(")
@@ -406,7 +426,7 @@ def generate_cmake(project: dict) -> str:
             lines.append(f"# DDS messages: {group_name}")
             lines.append(f"ibmw_add_dds_messages({snake}_cdr")
             lines.append(f"  IDL_GENCODE_TARGET {idl_target}")
-            lines.append(f"  CDR_IMPLS src/{snake}_cdr_impl.cc)")
+            lines.append(f"  CDR_IMPLS src/{snake}_cdr_impl{src_ext()})")
             lines.append("")
 
         # DDS RPC
@@ -421,24 +441,24 @@ def generate_cmake(project: dict) -> str:
                 continue
 
             idl_target = group_idl_target.get(group_name,
-                f"{_snake(group_name)}_idl_gencode")
+                                              f"{_snake(group_name)}_idl_gencode")
             rpc_target = rpc_gencode_targets.get(svc_name,
-                f"{snake_svc}_rpc_gencode")
+                                                 f"{snake_svc}_rpc_gencode")
 
             lines.append(f"# DDS RPC: {svc_name}")
             lines.append(f"ibmw_add_dds_rpc({snake_svc}_cdr")
             lines.append(f"  IDL_GENCODE_TARGET {idl_target}")
             lines.append(f"  RPC_GENCODE_TARGET {rpc_target}")
-            lines.append(f"  CDR_IMPLS src/{snake_group}_cdr_impl.cc)")
+            lines.append(f"  CDR_IMPLS src/{snake_group}_cdr_impl{src_ext()})")
             lines.append("")
 
     # ROS2 RPC gencode from .srv files (when srv_file is specified)
     # Collect unique (ros2_package, srv_file, ros2_service) tuples
     ros2_rpc_gencode_targets = {}  # (pkg, svc) -> cmake target name
     for mod in modules:
-        if (mod.get("transport") == "ros2" and
-                mod["type"] in ("rpc_server", "rpc_client") and
-                mod.get("srv_file") and not mod.get("ros2_rpc_gencode_target")):
+        is_ros2_rpc = mod.get("transport") == "ros2" and mod["type"] in ("rpc_server", "rpc_client")
+        needs_gencode = mod.get("srv_file") and not mod.get("ros2_rpc_gencode_target")
+        if is_ros2_rpc and needs_gencode:
             pkg = mod["ros2_package"]
             svc = mod["ros2_service"]
             key = (pkg, svc)
@@ -483,7 +503,7 @@ def generate_cmake(project: dict) -> str:
         lines.append("# JSON TypeSupport Package for Bag schema discovery and playback.")
         lines.append("# --------------------------------------------------------------------------")
         lines.append(f"add_library({json_ts_target} SHARED")
-        lines.append("  src/json_type_support_pkg_main.cc)")
+        lines.append(f"  src/json_type_support_pkg_main{src_ext()})")
         lines.append(f"target_include_directories({json_ts_target} PRIVATE")
         lines.append("  ${CMAKE_CURRENT_SOURCE_DIR}/src)")
         lines.append(f"target_link_libraries({json_ts_target} PRIVATE")
@@ -515,7 +535,7 @@ def generate_cmake(project: dict) -> str:
         mod_dir = _module_dir(mod_name)
 
         # Determine SRCS and DEPS
-        srcs = f"src/{mod_dir}/{snake_name}.cc"
+        srcs = f"src/{mod_dir}/{snake_name}{src_ext()}"
         deps = []
         extra_include_dirs = []
 
@@ -671,14 +691,14 @@ def generate_cmake(project: dict) -> str:
 
         # Pkg
         lines.append(f"ibmw_add_pkg({pkg_name}")
-        lines.append(f"  SRCS src/{pkg_name}/pkg_main.cc")
+        lines.append(f"  SRCS src/{pkg_name}/pkg_main{src_ext()}")
         lines.append(f"  MODULES {' '.join(module_targets)})")
         lines.append("")
 
         if package_type_support.entries:
             ts_target = f"{pkg_name}_ts"
             lines.append(f"add_library({ts_target} SHARED")
-            lines.append(f"  src/{pkg_name}/type_support_pkg_main.cc)")
+            lines.append(f"  src/{pkg_name}/type_support_pkg_main{src_ext()})")
             lines.append(f"target_include_directories({ts_target} PRIVATE")
             lines.append("  ${CMAKE_CURRENT_SOURCE_DIR}")
             lines.append("  ${CMAKE_CURRENT_SOURCE_DIR}/src)")
@@ -694,11 +714,11 @@ def generate_cmake(project: dict) -> str:
         # App
         if app_type == "bare":
             # Bare app uses add_executable directly (no modules)
-            lines.append(f"add_executable({app_name} src/{app_name}/main.cc)")
+            lines.append(f"add_executable({app_name} src/{app_name}/main{src_ext()})")
             lines.append(f"target_link_libraries({app_name} PRIVATE ibmw::core::engine)")
         else:
             lines.append(f"ibmw_add_app({app_name}")
-            lines.append(f"  SRCS src/{app_name}/main.cc")
+            lines.append(f"  SRCS src/{app_name}/main{src_ext()}")
             lines.append(f"  MODULES {' '.join(module_targets)})")
         lines.append("")
 

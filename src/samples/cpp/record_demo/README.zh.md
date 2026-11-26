@@ -15,13 +15,13 @@ Agent 发布的 topic advertisement 创建对应的 capture source。
 ## 核心代码
 
 - [cdr_publisher_module.h](./managed/cdr_publisher_module/cdr_publisher_module.h)
-- [cdr_publisher_module.cc](./managed/cdr_publisher_module/cdr_publisher_module.cc)
+- [cdr_publisher_module.cpp](./managed/cdr_publisher_module/cdr_publisher_module.cpp)
 - [ros2_publisher_module.h](./managed/ros2_publisher_module/ros2_publisher_module.h)
-- [ros2_publisher_module.cc](./managed/ros2_publisher_module/ros2_publisher_module.cc)
+- [ros2_publisher_module.cpp](./managed/ros2_publisher_module/ros2_publisher_module.cpp)
 - [record_demo_publishers.h](./generated/record_demo_publishers.h)
-- [record_demo_publishers.cc](./generated/record_demo_publishers.cc)
-- [record_demo_ros2_publisher.cc](./generated/record_demo_ros2_publisher.cc)
-- [pkg_main.cc](./package/record_demo_pkg/pkg_main.cc)
+- [record_demo_publishers.cpp](./generated/record_demo_publishers.cpp)
+- [record_demo_ros2_publisher.cpp](./generated/record_demo_ros2_publisher.cpp)
+- [pkg_main.cpp](./package/record_demo_pkg/pkg_main.cpp)
 
 
 ## 配置文件

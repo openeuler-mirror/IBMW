@@ -1,4 +1,15 @@
-# Copyright (c) 2025-2026, IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
+# Copyright (c) 2025-2026 IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
 
 add_library(ibmw_parameter_types SHARED)
 target_include_directories(ibmw_parameter_types PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/..)
@@ -10,10 +21,10 @@ if(IBMW_BUILD_DDS_EXTENSION)
     GENCODE_PATH ${CMAKE_CURRENT_BINARY_DIR}/gencode
     INCLUDE_DIRS ${CMAKE_CURRENT_SOURCE_DIR}
     WRAP_IDLS Parameter)
-  target_sources(ibmw_parameter_types PRIVATE parameter_dds_type_support.cc)
+  target_sources(ibmw_parameter_types PRIVATE parameter_dds_type_support.cpp)
   target_link_libraries(ibmw_parameter_types PRIVATE ibmw_parameter_dds_gencode ibmw::api::dds_type_support)
 else()
-  target_sources(ibmw_parameter_types PRIVATE parameter_type_support.cc)
+  target_sources(ibmw_parameter_types PRIVATE parameter_type_support.cpp)
 endif()
 add_werror(ibmw_parameter_types)
 set_target_properties(ibmw_parameter_types PROPERTIES INSTALL_RPATH "$ORIGIN;$ORIGIN/../lib")
@@ -23,7 +34,7 @@ if(IBMW_INSTALL)
 endif()
 
 if(IBMW_BUILD_PARAMETER_EXTENSION)
-  add_library(ibmw_extensions_parameter_ext SHARED global.cc parameter_extension.cc service.cc)
+  add_library(ibmw_extensions_parameter_ext SHARED global.cpp parameter_extension.cpp service.cpp)
   add_library(ibmw::extensions::parameter_ext ALIAS ibmw_extensions_parameter_ext)
   target_include_directories(ibmw_extensions_parameter_ext PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/..)
   target_link_libraries(ibmw_extensions_parameter_ext PRIVATE
@@ -37,7 +48,7 @@ if(IBMW_BUILD_PARAMETER_EXTENSION)
 endif()
 
 if(IBMW_BUILD_TESTS)
-  add_executable(ibmw_parameter_service_test parameter_service_test.cc service_test.cc service.cc global.cc)
+  add_executable(ibmw_parameter_service_test parameter_service_test.cpp service_test.cpp service.cpp global.cpp)
   target_link_libraries(ibmw_parameter_service_test PRIVATE ibmw::core::engine ibmw_parameter_types GTest::gtest_main)
   add_werror(ibmw_parameter_service_test)
   add_test(NAME ibmw_parameter_service_test COMMAND ibmw_parameter_service_test)

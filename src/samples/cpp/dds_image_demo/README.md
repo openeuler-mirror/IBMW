@@ -51,12 +51,12 @@ This demo can also be generated using `ibmw-gen` from the
 
 | Generated (auto) | You write |
 |-------------------|-----------|
-| `CMakeLists.txt` -- build system with FastCDR linking | `image_publisher.cc` -- image generation + publish |
-| `protocol/image_msg.h` -- ImageMsg struct + ImageEncoding enum + inline CDR | `image_subscriber.cc` -- receive + latency calc |
+| `CMakeLists.txt` -- build system with FastCDR linking | `image_publisher.cpp` -- image generation + publish |
+| `protocol/image_msg.h` -- ImageMsg struct + ImageEncoding enum + inline CDR | `image_subscriber.cpp` -- receive + latency calc |
 | `cfg/dds_image_app.yaml` -- App-mode config | Module `.h` headers |
 | `cfg/dds_image_app.yaml` -- App-mode config | |
 | `cfg/dds_image_pkg.yaml` -- Pkg-mode config | |
-| `src/dds_image_app/main.cc`, `src/*_pkg/pkg_main.cc` | |
+| `src/dds_image_app/main.cpp`, `src/*_pkg/pkg_main.cpp` | |
 
 ### Key YAML features
 

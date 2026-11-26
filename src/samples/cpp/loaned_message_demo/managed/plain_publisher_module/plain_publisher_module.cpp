@@ -1,0 +1,156 @@
+/*
+ * Copyright (c) 2025-2026 IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+#include "plain_publisher_module.h"
+
+namespace ibmw::examples::loaned_message_demo {
+
+namespace {
+// Log one of every LOG_EVERY_NTH published messages.
+constexpr uint64_t LOG_EVERY_NTH = 5;
+// Publish period, also the retry delay after a failed borrow.
+constexpr std::chrono::milliseconds PUBLISH_PERIOD{100};
+} // namespace
+
+bool PlainPublisherModule::Setup(ibmw::Runtime core)
+{
+    core_ = core;
+
+    MW_INFO("PlainPublisherModule initializing...");
+
+    auto publisher = core_.GetTransport().GetPublisher("point_topic");
+
+    bool success =
+        ibmw::ros2::transport::RegisterSendType<geometry_msgs::msg::Point>(publisher, "geometry_msgs/msg/Point");
+    if (!success) {
+        MW_ERROR("Failed to register Point type");
+        return false;
+    }
+
+    MW_INFO("Point type size: {} bytes", sizeof(geometry_msgs::msg::Point));
+    MW_INFO("Point is_trivially_copyable: {}", std::is_trivially_copyable_v<geometry_msgs::msg::Point>);
+    MW_INFO("Point is_standard_layout: {}", std::is_standard_layout_v<geometry_msgs::msg::Point>);
+    MW_INFO("PlainPublisherModule initialized");
+    return true;
+}
+
+bool PlainPublisherModule::Run()
+{
+    if (driver_ != nullptr) {
+        loanedPublisher_ =
+            ibmw::extensions::dds_extension::create_publisher_with_driver_config<geometry_msgs::msg::Point>(
+                driver_, "point_topic", "geometry_msgs/msg/Point");
+        if (!loanedPublisher_) {
+            MW_ERROR("Failed to create loaned publisher");
+        } else {
+            MW_INFO("Loaned publisher created for point_topic");
+            MW_INFO("  is_plain: {}", driver_->IsPlainType(loanedPublisher_->get_topic_name()));
+            MW_INFO("  can_loan_messages: {}", loanedPublisher_->can_loan_messages());
+        }
+    } else {
+        MW_WARN("DDS Driver not set, cannot use LoanedMessage API");
+    }
+
+    running_ = true;
+    publishThread_ = std::thread([this]() { PublishLoop(); });
+    MW_INFO("PlainPublisherModule started");
+    return true;
+}
+
+void PlainPublisherModule::Stop()
+{
+    running_ = false;
+
+    if (publishThread_.joinable()) {
+        publishThread_.join();
+    }
+
+    PrintStatistics();
+    MW_INFO("PlainPublisherModule shutdown - Total published: {}", publishCount_);
+}
+
+void PlainPublisherModule::PublishLoop()
+{
+    if (!loanedPublisher_) {
+        MW_ERROR("Loaned publisher not initialized, cannot publish");
+        return;
+    }
+
+    while (running_) {
+        auto loanedMsg = loanedPublisher_->borrow_loaned_message();
+        if (!loanedMsg.is_valid()) {
+            MW_ERROR("Failed to borrow loaned message: {}", loanedMsg.error_message());
+            std::this_thread::sleep_for(PUBLISH_PERIOD);
+            continue;
+        }
+
+        if (loanedMsg.is_zero_copy()) {
+            zeroCopyCount_++;
+        } else {
+            fallbackCount_++;
+        }
+
+        double expectedX = 1.0 + publishCount_ * 0.1;
+        double expectedY = 2.0 + publishCount_ * 0.2;
+        double expectedZ = 3.0 + publishCount_ * 0.3;
+
+        loanedMsg->x = expectedX;
+        loanedMsg->y = expectedY;
+        loanedMsg->z = expectedZ;
+
+        if (publishCount_ % LOG_EVERY_NTH == 0) {
+            void* msgPtr = loanedMsg.GetRawPointer();
+            MW_INFO(
+                "[SEND] Point[{}] x={:.2f}, y={:.2f}, z={:.2f}, "
+                "is_zero_copy={}, is_plain={}, ptr={}",
+                publishCount_, expectedX, expectedY, expectedZ, loanedMsg.is_zero_copy(), loanedMsg.is_plain_type(),
+                msgPtr);
+        }
+
+        bool success = loanedPublisher_->publish(std::move(loanedMsg));
+        if (success) {
+            publishCount_++;
+        } else {
+            MW_ERROR("Failed to publish loaned message");
+        }
+
+        std::this_thread::sleep_for(PUBLISH_PERIOD);
+    }
+}
+
+void PlainPublisherModule::PrintStatistics()
+{
+    uint64_t total = zeroCopyCount_ + fallbackCount_;
+    double ratio = total > 0 ? static_cast<double>(zeroCopyCount_) / total * 100.0 : 0.0;
+
+    MW_INFO("========== Zero-Copy Statistics (Plain) ==========");
+    MW_INFO("Total published: {}", publishCount_);
+    MW_INFO("Zero-copy: {} ({:.1f}%)", zeroCopyCount_, ratio);
+    MW_INFO("Fallback: {}", fallbackCount_);
+
+    if (driver_) {
+        std::string ddsTopic = loanedPublisher_ ? loanedPublisher_->get_topic_name() : "";
+        const auto* stats = driver_->GetZeroCopyStats(ddsTopic);
+        if (stats) {
+            MW_INFO("Driver loan_success: {}", stats->loan_success.load());
+            MW_INFO("Driver loan_failure: {}", stats->loan_failure.load());
+            MW_INFO("Driver zero_copy_publish: {}", stats->zero_copy_publish.load());
+            MW_INFO("Driver fallback_publish: {}", stats->fallback_publish.load());
+        }
+    }
+    MW_INFO("==================================================");
+}
+
+} // namespace ibmw::examples::loaned_message_demo

@@ -24,7 +24,7 @@ and the binaries do not link iceoryx.
 | Path | Role |
 |------|------|
 | `../iceoryx_interproc_demo/managed/` | Publisher / subscriber modules (shared, not copied) |
-| `../iceoryx_interproc_demo/standalone/{publisher_app,subscriber_app}/main.cc` | Process entries (shared); banner overridden through `IBMW_DEMO_TITLE` / `IBMW_DEMO_TRANSPORT_NOTE` |
+| `../iceoryx_interproc_demo/standalone/{publisher_app,subscriber_app}/main.cpp` | Process entries (shared); banner overridden through `IBMW_DEMO_TITLE` / `IBMW_DEMO_TRANSPORT_NOTE` |
 | `config/linux/bin/cfg/shm_interproc_publisher.yaml` | Publisher process config |
 | `config/linux/bin/cfg/shm_interproc_subscriber.yaml` | Subscriber process config |
 | `config/linux/bin/start_shm_interproc.sh` | 2-process launcher (no RouDi) |

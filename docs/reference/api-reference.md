@@ -741,8 +741,8 @@ Each of the ten `*TransportDriver` subclasses (local / tcp / http / udp /
 dds / mqtt / ros2 / iceoryx / zenoh / shm) declares a stable slot id via
 `IBMW_DECLARE_DRIVER_SLOT(...)`. That id flows through the broadcast chain
 the Engine fires at `Start()`:
-`engine.cc::Start()` -> `module_bus.cc::BroadcastDriverSlot` ->
-`package_loader.cc::PackageHandle::SetDriverSlot`.
+`engine.cpp::Start()` -> `module_bus.cpp::BroadcastDriverSlot` ->
+`package_loader.cpp::PackageHandle::SetDriverSlot`.
 
 ### `src/api/pkg/pkg_main.h` -- Package ABI
 

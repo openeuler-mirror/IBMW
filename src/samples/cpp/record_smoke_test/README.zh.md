@@ -185,12 +185,12 @@ Complete playback: yes
 |------|------|
 | [validate_record_smoke.sh](./validate_record_smoke.sh) | 启动服务、Runtime 和 recorder，执行全部用例并验证 bag |
 | [record_smoke_module.h](./managed/record_smoke_module.h) | 定义测试 Module 的 publisher、subscriber、Clock 和工作线程 |
-| [record_smoke_module.cc](./managed/record_smoke_module.cc) | 读取 YAML，注册消息类型并持续发布测试消息 |
+| [record_smoke_module.cpp](./managed/record_smoke_module.cpp) | 读取 YAML，注册消息类型并持续发布测试消息 |
 | [record_smoke_transport.h](./generated/record_smoke_transport.h) | 声明 CDR、ROS2、JSON 和 Clock 的消息适配接口 |
-| [record_smoke_cdr_transport.cc](./generated/record_smoke_cdr_transport.cc) | 发送和接收 CDR `Header` 消息 |
-| [record_smoke_ros2_transport.cc](./generated/record_smoke_ros2_transport.cc) | 发送和接收 ROS2 消息及真实 `Clock` 消息 |
-| [record_smoke_json_transport.cc](./generated/record_smoke_json_transport.cc) | 发送和接收 JSON 消息 |
-| [record_smoke_pkg_main.cc](./package/record_smoke_pkg_main.cc) | 注册 CDR、ROS2 和 JSON 三个测试 Module |
-| [type_support_pkg_main.cc](./type_support_pkg_main.cc) | 导出 Header 的 CDR/JSON 转码能力，以及 ROS2、Clock、JSON TypeSupport/SchemaSupport |
+| [record_smoke_cdr_transport.cpp](./generated/record_smoke_cdr_transport.cpp) | 发送和接收 CDR `Header` 消息 |
+| [record_smoke_ros2_transport.cpp](./generated/record_smoke_ros2_transport.cpp) | 发送和接收 ROS2 消息及真实 `Clock` 消息 |
+| [record_smoke_json_transport.cpp](./generated/record_smoke_json_transport.cpp) | 发送和接收 JSON 消息 |
+| [record_smoke_pkg_main.cpp](./package/record_smoke_pkg_main.cpp) | 注册 CDR、ROS2 和 JSON 三个测试 Module |
+| [type_support_pkg_main.cpp](./type_support_pkg_main.cpp) | 导出 Header 的 CDR/JSON 转码能力，以及 ROS2、Clock、JSON TypeSupport/SchemaSupport |
 
 所有测试配置位于 `config/linux/bin/cfg`，均由 `record_smoke_test` 独立维护。

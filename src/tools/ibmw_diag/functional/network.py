@@ -1,3 +1,16 @@
+# Copyright (c) 2025-2026 IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
 """Functional acceptance against every network backend and native ROS peers."""
 import argparse
 import json
@@ -29,15 +42,17 @@ class Network(FunctionalCase):
         self.payload = ({"time_stamp": 123, "sequence_num": 42, "frame_id": "diag"} if self.dds else
                         {"data": 42} if self.ros else {"value": 42})
         self.service_name = "dds:/diag/math/Echo" if self.dds else "/diag_add" if self.ros else "json:/diag/math/Sum"
-        self.service_type = ("dds:ibmw::protocols::common::Header -> dds:ibmw::protocols::common::Error" if self.dds else
-                             "example_interfaces/srv/AddTwoInts" if self.ros else "json:diag.SumRequest -> json:diag.SumResponse")
+        self.service_type = ("dds:ibmw::protocols::common::Header -> dds:ibmw::protocols::common::Error" if self.dds
+                             else "example_interfaces/srv/AddTwoInts" if self.ros
+                             else "json:diag.SumRequest -> json:diag.SumResponse")
         self.server = self.launch_network()
 
     def launch_network(self, role="both", qos=None, label="runtime", policy="normal"):
         directory = self.root / label
         directory.mkdir()
         if self.ros:
-            return self.launch_process([sys.executable, "-B", self.options.native_ros, directory, "--policy", policy], directory)
+            return self.launch_process([sys.executable, "-B", self.options.native_ros, directory, "--policy", policy],
+                                       directory)
         driver = self.backend.messaging_options()
         if qos:
             driver.update({key: [{"topic": ".*", "qos": value}] for key, value in qos.items()})
@@ -59,7 +74,7 @@ class Network(FunctionalCase):
             request, response = self.service_type.split(" -> ")
             spec.update(service=self.service_name, request_type=request, response_type=response)
             config["ibmw"]["service"] = {"drivers": [{"type": self.backend.name, "options": self.backend.driver}],
-                                          "servers": [{"func_name": ".*", "enable_drivers": [self.backend.name]}]}
+                                         "servers": [{"func_name": ".*", "enable_drivers": [self.backend.name]}]}
             config["ibmw"]["extensions"]["items"].append(
                 {"name": "log_control_extension", "path": self.options.log,
                  "options": {"service_name": "diag/logs"}})
@@ -87,7 +102,8 @@ class Network(FunctionalCase):
         if self.options.backend == "dds_ros2":
             flags[flags.index("--ros2")] = "--dds"
             flags += ["--ros2-compatible"]
-            type_name = "ros2:example_interfaces/srv/AddTwoInts_Request -> ros2:example_interfaces/srv/AddTwoInts_Response"
+            type_name = ("ros2:example_interfaces/srv/AddTwoInts_Request -> "
+                         "ros2:example_interfaces/srv/AddTwoInts_Response")
         library = self.options.dds if self.options.backend == "dds_ros2" else self.backend.library
         type_flags = [] if self.options.backend == "ros2" else ["--type-support", self.types]
         return self.command("service", "call", self.service_name + ("Missing" if missing else ""),
@@ -101,7 +117,8 @@ class TopicNetwork(Network):
             payload = dict(self.payload)
             key = "sequence_num" if self.dds else "data" if self.ros else "value"
             payload[key] = value
-            text = json.dumps(payload) if spelling == "json" else "{" + ", ".join(f"{k}: {v}" for k, v in payload.items()) + "}"
+            text = (json.dumps(payload)
+                    if spelling == "json" else "{" + ", ".join(f"{k}: {v}" for k, v in payload.items()) + "}")
             self.command("topic", "pub", "/diag/input", self.message_type, text,
                          *self.backend.topic_flags(), "--transport-library", self.backend.library,
                          "--type-support", self.types, "--times", "3", "--rate", "10",
@@ -301,7 +318,8 @@ def main():
     qos = RosQos if support.OPTIONS.backend == "ros2" else Qos
     tls = support.OPTIONS.mqtt_tls != "off"
     suite = unittest.defaultTestLoader.loadTestsFromTestCase({"topic": TopicNetwork,
-        "service": TlsService if tls else ServiceNetwork, "qos": qos}[support.OPTIONS.case])
+                                                              "service": TlsService if tls else ServiceNetwork,
+                                                              "qos": qos}[support.OPTIONS.case])
     result = unittest.TextTestRunner(verbosity=2).run(suite)
     print(f"Evidence: {support.OPTIONS.artifacts}")
     return 0 if result.wasSuccessful() else 1

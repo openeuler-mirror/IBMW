@@ -1,3 +1,16 @@
+# Copyright (c) 2025-2026 IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
 """Validation and collector-side finalization for managed DDS comm traces."""
 from __future__ import annotations
 
@@ -25,11 +38,11 @@ ZERO_GUID = b"\0" * 16
 HOOK_BOUNDARY_CATALOG = [
     {"logical_boundary": "publish_write",
      "production_function": "DdsTransportDriver::SendNonPlainType",
-     "source_path": "src/extensions/transport/dds_ext/dds_transport_driver.cc",
+     "source_path": "src/extensions/transport/dds_ext/dds_transport_driver.cpp",
      "source_binding": "trusted_contract_declaration"},
     {"logical_boundary": "take_receive",
      "production_function": "DdsTransportDriver::DdsDataReaderListener::HandleNonPlainType",
-     "source_path": "src/extensions/transport/dds_ext/dds_transport_driver.cc",
+     "source_path": "src/extensions/transport/dds_ext/dds_transport_driver.cpp",
      "source_binding": "trusted_contract_declaration"},
     {"logical_boundary": "sync_dispatch",
      "production_function": "MessageHandlerTool::DoMessageCallbackWithInvoker",
@@ -37,7 +50,7 @@ HOOK_BOUNDARY_CATALOG = [
      "source_binding": "trusted_contract_declaration"},
     {"logical_boundary": "final_callback_invocation",
      "production_function": "InvokeFinalMessageCallback",
-     "source_path": "src/core/engine/transport/transport_driver_dispatcher_ops.cc",
+     "source_path": "src/core/engine/transport/transport_driver_dispatcher_ops.cpp",
      "source_binding": "trusted_contract_declaration"},
 ]
 
@@ -90,11 +103,18 @@ def parse_binary(data: bytes) -> dict[str, Any]:
         sequence_high = struct.unpack_from("<i", record, 32)[0]
         sequence_low = _u32(record, 36)
         kind, status, schema, reserved = record[60], record[61], record[62], record[63]
-        if schema != EVENT_SCHEMA or kind not in KIND_NAMES or status not in (0, 1) or reserved != 0:
+        invalid_dds_event_control_fields = (
+            schema != EVENT_SCHEMA or kind not in KIND_NAMES or status not in (0, 1) or reserved != 0
+        )
+        if invalid_dds_event_control_fields:
             raise ValueError(f"invalid DDS event control fields at {index}")
-        if end_ns < start_ns or writer == ZERO_GUID or (sequence_high == -1 and sequence_low == 0):
+        invalid_dds_event_identity_timestamps = (
+            end_ns < start_ns or writer == ZERO_GUID or (sequence_high == -1 and sequence_low == 0)
+        )
+        if invalid_dds_event_identity_timestamps:
             raise ValueError(f"invalid DDS event identity/timestamps at {index}")
-        if (kind == 1 and reader != ZERO_GUID) or (kind in (2, 3) and reader == ZERO_GUID):
+        invalid_reader_guid_dds_event = (kind == 1 and reader != ZERO_GUID) or (kind in (2, 3) and reader == ZERO_GUID)
+        if invalid_reader_guid_dds_event:
             raise ValueError(f"invalid reader GUID for DDS event kind at {index}")
         stage = (writer, sequence_high, sequence_low, kind, reader)
         if stage in stages:
@@ -214,11 +234,9 @@ def validate_directory_files(files: dict[str, bytes], schemas: dict[str, dict[st
                              topology_sha256: str | None = None,
                              registration_contract_version: str | None = None) -> dict[str, Any]:
     """Validate producer files after a graceful managed shutdown."""
-    meta_files = sorted(name for name in files if name.endswith(".meta.json")
-                        and not name.endswith(".exact.meta.json"))
+    meta_files = sorted(name for name in files if name.endswith(".meta.json") and not name.endswith(".exact.meta.json"))
     binary_files = sorted(name for name in files if name.endswith(".ibct"))
-    seal_files = sorted(name for name in files if name.endswith(".seal.json")
-                        and not name.endswith(".exact.seal.json"))
+    seal_files = sorted(name for name in files if name.endswith(".seal.json") and not name.endswith(".exact.seal.json"))
     if not meta_files or not binary_files or not seal_files:
         raise ValueError("DDS trace requires meta, binary segments, and seal")
     metas: dict[str, tuple[dict[str, Any], str]] = {}
@@ -278,10 +296,13 @@ def validate_directory_files(files: dict[str, bytes], schemas: dict[str, dict[st
         for expected_index, (_name, item) in enumerate(items):
             if item["segment_index"] != expected_index or item["first_ordinal"] != ordinal:
                 raise ValueError("DDS trace segment index/ordinal discontinuity")
-            if (item["dropped_before"] != prior_dropped
-                    or item["dropped_after"] < item["dropped_before"]
-                    or item["invalid_identity"] < prior_invalid
-                    or item["unsupported_async"] < prior_unsupported):
+            dds_trace_segment_counters_discontinuous = (
+                item["dropped_before"] != prior_dropped
+                or item["dropped_after"] < item["dropped_before"]
+                or item["invalid_identity"] < prior_invalid
+                or item["unsupported_async"] < prior_unsupported
+            )
+            if dds_trace_segment_counters_discontinuous:
                 raise ValueError("DDS trace segment counters are discontinuous")
             ordinal += item["record_count"]
             prior_dropped = item["dropped_after"]
@@ -318,15 +339,18 @@ def validate_directory_files(files: dict[str, bytes], schemas: dict[str, dict[st
         }
         if any(seal.get(key) != value for key, value in checks.items()):
             raise ValueError("DDS trace seal/header count or identity mismatch")
-        if any(seal.get(key) != meta.get(key) for key in (
-                "producer_pid", "producer_start_time_ticks", "trace_mode",
-                "sampling_algorithm", "sampling_permyriad")):
+        seal_bound_fields = ("producer_pid", "producer_start_time_ticks", "trace_mode", "sampling_algorithm",
+                             "sampling_permyriad")
+        if any(seal.get(key) != meta.get(key) for key in seal_bound_fields):
             raise ValueError("DDS trace seal/meta mismatch")
-        if (seal.get("finalized") is not True or seal.get("sealed") is not True
-                or seal.get("io_error") is not False or seal.get("pending") != 0
-                or seal.get("active_producers") != 0 or seal.get("export_discarded") != 0
-                or seal.get("dropped") != 0 or seal.get("invalid_identity") != 0
-                or seal.get("unsupported_async") != 0):
+        zero_loss_finalization_failed = (
+            seal.get("finalized") is not True or seal.get("sealed") is not True
+            or seal.get("io_error") is not False or seal.get("pending") != 0
+            or seal.get("active_producers") != 0 or seal.get("export_discarded") != 0
+            or seal.get("dropped") != 0 or seal.get("invalid_identity") != 0
+            or seal.get("unsupported_async") != 0
+        )
+        if zero_loss_finalization_failed:
             raise ValueError("DDS trace required zero-loss finalization failed")
         seals[stream_id] = seal
         total_exported += seal["exported"]
@@ -343,8 +367,9 @@ def validate_directory_files(files: dict[str, bytes], schemas: dict[str, dict[st
     if run_type == "exact_run":
         from .exact_trace import validate_managed_exact
         exact_result = validate_managed_exact(files, schemas, schema_errors, expected,
-            producer_pid=producer_pid, producer_start_time_ticks=producer_start_time_ticks,
-            topology_generation=topology_generation, topology_sha256=topology_sha256)
+                                              producer_pid=producer_pid,
+                                              producer_start_time_ticks=producer_start_time_ticks,
+                                              topology_generation=topology_generation, topology_sha256=topology_sha256)
         exact_stream_id = exact_result.pop("stream_id")
         if exact_stream_id not in segments:
             raise ValueError("exact stream identity does not match a stage stream")
@@ -359,6 +384,8 @@ def validate_directory_files(files: dict[str, bytes], schemas: dict[str, dict[st
         joined = derive_exact_deliveries(stage_events, callback_events)
         exact_seal = next(_json_object(files[name]) for name in files
                           if name.endswith(".exact.seal.json"))
+        counter_fields = ("record_count", "dropped", "invalid_identity", "missing_registration", "unsupported_async",
+                          "unsupported_multi_handler", "pending", "io_error")
         result["trace_quality_facts"] = {
             "trace_mode": next(iter(metas.values()))[0]["trace_mode"],
             "sampling_algorithm": next(iter(metas.values()))[0]["sampling_algorithm"],
@@ -366,14 +393,12 @@ def validate_directory_files(files: dict[str, bytes], schemas: dict[str, dict[st
             "topology_generation": next(iter(metas.values()))[0]["topology_generation"],
             "topology_sha256": next(iter(metas.values()))[0]["topology_sha256"],
             "stage": {"dropped_before": total_dropped_before,
-                "dropped_after": total_dropped, "invalid_identity": total_invalid,
-                "unsupported_async": total_unsupported,
-                "export_discarded": total_export_discarded, "pending": total_pending,
-                "active_producers": total_active_producers, "io_error": any_io_error,
-                "exported": total_exported},
-            "exact": {field: exact_seal[field] for field in (
-                "record_count", "dropped", "invalid_identity", "missing_registration",
-                "unsupported_async", "unsupported_multi_handler", "pending", "io_error")},
+                      "dropped_after": total_dropped, "invalid_identity": total_invalid,
+                      "unsupported_async": total_unsupported,
+                      "export_discarded": total_export_discarded, "pending": total_pending,
+                      "active_producers": total_active_producers, "io_error": any_io_error,
+                      "exported": total_exported},
+            "exact": {field: exact_seal[field] for field in counter_fields},
         }
         return {**result, "stage_record_count": result["record_count"], **exact_result,
                 "joined_records": joined, "stream_id": exact_stream_id,
@@ -451,8 +476,8 @@ def derive_hook_callgraph(identity_derivation: dict[str, Any],
             or resolution.get("schema") not in (
                 "mw_perf.p0a.resolution.v2", "mw_perf.p0a.remote_resolution.v1")):
         raise ValueError("hook callgraph requires identity and resolution proofs")
-    identity = {field: records[0][field] for field in (
-        "run_id", "capability_id", "path_id", "deployment_mode")}
+    identity_fields = ("run_id", "capability_id", "path_id", "deployment_mode")
+    identity = {field: records[0][field] for field in identity_fields}
     if any(record.get(field) != value for record in records
            for field, value in identity.items()):
         raise ValueError("identity trace records disagree")
@@ -581,21 +606,27 @@ def derive_normalized_results(identity_derivation: dict[str, Any],
     """Purely derive collector-owned communication events and delivery latencies."""
     records = identity_derivation.get("records")
     identity_bytes = identity_derivation.get("bytes")
-    if (not isinstance(records, list) or not records or not isinstance(identity_bytes, bytes)
-            or identity_derivation.get("record_count") != len(records)
-            or identity_bytes != b"".join(_canonical_bytes(item, newline=True) for item in records)
-            or identity_derivation.get("content_sha256") != hashlib.sha256(identity_bytes).hexdigest()
-            or not isinstance(identity_derivation.get("source_set_sha256"), str)):
+    identity_derivation_not_regenerated = (
+        not isinstance(records, list) or not records or not isinstance(identity_bytes, bytes)
+        or identity_derivation.get("record_count") != len(records)
+        or identity_bytes != b"".join(_canonical_bytes(item, newline=True) for item in records)
+        or identity_derivation.get("content_sha256") != hashlib.sha256(identity_bytes).hexdigest()
+        or not isinstance(identity_derivation.get("source_set_sha256"), str)
+    )
+    if identity_derivation_not_regenerated:
         raise ValueError("normalized results require an exact regenerated identity derivation")
     if (_json_object(resolution_bytes) != resolution
             or resolution.get("schema") not in (
                 "mw_perf.p0a.resolution.v2", "mw_perf.p0a.remote_resolution.v1")):
         raise ValueError("normalized results require exact resolution bytes")
     hook_value = hook_derivation.get("value")
-    if (not isinstance(hook_value, dict) or hook_value.get("schema") != "mw_perf.p0a.hook_callgraph.v2"
-            or hook_derivation.get("bytes") != hook_bytes
-            or hook_bytes != _canonical_bytes(hook_value, newline=True)
-            or hook_derivation.get("content_sha256") != hashlib.sha256(hook_bytes).hexdigest()):
+    hook_bytes_not_regenerated = (
+        not isinstance(hook_value, dict) or hook_value.get("schema") != "mw_perf.p0a.hook_callgraph.v2"
+        or hook_derivation.get("bytes") != hook_bytes
+        or hook_bytes != _canonical_bytes(hook_value, newline=True)
+        or hook_derivation.get("content_sha256") != hashlib.sha256(hook_bytes).hexdigest()
+    )
+    if hook_bytes_not_regenerated:
         raise ValueError("normalized results require exact regenerated hook bytes")
     hook_inputs = hook_value.get("inputs")
     if (not isinstance(hook_inputs, dict)
@@ -604,7 +635,7 @@ def derive_normalized_results(identity_derivation: dict[str, Any],
                 "content_sha256": identity_derivation["content_sha256"],
                 "source_set_sha256": identity_derivation["source_set_sha256"],
                 "record_count": len(records),
-            }):
+    }):
         raise ValueError("normalized results hook input binding mismatch")
 
     identity_fields = ("run_id", "capability_id", "path_id", "deployment_mode", "stream_id",
@@ -616,12 +647,15 @@ def derive_normalized_results(identity_derivation: dict[str, Any],
     if any(resolution.get(field) != common_identity[field]
            for field in ("run_id", "capability_id", "path_id", "deployment_mode")):
         raise ValueError("normalized resolution identity mismatch")
-    if (not isinstance(common_identity["producer_pid"], int)
-            or isinstance(common_identity["producer_pid"], bool)
-            or common_identity["producer_pid"] <= 0
-            or not isinstance(common_identity["producer_start_time_ticks"], int)
-            or isinstance(common_identity["producer_start_time_ticks"], bool)
-            or common_identity["producer_start_time_ticks"] < 0):
+    normalized_producer_identity_malformed = (
+        not isinstance(common_identity["producer_pid"], int)
+        or isinstance(common_identity["producer_pid"], bool)
+        or common_identity["producer_pid"] <= 0
+        or not isinstance(common_identity["producer_start_time_ticks"], int)
+        or isinstance(common_identity["producer_start_time_ticks"], bool)
+        or common_identity["producer_start_time_ticks"] < 0
+    )
+    if normalized_producer_identity_malformed:
         raise ValueError("normalized producer identity is malformed")
 
     inputs = {
@@ -642,18 +676,24 @@ def derive_normalized_results(identity_derivation: dict[str, Any],
     delivery_by_key: dict[tuple[str, int, int, str, int], dict[str, Any]] = {}
     publishes: dict[tuple[str, int, int], tuple[int, int]] = {}
     for record in records:
-        if (not isinstance(record.get("writer_guid"), str)
-                or not isinstance(record.get("reader_guid"), str)
-                or record["writer_guid"] == "0" * 32 or record["reader_guid"] == "0" * 32
-                or any(re.fullmatch(r"[0-9a-f]{32}", record[field]) is None
-                       for field in ("writer_guid", "reader_guid"))):
+        normalized_guid_malformed = (
+            not isinstance(record.get("writer_guid"), str)
+            or not isinstance(record.get("reader_guid"), str)
+            or record["writer_guid"] == "0" * 32 or record["reader_guid"] == "0" * 32
+            or any(re.fullmatch(r"[0-9a-f]{32}", record[field]) is None
+                   for field in ("writer_guid", "reader_guid"))
+        )
+        if normalized_guid_malformed:
             raise ValueError("normalized GUID is malformed")
-        if (not isinstance(record.get("sequence_high"), int)
-                or isinstance(record.get("sequence_high"), bool)
-                or not -(1 << 31) <= record["sequence_high"] < (1 << 31)
-                or not isinstance(record.get("sequence_low"), int)
-                or isinstance(record.get("sequence_low"), bool)
-                or not 0 <= record["sequence_low"] < (1 << 32)):
+        normalized_sequence_malformed = (
+            not isinstance(record.get("sequence_high"), int)
+            or isinstance(record.get("sequence_high"), bool)
+            or not -(1 << 31) <= record["sequence_high"] < (1 << 31)
+            or not isinstance(record.get("sequence_low"), int)
+            or isinstance(record.get("sequence_low"), bool)
+            or not 0 <= record["sequence_low"] < (1 << 32)
+        )
+        if normalized_sequence_malformed:
             raise ValueError("normalized sequence is malformed")
         for field in required_times:
             value = record.get(field)
@@ -686,9 +726,9 @@ def derive_normalized_results(identity_derivation: dict[str, Any],
     for sample in sorted(publishes, key=sample_order):
         start, end = publishes[sample]
         comm_records.append({"schema": "mw_perf.comm_event.v2", **common,
-            "event_kind": "publish", "key_scope": "sample", "writer_guid": sample[0],
-            "sequence_high": sample[1], "sequence_low": sample[2], "reader_guid": None,
-            "callback_registration_id": None, "start_ns": start, "end_ns": end})
+                             "event_kind": "publish", "key_scope": "sample", "writer_guid": sample[0],
+                             "sequence_high": sample[1], "sequence_low": sample[2], "reader_guid": None,
+                             "callback_registration_id": None, "start_ns": start, "end_ns": end})
         deliveries = sorted((item for item in delivery_by_key if item[:3] == sample),
                             key=lambda item: (bytes.fromhex(item[3]), item[4]))
         ranked_events = []
@@ -704,23 +744,23 @@ def derive_normalized_results(identity_derivation: dict[str, Any],
             kind, scope, start_field, end_field = fields
             record = delivery_by_key[delivery]
             comm_records.append({"schema": "mw_perf.comm_event.v2", **common,
-                "event_kind": kind, "key_scope": scope, "writer_guid": delivery[0],
-                "sequence_high": delivery[1], "sequence_low": delivery[2],
-                "reader_guid": delivery[3],
-                "callback_registration_id": delivery[4] if kind == "callback" else None,
-                "start_ns": record[start_field], "end_ns": record[end_field]})
+                                 "event_kind": kind, "key_scope": scope, "writer_guid": delivery[0],
+                                 "sequence_high": delivery[1], "sequence_low": delivery[2],
+                                 "reader_guid": delivery[3],
+                                 "callback_registration_id": delivery[4] if kind == "callback" else None,
+                                 "start_ns": record[start_field], "end_ns": record[end_field]})
         for delivery in deliveries:
             record = delivery_by_key[delivery]
             latency = record["callback_start_ns"] - record["publish_start_ns"]
             if latency < 0 or latency > uint64_max:
                 raise ValueError("normalized latency is outside uint64")
             latency_records.append({"schema": "mw_perf.latency_sample.v2", **common,
-                "measurement": "publish_start_to_callback_start", "unit": "ns",
-                "writer_guid": delivery[0], "sequence_high": delivery[1],
-                "sequence_low": delivery[2], "reader_guid": delivery[3],
-                "callback_registration_id": delivery[4],
-                "publish_start_ns": record["publish_start_ns"],
-                "callback_start_ns": record["callback_start_ns"], "latency_ns": latency})
+                                    "measurement": "publish_start_to_callback_start", "unit": "ns",
+                                    "writer_guid": delivery[0], "sequence_high": delivery[1],
+                                    "sequence_low": delivery[2], "reader_guid": delivery[3],
+                                    "callback_registration_id": delivery[4],
+                                    "publish_start_ns": record["publish_start_ns"],
+                                    "callback_start_ns": record["callback_start_ns"], "latency_ns": latency})
     outputs = {}
     for name, output_records in (("comm_events", comm_records),
                                  ("latency_samples", latency_records)):
@@ -744,22 +784,28 @@ def derive_communication_latency(identity_derivation: dict[str, Any],
         raise ValueError("communication latency contract binding is malformed")
     records = identity_derivation.get("records")
     identity_bytes = identity_derivation.get("bytes")
-    if (not isinstance(records, list) or not records or not isinstance(identity_bytes, bytes)
-            or identity_derivation.get("record_count") != len(records)
-            or identity_bytes != b"".join(_canonical_bytes(item, newline=True) for item in records)
-            or identity_derivation.get("content_sha256") != hashlib.sha256(identity_bytes).hexdigest()
-            or re.fullmatch(digest_pattern,
-                            str(identity_derivation.get("source_set_sha256", ""))) is None):
+    identity_bytes_not_regenerated = (
+        not isinstance(records, list) or not records or not isinstance(identity_bytes, bytes)
+        or identity_derivation.get("record_count") != len(records)
+        or identity_bytes != b"".join(_canonical_bytes(item, newline=True) for item in records)
+        or identity_derivation.get("content_sha256") != hashlib.sha256(identity_bytes).hexdigest()
+        or re.fullmatch(digest_pattern,
+                        str(identity_derivation.get("source_set_sha256", ""))) is None
+    )
+    if identity_bytes_not_regenerated:
         raise ValueError("communication latency requires regenerated identity bytes")
     if (_json_object(resolution_bytes) != resolution
             or resolution.get("schema") not in (
                 "mw_perf.p0a.resolution.v2", "mw_perf.p0a.remote_resolution.v1")):
         raise ValueError("communication latency requires exact resolution bytes")
     hook_value = hook_derivation.get("value")
-    if (not isinstance(hook_value, dict)
-            or hook_derivation.get("bytes") != hook_bytes
-            or hook_bytes != _canonical_bytes(hook_value, newline=True)
-            or hook_derivation.get("content_sha256") != hashlib.sha256(hook_bytes).hexdigest()):
+    latency_hook_bytes_not_regenerated = (
+        not isinstance(hook_value, dict)
+        or hook_derivation.get("bytes") != hook_bytes
+        or hook_bytes != _canonical_bytes(hook_value, newline=True)
+        or hook_derivation.get("content_sha256") != hashlib.sha256(hook_bytes).hexdigest()
+    )
+    if latency_hook_bytes_not_regenerated:
         raise ValueError("communication latency requires regenerated hook bytes")
     expected_normalized = derive_normalized_results(
         identity_derivation, resolution, resolution_bytes, hook_derivation, hook_bytes)
@@ -767,16 +813,19 @@ def derive_communication_latency(identity_derivation: dict[str, Any],
         raise ValueError("communication latency normalized result set mismatch")
     for name in ("comm_events", "latency_samples"):
         supplied, expected = normalized.get(name), expected_normalized[name]
-        if (not isinstance(supplied, dict) or supplied.get("bytes") != expected["bytes"]
-                or supplied.get("records") != expected["records"]
-                or supplied.get("content_sha256") != expected["content_sha256"]
-                or supplied.get("record_count") != expected["record_count"]):
+        normalized_bytes_mismatch = (
+            not isinstance(supplied, dict) or supplied.get("bytes") != expected["bytes"]
+            or supplied.get("records") != expected["records"]
+            or supplied.get("content_sha256") != expected["content_sha256"]
+            or supplied.get("record_count") != expected["record_count"]
+        )
+        if normalized_bytes_mismatch:
             raise ValueError("communication latency normalized bytes mismatch")
     latency = normalized["latency_samples"]
     latency_bytes, latency_records = latency["bytes"], latency["records"]
     if (not latency_records
             or latency_bytes != b"".join(_canonical_bytes(item, newline=True)
-                                        for item in latency_records)
+                                         for item in latency_records)
             or hashlib.sha256(latency_bytes).hexdigest() != latency["content_sha256"]):
         raise ValueError("communication latency sample bytes are not canonical")
 
@@ -792,16 +841,18 @@ def derive_communication_latency(identity_derivation: dict[str, Any],
     uint64_max = (1 << 64) - 1
     keys: list[dict[str, Any]] = []
     for identity_record, sample in zip(records, latency_records):
-        key = {field: sample.get(field) for field in (
-            "writer_guid", "sequence_high", "sequence_low", "reader_guid",
-            "callback_registration_id")}
+        sample_key_fields = ("writer_guid", "sequence_high", "sequence_low", "reader_guid", "callback_registration_id")
+        key = {field: sample.get(field) for field in sample_key_fields}
         if any(identity_record.get(field) != value for field, value in key.items()):
             raise ValueError("communication latency sample set differs from identity")
-        if (sample.get("measurement") != "publish_start_to_callback_start"
-                or sample.get("unit") != "ns"
-                or sample.get("clock_domain") != "producer_monotonic"
-                or sample.get("latency_ns") != sample.get("callback_start_ns")
-                    - sample.get("publish_start_ns")):
+        boundary_arithmetic_mismatch = (
+            sample.get("measurement") != "publish_start_to_callback_start"
+            or sample.get("unit") != "ns"
+            or sample.get("clock_domain") != "producer_monotonic"
+            or sample.get("latency_ns") != sample.get("callback_start_ns")
+            - sample.get("publish_start_ns")
+        )
+        if boundary_arithmetic_mismatch:
             raise ValueError("communication latency boundary arithmetic mismatch")
         for field in ("publish_start_ns", "callback_start_ns", "latency_ns"):
             number = sample.get(field)
@@ -819,19 +870,22 @@ def derive_communication_latency(identity_derivation: dict[str, Any],
     delivery_set, hook_inputs = hook_value.get("delivery_set"), hook_value.get("inputs")
     key_fields = ["writer_guid", "sequence_high", "sequence_low", "reader_guid",
                   "callback_registration_id"]
-    if (not isinstance(delivery_set, dict) or delivery_set.get("key_fields") != key_fields
-            or delivery_set.get("count") != len(ordered_keys)
-            or delivery_set.get("sha256") != delivery_hash
-            or hook_derivation.get("delivery_set_sha256") != delivery_hash
-            or hook_value.get("zero_loss_and_exclusion_counters") is not True
-            or not isinstance(hook_inputs, dict)
-            or hook_inputs.get("registration_contract_sha256") != registration_contract_sha256
-            or hook_inputs.get("resolution", {}).get("content_sha256") != hashlib.sha256(
-                resolution_bytes).hexdigest()
-            or hook_inputs.get("identity_trace") != {
-                "content_sha256": identity_derivation["content_sha256"],
-                "source_set_sha256": identity_derivation["source_set_sha256"],
-                "record_count": len(records)}):
+    hook_binding_or_delivery_mismatch = (
+        not isinstance(delivery_set, dict) or delivery_set.get("key_fields") != key_fields
+        or delivery_set.get("count") != len(ordered_keys)
+        or delivery_set.get("sha256") != delivery_hash
+        or hook_derivation.get("delivery_set_sha256") != delivery_hash
+        or hook_value.get("zero_loss_and_exclusion_counters") is not True
+        or not isinstance(hook_inputs, dict)
+        or hook_inputs.get("registration_contract_sha256") != registration_contract_sha256
+        or hook_inputs.get("resolution", {}).get("content_sha256") != hashlib.sha256(
+            resolution_bytes).hexdigest()
+        or hook_inputs.get("identity_trace") != {
+            "content_sha256": identity_derivation["content_sha256"],
+            "source_set_sha256": identity_derivation["source_set_sha256"],
+            "record_count": len(records)}
+    )
+    if hook_binding_or_delivery_mismatch:
         raise ValueError("communication latency hook binding or delivery set mismatch")
     value = {
         "schema": "mw_perf.communication_latency.v2", **common_identity,
@@ -845,23 +899,23 @@ def derive_communication_latency(identity_derivation: dict[str, Any],
             "hook_callgraph": {"content_sha256": hashlib.sha256(hook_bytes).hexdigest(),
                                "delivery_set_sha256": delivery_hash},
             "latency_samples": {"relative_path": "normalized/latency_samples.jsonl",
-                "schema_version": "mw_perf.latency_sample.v2",
-                "content_sha256": hashlib.sha256(latency_bytes).hexdigest(),
-                "record_count": len(latency_records)}},
+                                "schema_version": "mw_perf.latency_sample.v2",
+                                "content_sha256": hashlib.sha256(latency_bytes).hexdigest(),
+                                "record_count": len(latency_records)}},
         "metric": {"measurement": "publish_start_to_callback_start",
-            "start_boundary": "publish_write.start",
-            "end_boundary": "final_callback_invocation.start",
-            "formula": "callback_start_ns-publish_start_ns", "unit": "ns",
-            "clock_domain": "producer_monotonic"},
+                   "start_boundary": "publish_write.start",
+                   "end_boundary": "final_callback_invocation.start",
+                   "formula": "callback_start_ns-publish_start_ns", "unit": "ns",
+                   "clock_domain": "producer_monotonic"},
         "sample_set": {"coverage": "successful_exact_deliveries_only",
-            "key_fields": key_fields, "count": len(ordered_keys), "sha256": delivery_hash},
+                       "key_fields": key_fields, "count": len(ordered_keys), "sha256": delivery_hash},
         "quality": {"nonempty": True, "unique_delivery_keys": True,
-            "input_bindings_verified": True, "boundary_arithmetic_verified": True,
-            "single_clock_domain": True, "sample_set_equals_identity_delivery_set": True,
-            "zero_trace_loss_and_exclusion_counters": True},
+                    "input_bindings_verified": True, "boundary_arithmetic_verified": True,
+                    "single_clock_domain": True, "sample_set_equals_identity_delivery_set": True,
+                    "zero_trace_loss_and_exclusion_counters": True},
         "support": {"level": "candidate_run_only", "aggregation": "none",
-            "delivery_claim": "none", "performance_claim": "none",
-            "metric_availability": "unsupported", "valid_for_comparison": False},
+                    "delivery_claim": "none", "performance_claim": "none",
+                    "metric_availability": "unsupported", "valid_for_comparison": False},
         "conclusion_scope": "run_scoped_metric_artifact_integrity", "conclusion": "pass"}
     data = _canonical_bytes(value, newline=True)
     return {"value": value, "bytes": data,
@@ -870,6 +924,10 @@ def derive_communication_latency(identity_derivation: dict[str, Any],
             "latency_samples_record_count": len(latency_records),
             "sample_set_sha256": delivery_hash, "sample_set_count": len(ordered_keys),
             "record_count": 1}
+
+
+_STREAM_IDENTITY_FIELDS = ("run_id", "capability_id", "path_id", "deployment_mode", "stream_id", "producer_pid",
+                           "producer_start_time_ticks")
 
 
 def derive_communication_delivery(identity_derivation: dict[str, Any],
@@ -890,11 +948,14 @@ def derive_communication_delivery(identity_derivation: dict[str, Any],
     expected_latency = derive_communication_latency(
         identity_derivation, resolution, resolution_bytes, hook_derivation, hook_bytes,
         normalized, registration_contract_sha256=registration_contract_sha256)
-    if (not isinstance(communication_latency, dict)
-            or communication_latency.get("value") != expected_latency["value"]
-            or communication_latency.get("bytes") != expected_latency["bytes"]
-            or communication_latency.get("content_sha256") != expected_latency["content_sha256"]
-            or communication_latency.get("sample_set_sha256") != expected_latency["sample_set_sha256"]):
+    latency_capability_mismatch = (
+        not isinstance(communication_latency, dict)
+        or communication_latency.get("value") != expected_latency["value"]
+        or communication_latency.get("bytes") != expected_latency["bytes"]
+        or communication_latency.get("content_sha256") != expected_latency["content_sha256"]
+        or communication_latency.get("sample_set_sha256") != expected_latency["sample_set_sha256"]
+    )
+    if latency_capability_mismatch:
         raise ValueError("communication delivery latency capability mismatch")
 
     records = identity_derivation.get("records")
@@ -908,11 +969,14 @@ def derive_communication_delivery(identity_derivation: dict[str, Any],
 
     def checked_sample_key(item: dict[str, Any]) -> tuple[bytes, int, int]:
         writer, high, low = item.get("writer_guid"), item.get("sequence_high"), item.get("sequence_low")
-        if (not isinstance(writer, str) or re.fullmatch(r"[0-9a-f]{32}", writer) is None
-                or writer == "0" * 32 or not isinstance(high, int) or isinstance(high, bool)
-                or not -(1 << 31) <= high < (1 << 31)
-                or not isinstance(low, int) or isinstance(low, bool) or not 0 <= low < (1 << 32)
-                or (high == -1 and low == 0)):
+        malformed_sample_key = (
+            not isinstance(writer, str) or re.fullmatch(r"[0-9a-f]{32}", writer) is None
+            or writer == "0" * 32 or not isinstance(high, int) or isinstance(high, bool)
+            or not -(1 << 31) <= high < (1 << 31)
+            or not isinstance(low, int) or isinstance(low, bool) or not 0 <= low < (1 << 32)
+            or (high == -1 and low == 0)
+        )
+        if malformed_sample_key:
             raise ValueError("communication delivery SampleKey is malformed")
         return bytes.fromhex(writer), high, low
 
@@ -939,23 +1003,29 @@ def derive_communication_delivery(identity_derivation: dict[str, Any],
     receive_keys = [checked_delivery_key(item) for item in receives]
     dispatch_keys = [checked_delivery_key(item) for item in dispatches]
     callback_keys = [checked_callback_key(item) for item in callback_events]
-    if (publish_keys != sorted(publish_keys) or receive_keys != sorted(receive_keys)
-            or dispatch_keys != sorted(dispatch_keys) or callback_keys != sorted(callback_keys)):
+    raw_stage_order_not_monotonic = (
+        publish_keys != sorted(publish_keys) or receive_keys != sorted(receive_keys)
+        or dispatch_keys != sorted(dispatch_keys) or callback_keys != sorted(callback_keys)
+    )
+    if raw_stage_order_not_monotonic:
         raise ValueError("communication delivery raw per-stage order is not monotonic")
     if any(item.get("status") != 0 for item in stage_events + callback_events):
         raise ValueError("communication delivery requires zero status")
 
     expected_count = frozen_expectations["publish_count"]
-    if not all(len(items) == expected_count for items in (
-            publish_keys, receive_keys, dispatch_keys, callback_keys, records)):
+    key_sets = (publish_keys, receive_keys, dispatch_keys, callback_keys, records)
+    if not all(len(items) == expected_count for items in key_sets):
         raise ValueError("communication delivery event count mismatch")
     sample_set, receive_set = set(publish_keys), set(receive_keys)
     dispatch_set = set(dispatch_keys)
     callback_delivery_set = {key[:4] for key in callback_keys}
-    if (len(sample_set) != expected_count or len(receive_set) != expected_count
-            or len(set(callback_keys)) != expected_count
-            or receive_set != dispatch_set or receive_set != callback_delivery_set
-            or {key[:3] for key in receive_set} != sample_set):
+    exact_set_equality_failed = (
+        len(sample_set) != expected_count or len(receive_set) != expected_count
+        or len(set(callback_keys)) != expected_count
+        or receive_set != dispatch_set or receive_set != callback_delivery_set
+        or {key[:3] for key in receive_set} != sample_set
+    )
+    if exact_set_equality_failed:
         raise ValueError("communication delivery exact set equality failed")
     readers_by_sample: dict[tuple[bytes, int, int], set[bytes]] = {}
     for key in receive_set:
@@ -969,9 +1039,12 @@ def derive_communication_delivery(identity_derivation: dict[str, Any],
     latency = normalized.get("latency_samples", {})
     comm_records = comm.get("records") if isinstance(comm, dict) else None
     latency_records = latency.get("records") if isinstance(latency, dict) else None
-    if (identity_keys != callback_keys or not isinstance(comm_records, list)
-            or not isinstance(latency_records, list)
-            or [checked_callback_key(item) for item in latency_records] != callback_keys):
+    normalized_or_identity_set_mismatch = (
+        identity_keys != callback_keys or not isinstance(comm_records, list)
+        or not isinstance(latency_records, list)
+        or [checked_callback_key(item) for item in latency_records] != callback_keys
+    )
+    if normalized_or_identity_set_mismatch:
         raise ValueError("communication delivery normalized or identity set mismatch")
     comm_counts = {kind: sum(item.get("event_kind") == kind for item in comm_records)
                    for kind in ("publish", "receive", "dispatch", "callback")}
@@ -981,8 +1054,8 @@ def derive_communication_delivery(identity_derivation: dict[str, Any],
     sample_values = [{"writer_guid": key[0].hex(), "sequence_high": key[1],
                       "sequence_low": key[2]} for key in sorted(sample_set)]
     delivery_values = [{"writer_guid": key[0].hex(), "sequence_high": key[1],
-        "sequence_low": key[2], "reader_guid": key[3].hex(),
-        "callback_registration_id": key[4]} for key in callback_keys]
+                        "sequence_low": key[2], "reader_guid": key[3].hex(),
+                        "callback_registration_id": key[4]} for key in callback_keys]
     sample_hash = hashlib.sha256(_canonical_bytes(sample_values)).hexdigest()
     delivery_hash = hashlib.sha256(_canonical_bytes(delivery_values)).hexdigest()
     hook_value = hook_derivation["value"]
@@ -990,9 +1063,7 @@ def derive_communication_delivery(identity_derivation: dict[str, Any],
             or delivery_hash != hook_value.get("delivery_set", {}).get("sha256")
             or delivery_hash != communication_latency.get("sample_set_sha256")):
         raise ValueError("communication delivery upstream delivery-set hash mismatch")
-    identity = {field: records[0][field] for field in (
-        "run_id", "capability_id", "path_id", "deployment_mode", "stream_id",
-        "producer_pid", "producer_start_time_ticks")}
+    identity = {field: records[0][field] for field in _STREAM_IDENTITY_FIELDS}
     loss_fields = ("dropped", "invalid_identity", "unsupported_async",
                    "missing_registration", "unsupported_multi_handler")
     if any(trace_result.get(field) != 0 for field in loss_fields):
@@ -1005,30 +1076,30 @@ def derive_communication_delivery(identity_derivation: dict[str, Any],
             "raw_source_set_sha256": identity_derivation["source_set_sha256"],
             "resolution_content_sha256": hashlib.sha256(resolution_bytes).hexdigest(),
             "identity_trace": {"content_sha256": identity_derivation["content_sha256"],
-                "source_set_sha256": identity_derivation["source_set_sha256"],
-                "record_count": len(records)},
+                               "source_set_sha256": identity_derivation["source_set_sha256"],
+                               "record_count": len(records)},
             "hook_callgraph": {"content_sha256": hashlib.sha256(hook_bytes).hexdigest(),
-                "delivery_set_sha256": delivery_hash},
+                               "delivery_set_sha256": delivery_hash},
             "comm_events": {"content_sha256": comm["content_sha256"],
-                "record_count": comm["record_count"]},
+                            "record_count": comm["record_count"]},
             "latency_samples": {"content_sha256": latency["content_sha256"],
-                "record_count": latency["record_count"]},
+                                "record_count": latency["record_count"]},
             "communication_latency": {"content_sha256": communication_latency["content_sha256"],
-                "sample_set_sha256": communication_latency["sample_set_sha256"]}},
+                                      "sample_set_sha256": communication_latency["sample_set_sha256"]}},
         "expectations": frozen_expectations,
         "observed": {**comm_counts, "unique_sample_keys": len(sample_set),
-            "unique_delivery_keys": len(receive_set),
-            "distinct_reader_guids": len({key[3] for key in receive_set}),
-            "sample_set": {"count": len(sample_values), "sha256": sample_hash},
-            "delivery_set": {"count": len(delivery_values), "sha256": delivery_hash}},
+                     "unique_delivery_keys": len(receive_set),
+                     "distinct_reader_guids": len({key[3] for key in receive_set}),
+                     "sample_set": {"count": len(sample_values), "sha256": sample_hash},
+                     "delivery_set": {"count": len(delivery_values), "sha256": delivery_hash}},
         "correctness": {"complete_stage_set_equality": True,
-            "complete_callback_set_equality": True, "unique_identities": True,
-            "exactly_one_reader_per_sample": True,
-            "publish_raw_order_monotonic": True, "receive_raw_order_monotonic": True,
-            "dispatch_raw_order_monotonic": True,
-            "callback_completion_record_order_monotonic": True,
-            "missing_count": 0, "duplicate_count": 0, "out_of_order_count": 0,
-            "nonzero_status_count": 0, "trace_loss_and_exclusions_count": 0},
+                        "complete_callback_set_equality": True, "unique_identities": True,
+                        "exactly_one_reader_per_sample": True,
+                        "publish_raw_order_monotonic": True, "receive_raw_order_monotonic": True,
+                        "dispatch_raw_order_monotonic": True,
+                        "callback_completion_record_order_monotonic": True,
+                        "missing_count": 0, "duplicate_count": 0, "out_of_order_count": 0,
+                        "nonzero_status_count": 0, "trace_loss_and_exclusions_count": 0},
         "scope": "transport_identity_events_only", "payload_ordinal_claim": "none",
         "callback_order_basis": "exact_record_submission_at_callback_exit",
         "callback_entry_order_claim": "none",
@@ -1060,30 +1131,35 @@ def derive_trace_quality(identity_derivation: dict[str, Any],
     identity_bytes = identity_derivation.get("bytes")
     source_set = identity_derivation.get("source_set")
     source_hash = identity_derivation.get("source_set_sha256")
-    if (not isinstance(records, list) or not records or not isinstance(identity_bytes, bytes)
-            or identity_derivation.get("record_count") != len(records)
-            or identity_bytes != b"".join(_canonical_bytes(item, newline=True) for item in records)
-            or identity_derivation.get("content_sha256") != hashlib.sha256(identity_bytes).hexdigest()
-            or not isinstance(source_set, list)
-            or source_hash != hashlib.sha256(_canonical_bytes(source_set)).hexdigest()
-            or any(not isinstance(item, dict) or set(item) != {
-                "relative_filename", "raw_sha256", "record_count"}
-                for item in source_set)):
+    raw_source_binding_stale = (
+        not isinstance(records, list) or not records or not isinstance(identity_bytes, bytes)
+        or identity_derivation.get("record_count") != len(records)
+        or identity_bytes != b"".join(_canonical_bytes(item, newline=True) for item in records)
+        or identity_derivation.get("content_sha256") != hashlib.sha256(identity_bytes).hexdigest()
+        or not isinstance(source_set, list)
+        or source_hash != hashlib.sha256(_canonical_bytes(source_set)).hexdigest()
+        or any(not isinstance(item, dict) or set(item) != {
+            "relative_filename", "raw_sha256", "record_count"}
+            for item in source_set)
+    )
+    if raw_source_binding_stale:
         raise ValueError("trace quality raw source binding is stale")
 
     delivery_value = communication_delivery.get("value")
     delivery_bytes = communication_delivery.get("bytes")
-    if (not isinstance(delivery_value, dict) or not isinstance(delivery_bytes, bytes)
-            or delivery_bytes != _canonical_bytes(delivery_value, newline=True)
-            or communication_delivery.get("content_sha256") != hashlib.sha256(
-                delivery_bytes).hexdigest()
-            or communication_delivery.get("record_count") != 1
-            or delivery_value.get("schema") != "mw_perf.communication_delivery.v2"
-            or delivery_value.get("inputs", {}).get(
-                "registration_contract_sha256") != registration_contract_sha256
-            or delivery_value.get("inputs", {}).get("raw_source_set_sha256") != source_hash):
+    delivery_artifact_binding_stale = (
+        not isinstance(delivery_value, dict) or not isinstance(delivery_bytes, bytes)
+        or delivery_bytes != _canonical_bytes(delivery_value, newline=True)
+        or communication_delivery.get("content_sha256") != hashlib.sha256(
+            delivery_bytes).hexdigest()
+        or communication_delivery.get("record_count") != 1
+        or delivery_value.get("schema") != "mw_perf.communication_delivery.v2"
+        or delivery_value.get("inputs", {}).get(
+            "registration_contract_sha256") != registration_contract_sha256
+        or delivery_value.get("inputs", {}).get("raw_source_set_sha256") != source_hash
+    )
+    if delivery_artifact_binding_stale:
         raise ValueError("trace quality delivery artifact binding is stale")
-    assert isinstance(delivery_value, dict)
 
     trace_result = identity_derivation.get("trace_result")
     facts = trace_result.get("trace_quality_facts") if isinstance(trace_result, dict) else None
@@ -1091,7 +1167,8 @@ def derive_trace_quality(identity_derivation: dict[str, Any],
             "trace_mode", "sampling_algorithm", "sampling_permyriad",
             "topology_generation", "topology_sha256", "stage", "exact"}:
         raise ValueError("trace quality validated raw facts are unavailable")
-    assert isinstance(trace_result, dict)
+    if not isinstance(trace_result, dict):
+        raise RuntimeError("trace quality facts were read from a non-object trace result")
     stage, exact = facts.get("stage"), facts.get("exact")
     stage_fields = ("dropped_before", "dropped_after", "invalid_identity",
                     "unsupported_async", "export_discarded", "pending",
@@ -1099,23 +1176,30 @@ def derive_trace_quality(identity_derivation: dict[str, Any],
     exact_fields = ("record_count", "dropped", "invalid_identity",
                     "missing_registration", "unsupported_async",
                     "unsupported_multi_handler", "pending", "io_error")
-    if (not isinstance(stage, dict) or set(stage) != set(stage_fields)
-            or not isinstance(exact, dict) or set(exact) != set(exact_fields)
-            or facts["trace_mode"] != "full" or facts["sampling_algorithm"] != 0
-            or facts["sampling_permyriad"] != 10000
-            or not isinstance(facts["topology_generation"], str)
-            or not facts["topology_generation"]
-            or re.fullmatch(r"[0-9a-f]{64}", str(facts["topology_sha256"])) is None):
+    mode_sampling_or_topology_invalid = (
+        not isinstance(stage, dict) or set(stage) != set(stage_fields)
+        or not isinstance(exact, dict) or set(exact) != set(exact_fields)
+        or facts["trace_mode"] != "full" or facts["sampling_algorithm"] != 0
+        or facts["sampling_permyriad"] != 10000
+        or not isinstance(facts["topology_generation"], str)
+        or not facts["topology_generation"]
+        or re.fullmatch(r"[0-9a-f]{64}", str(facts["topology_sha256"])) is None
+    )
+    if mode_sampling_or_topology_invalid:
         raise ValueError("trace quality mode, sampling, or topology is invalid")
-    assert isinstance(stage, dict) and isinstance(exact, dict)
+    if not isinstance(stage, dict) or not isinstance(exact, dict):
+        raise RuntimeError("validated trace quality stage or exact facts are not objects")
     numeric_stage = stage_fields[:-2] + ("exported",)
     numeric_exact = exact_fields[:-1]
-    if (any(not isinstance(stage[field], int) or isinstance(stage[field], bool)
+    trace_quality_counters_malformed = (
+        any(not isinstance(stage[field], int) or isinstance(stage[field], bool)
             or stage[field] < 0 for field in numeric_stage)
-            or any(not isinstance(exact[field], int) or isinstance(exact[field], bool)
-                   or exact[field] < 0 for field in numeric_exact)
-            or not isinstance(stage["io_error"], bool)
-            or not isinstance(exact["io_error"], bool)):
+        or any(not isinstance(exact[field], int) or isinstance(exact[field], bool)
+               or exact[field] < 0 for field in numeric_exact)
+        or not isinstance(stage["io_error"], bool)
+        or not isinstance(exact["io_error"], bool)
+    )
+    if trace_quality_counters_malformed:
         raise ValueError("trace quality counters are malformed")
 
     stage_events = trace_result.get("raw_stage_events")
@@ -1143,23 +1227,24 @@ def derive_trace_quality(identity_derivation: dict[str, Any],
     sample_count, delivery_count = len(sample_keys), len(delivery_keys)
     stage_nonzero_status = sum(item.get("status") != 0 for item in stage_events)
     exact_nonzero_status = sum(item.get("status") != 0 for item in callback_events)
-    if (any(stage[field] != 0 for field in zero_stage) or stage["io_error"]
-            or any(exact[field] != 0 for field in zero_exact) or exact["io_error"]
-            or stage_nonzero_status != 0 or exact_nonzero_status != 0
-            or stage["exported"] != stage_exported or exact["record_count"] != exact_exported
-            or trace_result.get("stage_record_count") != stage_exported
-            or trace_result.get("record_count") != exact_exported
-            or len(publishes) != sample_count or len(receives) != delivery_count
-            or len(dispatches) != delivery_count or len(callback_events) != delivery_count
-            or dispatch_keys != delivery_keys or callback_delivery_keys != delivery_keys
-            or {key[:3] for key in delivery_keys} != sample_keys
-            or delivery_value.get("observed", {}).get("unique_sample_keys") != sample_count
-            or delivery_value.get("observed", {}).get("unique_delivery_keys") != delivery_count):
+    loss_counter_or_correlation_failed = (
+        any(stage[field] != 0 for field in zero_stage) or stage["io_error"]
+        or any(exact[field] != 0 for field in zero_exact) or exact["io_error"]
+        or stage_nonzero_status != 0 or exact_nonzero_status != 0
+        or stage["exported"] != stage_exported or exact["record_count"] != exact_exported
+        or trace_result.get("stage_record_count") != stage_exported
+        or trace_result.get("record_count") != exact_exported
+        or len(publishes) != sample_count or len(receives) != delivery_count
+        or len(dispatches) != delivery_count or len(callback_events) != delivery_count
+        or dispatch_keys != delivery_keys or callback_delivery_keys != delivery_keys
+        or {key[:3] for key in delivery_keys} != sample_keys
+        or delivery_value.get("observed", {}).get("unique_sample_keys") != sample_count
+        or delivery_value.get("observed", {}).get("unique_delivery_keys") != delivery_count
+    )
+    if loss_counter_or_correlation_failed:
         raise ValueError("trace quality loss, counter, or correlation fact failed")
 
-    identity = {field: records[0][field] for field in (
-        "run_id", "capability_id", "path_id", "deployment_mode", "stream_id",
-        "producer_pid", "producer_start_time_ticks")}
+    identity = {field: records[0][field] for field in _STREAM_IDENTITY_FIELDS}
     if any(record.get(field) != value for record in records
            for field, value in identity.items()):
         raise ValueError("trace quality run identity mismatch")
@@ -1171,38 +1256,38 @@ def derive_trace_quality(identity_derivation: dict[str, Any],
                    else "mw_perf.trace_quality.v1"), **identity,
         "producer": "mw_perf_collect", "finalized": True,
         "registration_contract": {"version": registration_contract_version,
-            "sha256": registration_contract_sha256},
+                                  "sha256": registration_contract_sha256},
         "raw_source_set": {"sha256": source_hash, "file_count": len(source_set),
-            "record_count": sum(item["record_count"] for item in source_set)},
+                           "record_count": sum(item["record_count"] for item in source_set)},
         "topology": {"generation": facts["topology_generation"],
-            "sha256": facts["topology_sha256"]},
+                     "sha256": facts["topology_sha256"]},
         "trace_configuration": {"mode": "full", "sampling_algorithm": 0,
-            "sampling_permyriad": 10000},
+                                "sampling_permyriad": 10000},
         "upstream_delivery": {"content_sha256": communication_delivery["content_sha256"],
-            "record_count": 1, "schema_version": "mw_perf.communication_delivery.v2"},
+                              "record_count": 1, "schema_version": "mw_perf.communication_delivery.v2"},
         "reconciliation": {"stage_accepted": stage_exported,
-            "stage_eligible": stage_exported, "stage_exported": stage_exported,
-            "exact_accepted": exact_exported, "exact_eligible": exact_exported,
-            "exact_exported": exact_exported},
+                           "stage_eligible": stage_exported, "stage_exported": stage_exported,
+                           "exact_accepted": exact_exported, "exact_eligible": exact_exported,
+                           "exact_exported": exact_exported},
         "counts": {"stage_records": stage_exported, "exact_records": exact_exported,
-            "publish": len(publishes), "receive": len(receives), "dispatch": len(dispatches),
-            "callback": len(callback_events), "unique_sample_keys": sample_count,
-            "unique_delivery_keys": delivery_count},
+                   "publish": len(publishes), "receive": len(receives), "dispatch": len(dispatches),
+                   "callback": len(callback_events), "unique_sample_keys": sample_count,
+                   "unique_delivery_keys": delivery_count},
         "counters": {"stage": stage, "exact": exact,
-            "stage_nonzero_status": stage_nonzero_status,
-            "exact_nonzero_status": exact_nonzero_status},
+                     "stage_nonzero_status": stage_nonzero_status,
+                     "exact_nonzero_status": exact_nonzero_status},
         "key_coverage": {"sample_key_fields": ["writer_guid", "sequence_high", "sequence_low"],
-            "delivery_key_fields": ["writer_guid", "sequence_high", "sequence_low",
-                                    "reader_guid", "callback_registration_id"],
-            "sample_set_sha256": sample_hash, "delivery_set_sha256": delivery_hash,
-            "complete_stage_and_exact_set_equality": True},
+                         "delivery_key_fields": ["writer_guid", "sequence_high", "sequence_low",
+                                                 "reader_guid", "callback_registration_id"],
+                         "sample_set_sha256": sample_hash, "delivery_set_sha256": delivery_hash,
+                         "complete_stage_and_exact_set_equality": True},
         "loss_accounting": {"sampling_exclusion_count": 0, "trace_loss_count": 0,
-            "sampling_exclusion_distinct_from_trace_loss": True,
-            "zero_loss_exclusion_status_pending_and_io": True},
+                            "sampling_exclusion_distinct_from_trace_loss": True,
+                            "zero_loss_exclusion_status_pending_and_io": True},
         "support": {"level": ("remote_candidate_run_only"
-                                if registration_contract_version == "mw_perf.p0a_ohos_remote_contract.v1"
-                                else "candidate_run_only"), "formal_p0a_completion": False,
-            "failure_code": "P0A_ARTIFACT"},
+                              if registration_contract_version == "mw_perf.p0a_ohos_remote_contract.v1"
+                              else "candidate_run_only"), "formal_p0a_completion": False,
+                    "failure_code": "P0A_ARTIFACT"},
         "conclusion_scope": ("run_scoped_remote_trace_quality_artifact_integrity"
                              if registration_contract_version == "mw_perf.p0a_ohos_remote_contract.v1"
                              else "run_scoped_trace_quality_artifact_integrity"),
@@ -1226,7 +1311,8 @@ def _canonical_bytes(value: Any, *, newline: bool = False) -> bytes:
 def scan_directory_fd(dirfd: int) -> dict[str, bytes]:
     files: dict[str, bytes] = {}
     for name in sorted(os.listdir(dirfd), key=lambda item: item.encode("utf-8")):
-        if not name or name in (".", "..") or "/" in name or name.endswith(".part"):
+        unsafe_dds_trace_filename = not name or name in (".", "..") or "/" in name or name.endswith(".part")
+        if unsafe_dds_trace_filename:
             raise ValueError("unsafe DDS trace filename")
         info = os.stat(name, dir_fd=dirfd, follow_symlinks=False)
         if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
@@ -1244,7 +1330,8 @@ def scan_directory_fd(dirfd: int) -> dict[str, bytes]:
                     or any(getattr(before, field) != getattr(info, field) for field in compared)):
                 raise OSError("DDS trace entry changed before open")
             chunks: list[bytes] = []
-            while chunk := os.read(fd, 1024 * 1024): chunks.append(chunk)
+            for chunk in iter(lambda: os.read(fd, 1024 * 1024), b""):
+                chunks.append(chunk)
             after = os.fstat(fd)
             if ((before.st_dev, before.st_ino, before.st_size, before.st_mtime_ns)
                     != (after.st_dev, after.st_ino, after.st_size, after.st_mtime_ns)):
@@ -1272,11 +1359,14 @@ def write_directory_finalization(dirfd: int, identity: dict[str, str], files: li
                  | getattr(os, "O_NOFOLLOW", 0), 0o600, dir_fd=dirfd)
     try:
         view = memoryview(data)
-        while view: view = view[os.write(fd, view):]
+        while view:
+            view = view[os.write(fd, view):]
         os.fsync(fd)
     except BaseException:
-        try: os.unlink(temporary, dir_fd=dirfd)
-        except OSError: pass
+        try:
+            os.unlink(temporary, dir_fd=dirfd)
+        except OSError:
+            pass
         raise
     finally:
         os.close(fd)

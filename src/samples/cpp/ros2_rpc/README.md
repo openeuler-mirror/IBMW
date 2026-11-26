@@ -13,11 +13,11 @@ An RPC example using the ROS2 srv protocol with synchronous interfaces and a loc
 
 Core code:
 - [example_ros2/srv/RosTestRpc.srv](../../../schema/ros2/example_ros2/srv/RosTestRpc.srv)
-- [normal_rpc_sync_client_module.cc](./managed/normal_rpc_sync_client_module/normal_rpc_sync_client_module.cc)
-- [normal_rpc_sync_server_module.cc](./managed/normal_rpc_sync_server_module/normal_rpc_sync_server_module.cc)
-- [service.cc](./managed/normal_rpc_sync_server_module/service.cc)
-- [ros2_rpc_client_pkg/pkg_main.cc](./package/ros2_rpc_client_pkg/pkg_main.cc)
-- [ros2_rpc_server_pkg/pkg_main.cc](./package/ros2_rpc_server_pkg/pkg_main.cc)
+- [normal_rpc_sync_client_module.cpp](./managed/normal_rpc_sync_client_module/normal_rpc_sync_client_module.cpp)
+- [normal_rpc_sync_server_module.cpp](./managed/normal_rpc_sync_server_module/normal_rpc_sync_server_module.cpp)
+- [service.cpp](./managed/normal_rpc_sync_server_module/service.cpp)
+- [ros2_rpc_client_pkg/pkg_main.cpp](./package/ros2_rpc_client_pkg/pkg_main.cpp)
+- [ros2_rpc_server_pkg/pkg_main.cpp](./package/ros2_rpc_server_pkg/pkg_main.cpp)
 
 
 Configuration file:
@@ -61,11 +61,11 @@ An RPC example using the ROS2 srv protocol with asynchronous interfaces and a lo
 
 Core code:
 - [example_ros2/srv/RosTestRpc.srv](../../../schema/ros2/example_ros2/srv/RosTestRpc.srv)
-- [normal_rpc_async_client_module.cc](./managed/normal_rpc_async_client_module/normal_rpc_async_client_module.cc)
-- [normal_rpc_async_server_module.cc](./managed/normal_rpc_async_server_module/normal_rpc_async_server_module.cc)
-- [service.cc](./managed/normal_rpc_async_server_module/service.cc)
-- [ros2_rpc_client_pkg/pkg_main.cc](./package/ros2_rpc_client_pkg/pkg_main.cc)
-- [ros2_rpc_server_pkg/pkg_main.cc](./package/ros2_rpc_server_pkg/pkg_main.cc)
+- [normal_rpc_async_client_module.cpp](./managed/normal_rpc_async_client_module/normal_rpc_async_client_module.cpp)
+- [normal_rpc_async_server_module.cpp](./managed/normal_rpc_async_server_module/normal_rpc_async_server_module.cpp)
+- [service.cpp](./managed/normal_rpc_async_server_module/service.cpp)
+- [ros2_rpc_client_pkg/pkg_main.cpp](./package/ros2_rpc_client_pkg/pkg_main.cpp)
+- [ros2_rpc_server_pkg/pkg_main.cpp](./package/ros2_rpc_server_pkg/pkg_main.cpp)
 
 
 Configuration file:
@@ -100,11 +100,11 @@ An RPC example using the ROS2 srv protocol with future-based interfaces and a lo
 
 Core code:
 - [example_ros2/srv/RosTestRpc.srv](../../../schema/ros2/example_ros2/srv/RosTestRpc.srv)
-- [normal_rpc_future_client_module.cc](./managed/normal_rpc_future_client_module/normal_rpc_future_client_module.cc)
-- [normal_rpc_sync_server_module.cc](./managed/normal_rpc_sync_server_module/normal_rpc_sync_server_module.cc)
-- [service.cc](./managed/normal_rpc_sync_server_module/service.cc)
-- [ros2_rpc_client_pkg/pkg_main.cc](./package/ros2_rpc_client_pkg/pkg_main.cc)
-- [ros2_rpc_server_pkg/pkg_main.cc](./package/ros2_rpc_server_pkg/pkg_main.cc)
+- [normal_rpc_future_client_module.cpp](./managed/normal_rpc_future_client_module/normal_rpc_future_client_module.cpp)
+- [normal_rpc_sync_server_module.cpp](./managed/normal_rpc_sync_server_module/normal_rpc_sync_server_module.cpp)
+- [service.cpp](./managed/normal_rpc_sync_server_module/service.cpp)
+- [ros2_rpc_client_pkg/pkg_main.cpp](./package/ros2_rpc_client_pkg/pkg_main.cpp)
+- [ros2_rpc_server_pkg/pkg_main.cpp](./package/ros2_rpc_server_pkg/pkg_main.cpp)
 
 
 Configuration file:
@@ -141,11 +141,11 @@ An RPC example using the ROS2 srv protocol with coroutine-based interfaces and a
 
 Core code:
 - [example_ros2/srv/RosTestRpc.srv](../../../schema/ros2/example_ros2/srv/RosTestRpc.srv)
-- [normal_rpc_co_client_module.cc](./managed/normal_rpc_co_client_module/normal_rpc_co_client_module.cc)
-- [normal_rpc_co_server_module.cc](./managed/normal_rpc_co_server_module/normal_rpc_co_server_module.cc)
-- [service.cc](./managed/normal_rpc_co_server_module/service.cc)
-- [ros2_rpc_client_pkg/pkg_main.cc](./package/ros2_rpc_client_pkg/pkg_main.cc)
-- [ros2_rpc_server_pkg/pkg_main.cc](./package/ros2_rpc_server_pkg/pkg_main.cc)
+- [normal_rpc_co_client_module.cpp](./managed/normal_rpc_co_client_module/normal_rpc_co_client_module.cpp)
+- [normal_rpc_co_server_module.cpp](./managed/normal_rpc_co_server_module/normal_rpc_co_server_module.cpp)
+- [service.cpp](./managed/normal_rpc_co_server_module/service.cpp)
+- [ros2_rpc_client_pkg/pkg_main.cpp](./package/ros2_rpc_client_pkg/pkg_main.cpp)
+- [ros2_rpc_server_pkg/pkg_main.cpp](./package/ros2_rpc_server_pkg/pkg_main.cpp)
 
 
 Configuration file:
@@ -183,10 +183,10 @@ An RPC example using the ROS2 srv protocol with coroutine-based interfaces and a
 
 Core code:
 - [example_ros2/srv/RosTestRpc.srv](../../../schema/ros2/example_ros2/srv/RosTestRpc.srv)
-- [normal_rpc_co_client_module.cc](./managed/normal_rpc_co_client_module/normal_rpc_co_client_module.cc)
-- [normal_rpc_co_server_module.cc](./managed/normal_rpc_co_server_module/normal_rpc_co_server_module.cc)
-- [service.cc](./managed/normal_rpc_co_server_module/service.cc)
-- [ros2_rpc_pkg/pkg_main.cc](./package/ros2_rpc_pkg/pkg_main.cc)
+- [normal_rpc_co_client_module.cpp](./managed/normal_rpc_co_client_module/normal_rpc_co_client_module.cpp)
+- [normal_rpc_co_server_module.cpp](./managed/normal_rpc_co_server_module/normal_rpc_co_server_module.cpp)
+- [service.cpp](./managed/normal_rpc_co_server_module/service.cpp)
+- [ros2_rpc_pkg/pkg_main.cpp](./package/ros2_rpc_pkg/pkg_main.cpp)
 
 
 
@@ -216,9 +216,9 @@ An RPC example using the ROS2 protocol with a local backend. This demo covers:
 
 Core code:
 - [example_ros2/srv/RosTestRpc.srv](../../../schema/ros2/example_ros2/srv/RosTestRpc.srv)
-- [normal_ros2_rpc_server_app/main.cc](./standalone/normal_ros2_rpc_server_app/main.cc)
-- [normal_rpc_sync_client_module.cc](./managed/normal_rpc_sync_client_module/normal_rpc_sync_client_module.cc)
-- [ros2_rpc_server_pkg/pkg_main.cc](./package/ros2_rpc_server_pkg/pkg_main.cc)
+- [normal_ros2_rpc_server_app/main.cpp](./standalone/normal_ros2_rpc_server_app/main.cpp)
+- [normal_rpc_sync_client_module.cpp](./managed/normal_rpc_sync_client_module/normal_rpc_sync_client_module.cpp)
+- [ros2_rpc_server_pkg/pkg_main.cpp](./package/ros2_rpc_server_pkg/pkg_main.cpp)
 
 
 Configuration file:
@@ -249,9 +249,9 @@ An RPC example using the ROS2 protocol with a local backend. This demo covers:
 
 Core code:
 - [example_ros2/srv/RosTestRpc.srv](../../../schema/ros2/example_ros2/srv/RosTestRpc.srv)
-- [normal_ros2_rpc_client_app/main.cc](./standalone/normal_ros2_rpc_client_app/main.cc)
-- [normal_rpc_sync_server_module.cc](./managed/normal_rpc_sync_server_module/normal_rpc_sync_server_module.cc)
-- [ros2_rpc_client_pkg/pkg_main.cc](./package/ros2_rpc_client_pkg/pkg_main.cc)
+- [normal_ros2_rpc_client_app/main.cpp](./standalone/normal_ros2_rpc_client_app/main.cpp)
+- [normal_rpc_sync_server_module.cpp](./managed/normal_rpc_sync_server_module/normal_rpc_sync_server_module.cpp)
+- [ros2_rpc_client_pkg/pkg_main.cpp](./package/ros2_rpc_client_pkg/pkg_main.cpp)
 
 
 
@@ -281,17 +281,17 @@ ROS2 RPC modules require `ros2_service` in the YAML; ibmw-gen produces **real,
 compilable** ROS2 RPC code. The generated server
 registers the service, and the generated client sends periodic RPC calls in a
 loop. You only need to fill in the service handler logic (the `// TODO` in the
-server `.cc`).
+server `.cpp`).
 
 ### What ibmw-gen generates vs what you write
 
 | Generated (auto) | You write |
 |-------------------|-----------|
-| `CMakeLists.txt` -- build system with ROS2 RPC gencode linking | Service handler logic in `rpc_server_module.cc` |
-| `cfg/ros2_rpc_app.yaml` -- config with `ros2_extension` + `type: ros2` driver | Client request population in `rpc_client_module.cc` |
+| `CMakeLists.txt` -- build system with ROS2 RPC gencode linking | Service handler logic in `rpc_server_module.cpp` |
+| `cfg/ros2_rpc_app.yaml` -- config with `ros2_extension` + `type: ros2` driver | Client request population in `rpc_client_module.cpp` |
 | `cfg/ros2_rpc_pkg.yaml` -- Pkg-mode config | |
-| `src/ros2_rpc_app/main.cc` -- App entry point | |
-| `src/*_pkg/pkg_main.cc` -- Pkg loaders | |
+| `src/ros2_rpc_app/main.cpp` -- App entry point | |
+| `src/*_pkg/pkg_main.cpp` -- Pkg loaders | |
 | `src/rpc_server_module/` -- server with service impl class | |
 | `src/rpc_client_module/` -- client with RPC loop + config reading | |
 

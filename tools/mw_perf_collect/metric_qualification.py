@@ -1,8 +1,20 @@
+# Copyright (c) 2025-2026 IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
 """Content-sealed/read-only qualification of one exact DDS callback latency metric."""
 from __future__ import annotations
 
 import hashlib
-import json
 import os
 import shutil
 import secrets
@@ -37,7 +49,7 @@ def _sha(data: bytes) -> str:
 
 
 def _canonical(value: Any, *, newline: bool = True) -> bytes:
-    return core._canonical_json_bytes(value, newline=newline)
+    return core.canonical_json_bytes(value, newline=newline)
 
 
 def _trusted_declaration() -> tuple[dict[str, Any], bytes]:
@@ -45,7 +57,7 @@ def _trusted_declaration() -> tuple[dict[str, Any], bytes]:
     try:
         raw = path.read_bytes()
         value = strict_json_loads(raw)
-    except (OSError, ValueError, UnicodeError, json.JSONDecodeError) as exc:
+    except (OSError, ValueError) as exc:
         raise ValueError("metric qualification declaration is unavailable") from exc
     if not isinstance(value, dict) or raw != _canonical(value):
         raise ValueError("metric qualification declaration is not canonical")
@@ -64,10 +76,13 @@ def load_trusted_external_root(registry_path: Path, *,
         value = strict_json_loads(raw)
         schema = strict_json_loads((Path(__file__).parent / "schemas" /
                                     "trusted-external-roots.schema.v1.json").read_bytes())
-    except (OSError, ValueError, UnicodeError, json.JSONDecodeError) as exc:
+    except (OSError, ValueError) as exc:
         raise ValueError("trusted external-root registry is unavailable") from exc
-    if (not isinstance(value, dict) or not isinstance(schema, dict)
-            or raw != _canonical(value) or core._schema_errors(value, schema)):
+    registry_not_canonical_closed = (
+        not isinstance(value, dict) or not isinstance(schema, dict)
+        or raw != _canonical(value) or core.json_schema_errors(value, schema)
+    )
+    if registry_not_canonical_closed:
         raise ValueError("trusted external-root registry is not a canonical closed document")
     entries = value["entries"]
     identities = [(entry["provider"], entry["campaign_id"]) for entry in entries]
@@ -115,21 +130,21 @@ def _source_derivation(campaign_root: Path, object_store: Path,
     if not isinstance(formal_descriptor, dict) or not isinstance(source_descriptor, dict):
         raise ValueError("formal and source descriptors are unavailable")
 
-    formal_path = campaign._checked_object_path(Path(object_store),
-                                                formal_descriptor["object_sha256"])
-    formal_payloads = campaign._read_canonical_payload_object(formal_path)
-    formal = _json(formal_payloads, formal_anchor._FORMAL)
+    formal_path = campaign.checked_object_path(Path(object_store),
+                                               formal_descriptor["object_sha256"])
+    formal_payloads = campaign.read_canonical_payload_object(formal_path)
+    formal = _json(formal_payloads, formal_anchor.FORMAL)
     if formal.get("source_anchor") != source_descriptor:
         raise ValueError("formal archive source closure is inconsistent")
 
-    source_path = campaign._checked_object_path(Path(object_store),
-                                                source_descriptor["object_sha256"])
+    source_path = campaign.checked_object_path(Path(object_store),
+                                               source_descriptor["object_sha256"])
     if campaign.validate_exact_anchor_companion(source_path, source_descriptor).get("valid") is not True:
         raise ValueError("v8 exact source archive is invalid")
-    payloads = campaign._read_canonical_payload_object(source_path)
-    evidence = _historical_v8_json(payloads, formal_anchor._EVIDENCE)
-    contract, contract_raw = core._trusted_p0a_contract("mw_perf.p0a_contract.v8")
-    campaign._validate_trusted_evidence_payload(
+    payloads = campaign.read_canonical_payload_object(source_path)
+    evidence = _historical_v8_json(payloads, formal_anchor.EVIDENCE)
+    contract, contract_raw = core.trusted_p0a_contract("mw_perf.p0a_contract.v8")
+    campaign.validate_trusted_evidence_payload(
         payloads, evidence, expected_version="mw_perf.p0a_contract.v8",
         expected_run_type="exact_run", expected_run_id=source_descriptor["run_id"],
         allowed_incomplete_paths={"validation/fault_injection.json", "validation/rollback.json"})
@@ -139,17 +154,16 @@ def _source_derivation(campaign_root: Path, object_store: Path,
     prefix = "raw/comm_trace/"
     raw_files = {name.removeprefix(prefix): data for name, data in payloads.items()
                  if name.startswith(prefix) and name != prefix + "directory_finalization.json"}
-    meta_names = [name for name in raw_files if name.endswith(".meta.json")
-                  and not name.endswith(".exact.meta.json")]
+    meta_names = [name for name in raw_files if name.endswith(".meta.json") and not name.endswith(".exact.meta.json")]
     if len(meta_names) != 1:
         raise ValueError("source trace has no unique stage metadata")
     meta = strict_json_loads(raw_files[meta_names[0]])
     if not isinstance(meta, dict):
         raise ValueError("source trace metadata is invalid")
-    expected = {field: evidence[field] for field in
-                ("run_id", "capability_id", "path_id", "deployment_mode")}
+    identity_fields = ("run_id", "capability_id", "path_id", "deployment_mode")
+    expected = {field: evidence[field] for field in identity_fields}
     identity = dds_trace.derive_identity_trace(
-        raw_files, contract["artifact_schemas"], core._schema_errors, expected,
+        raw_files, contract["artifact_schemas"], core.json_schema_errors, expected,
         producer_pid=meta["producer_pid"],
         producer_start_time_ticks=meta["producer_start_time_ticks"],
         topology_generation=meta["topology_generation"],
@@ -189,7 +203,7 @@ def _source_derivation(campaign_root: Path, object_store: Path,
         raise ValueError("source derived artifact closure is stale or rewritten")
     quality_schema = strict_json_loads(
         (Path(__file__).parent / "schemas/trace-quality.schema.v1.json").read_bytes())
-    if not isinstance(quality_schema, dict) or core._schema_errors(quality["value"], quality_schema):
+    if not isinstance(quality_schema, dict) or core.json_schema_errors(quality["value"], quality_schema):
         raise ValueError("source trace quality does not satisfy the trusted schema")
     return {"manifest": manifest, "formal_descriptor": formal_descriptor,
             "formal": formal, "source_descriptor": source_descriptor,
@@ -199,8 +213,10 @@ def _source_derivation(campaign_root: Path, object_store: Path,
 
 def _qualification(source: Mapping[str, Any], declaration_sha256: str,
                    registry_entry: Mapping[str, Any], registry_sha256: str) -> dict[str, Any]:
-    latency = source["latency"]; delivery = source["delivery"]
-    quality = source["quality"]; samples = source["samples"]
+    latency = source["latency"]
+    delivery = source["delivery"]
+    quality = source["quality"]
+    samples = source["samples"]
     formal = source["formal"]
     value: dict[str, Any] = {
         "schema": SCHEMA,
@@ -246,7 +262,8 @@ def _qualification(source: Mapping[str, Any], declaration_sha256: str,
                            "valid_for_metric": True, "valid_for_comparison": False},
         "limitations": list(_LIMITATIONS),
     }
-    identity = dict(value); identity.pop("qualification_id")
+    identity = dict(value)
+    identity.pop("qualification_id")
     value["qualification_id"] = _sha(_ID_DOMAIN + _canonical(identity, newline=False))
     return value
 
@@ -254,7 +271,7 @@ def _qualification(source: Mapping[str, Any], declaration_sha256: str,
 def _schema_validate(value: dict[str, Any]) -> None:
     schema = strict_json_loads(
         (Path(__file__).parent / "schemas/metric-qualification.schema.v1.json").read_bytes())
-    if not isinstance(schema, dict) or core._schema_errors(value, schema):
+    if not isinstance(schema, dict) or core.json_schema_errors(value, schema):
         raise ValueError("metric qualification failed its closed schema")
 
 
@@ -262,7 +279,7 @@ def _seal_schema_validate(value: dict[str, Any]) -> None:
     schema = strict_json_loads(
         (Path(__file__).parent / "schemas" /
          "metric-qualification-seal.schema.v1.json").read_bytes())
-    if not isinstance(schema, dict) or core._schema_errors(value, schema):
+    if not isinstance(schema, dict) or core.json_schema_errors(value, schema):
         raise ValueError("metric qualification seal failed its closed schema")
 
 
@@ -352,7 +369,9 @@ def build_metric_qualification(campaign_root: Path, *, object_store: Path,
         for _ in range(128):
             candidate = destination.parent / f".{destination.name}.{secrets.token_hex(12)}.staging"
             try:
-                candidate.mkdir(mode=0o700); staging = candidate; break
+                candidate.mkdir(mode=0o700)
+                staging = candidate
+                break
             except FileExistsError:
                 continue
         if staging is None:
@@ -361,7 +380,7 @@ def build_metric_qualification(campaign_root: Path, *, object_store: Path,
                            ("latency_samples.jsonl", samples_raw),
                            ("metric_qualification.json", qualification_raw),
                            ("qualification_seal.json", _canonical(seal))):
-            campaign._write_campaign_file(staging, name, data)
+            campaign.write_campaign_file(staging, name, data)
         staged_validation = validate_metric_qualification(
             staging, campaign_root=campaign_root, object_store=object_store,
             registry_path=registry_path, expected_registry_sha256=expected_registry_sha256,
@@ -371,7 +390,7 @@ def build_metric_qualification(campaign_root: Path, *, object_store: Path,
         _seal_read_only(staging)
         expected_snapshot = campaign.capture_payload_snapshot(staging)
         _publication_checkpoint("before_rename", staging)
-        campaign._rename_noreplace(staging, destination)
+        campaign.rename_noreplace(staging, destination)
         owned_destination = True
         staging = None
         _publication_checkpoint("after_rename", destination)
@@ -414,7 +433,7 @@ def validate_metric_qualification(path: Path, *, campaign_root: Path,
     try:
         snapshot = campaign.capture_payload_snapshot(Path(path))
         files = dict(snapshot.files)
-        if set(files) != _FILES or any(campaign._is_final_campaign_seal(name) for name in files):
+        if set(files) != _FILES or any(campaign.is_final_campaign_seal(name) for name in files):
             raise ValueError("qualification file set is not exact")
         if require_read_only and not _read_only_modes(Path(path)):
             raise ValueError("qualification is not content-sealed/read-only")
@@ -441,19 +460,18 @@ def validate_metric_qualification(path: Path, *, campaign_root: Path,
         expected_artifact = _sha(
             _ARTIFACT_DOMAIN + declaration_raw + samples_raw + qualification_raw)
         expected_seal = {"schema": "mw_perf.metric_qualification_seal.v1",
-            "qualification_id": value["qualification_id"],
-            "artifact_sha256": expected_artifact,
-            "declaration_sha256": _sha(declaration_raw),
-            "latency_samples_sha256": _sha(samples_raw),
-            "metric_qualification_sha256": _sha(qualification_raw), "finalized": True}
+                         "qualification_id": value["qualification_id"],
+                         "artifact_sha256": expected_artifact,
+                         "declaration_sha256": _sha(declaration_raw),
+                         "latency_samples_sha256": _sha(samples_raw),
+                         "metric_qualification_sha256": _sha(qualification_raw), "finalized": True}
         if seal != expected_seal:
             raise ValueError("qualification seal is invalid")
         return {"valid": True, "failure_codes": [], "qualification": value,
                 "seal": seal, "metric_availability": "supported",
                 "valid_for_metric": True, "valid_for_comparison": False,
                 "publication": "content-sealed/read-only"}
-    except (KeyError, OSError, TypeError, ValueError, UnicodeError,
-            json.JSONDecodeError):
+    except (KeyError, OSError, TypeError, ValueError):
         return {"valid": False, "failure_codes": ["METRIC_QUALIFICATION_INVALID"],
                 "metric_availability": "unsupported", "valid_for_metric": False,
                 "valid_for_comparison": False}

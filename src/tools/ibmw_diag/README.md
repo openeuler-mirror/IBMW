@@ -124,13 +124,13 @@ cmake --build build-diag-full --target check_ibmw_diag_functional -j4
 | topic | DDS、原生 ROS 2、MQTT、Zenoh、Iceoryx 的发布、发现与速率/带宽采集；MQTT/Iceoryx 通过本机登记查询接口 |
 | service | DDS、gRPC、MQTT、Zenoh、ROS 2 的 list/type/find 和实际调用；DDS 调用原生 ROS 2 服务 |
 | param/log/doctor log | DDS、gRPC、MQTT、Zenoh；保留实际参数读取、日志输出、隔离、错误、退出及重启断言 |
-| MQTT TLS | 服务端认证和双向证书认证，覆盖 topic/service/param/log/doctor；service 发现与调用验证缺失或不可信证书的拒绝行为 |
+| MQTT TLS | 服务端验收和双向证书验收，覆盖 topic/service/param/log/doctor；service 发现与调用验证缺失或不可信证书的拒绝行为 |
 | DDS/ROS 2 QoS | 真实兼容/不兼容端点和消息接收记录，对照 doctor 判断；覆盖可靠性、持久性、deadline、liveliness、租期及深度差异 |
 | DDS 专有 QoS | 真实 ownership、partition 和分区通配符；同一发送者的兼容订阅者必须仍能收到消息 |
 | 安装部署 | 执行真实安装，移动安装目录后重跑全部功能场景；检查 CLI 和后端依赖不能回退到原构建目录 |
 
 `local` 本身只在当前进程内通信；快速入口已通过独立运行时的实际 local
-发布/接收记录和 Runtime Tap 验证。它不是可向其他进程投递的网络后端。
+发布/接收记录和 Runtime Tap 验证。它不是可向别的进程投递的网络后端。
 gRPC 仅适用于 RPC，Iceoryx 仅适用于这里的 topic 发布；param/log 不支持
 原生 ROS 2 服务协议，不把不支持的组合列为通过或跳过。
 
@@ -151,8 +151,8 @@ gRPC 仅适用于 RPC，Iceoryx 仅适用于这里的 topic 发布；param/log �
 | topic 发现与观察 | CLI → 本机 registry / Runtime Agent / Runtime Tap → 独立运行时 | list/type/find/info 对应真实模块接口；hz/bw 与发送端时间和字节记录相符；echo 查询不存在的 topic 明确失败 |
 | topic 发布 | CLI → HTTP、TCP、UDP → 独立订阅模块 | 三种传输各收到指定值的三条消息，检查业务接收记录，不以“Published”文本为成功依据 |
 | service | CLI → 本机/HTTP 服务发现；CLI → HTTP RPC → 业务求和服务 | 实际求和结果；无效输入不发送；业务失败、超时、服务退出不能返回成功；服务端记录证明不重试 |
-| param | CLI → HTTP → 参数扩展 → 业务模块 Params API | 模块观察文件确实变为设置值；其他模块不受影响；过滤、字面值、错误和重启行为正确 |
-| log | CLI → HTTP → 日志控制扩展 → 业务 Logger API | 每个日志等级实际输出的消息集合正确；其他模块不受影响；无效请求和重启不破坏默认值 |
+| param | CLI → HTTP → 参数扩展 → 业务模块 Params API | 模块观察文件确实变为设置值；其余模块不受影响；过滤、字面值、错误和重启行为正确 |
+| log | CLI → HTTP → 日志控制扩展 → 业务 Logger API | 每个日志等级实际输出的消息集合正确；其余模块不受影响；无效请求和重启不破坏默认值 |
 | module | CLI → 真实登记目录 → 两个真实 managed 模块 | 名称、PID、计数和接口正确；两个运行时同名时要求选择；退出后不再列出 |
 | doctor | CLI → 实际 topic / module / log 采集与诊断 | 健康场景正常；真实缺少订阅者、日志等级偏差得到 WARN；严格模式退出 1；无法查询退出 2 |
 | 生命周期失败 | 实际 ModuleBus 回调失败 → 实际 Runtime Agent → 独立 doctor CLI | 初始化/启动失败原因与阶段正确；查询不重复执行回调；旧接口不被误报成功 |
@@ -177,12 +177,12 @@ hz/bw 的容差用于允许调度差异并检验单位与实际消息流，不�
 
 ## 维护约定
 
-- 新单元用例放在对应 `tests/*_test.cc`，通过 CTest 的 `ibmw_diag` 和 `unit` 标签筛选；真实功能场景维护在 `functional/`，业务测试程序维护在 `fixtures/`。
+- 新单元用例放在对应 `tests/*_test.cpp`，通过 CTest 的 `ibmw_diag` 和 `unit` 标签筛选；真实功能场景维护在 `functional/`，业务测试程序维护在 `fixtures/`。
 - 测试替身只替换外部查询/执行边界，不重新实现待测业务规则。
 - RPC 替身记录请求并按顺序消费响应；未预期的调用和未消费的响应都会失败。
 - 单元测试使用显式时间、内存数据和固定输入；功能测试自行启动服务并按实际效果等待，不能依赖已有业务进程或历史日志。
 - 功能断言只检查稳定契约。修改契约时同步维护用例，不为了通过测试放宽错误判定。
-- 不因有本目录就删除原有测试；不从其他目录复制同一套测试注册，避免一次回归重复执行同一用例。
+- 不因有本目录就删除原有测试；不从别的目录复制同一套测试注册，避免一次回归重复执行同一用例。
 
 仓库通用规范见 [Testing and Verification](../../../docs/contributing/testing.md)。
 
@@ -194,7 +194,7 @@ hz/bw 的容差用于允许调度差异并检验单位与实际消息流，不�
 JSON-only 和 DDS 构建都运行 JSON 校验，DDS 构建继续验证 CDR 往返。
 
 `ibmw_diag_http_discovery_deadline_test` 通过测试专用 `LD_PRELOAD` 对两个固定域名
-注入解析延迟；其他主机名仍走系统解析。测试覆盖 HTTP 单源与 registry 混合查询、
+注入解析延迟；其余主机名仍走系统解析。测试覆盖 HTTP 单源与 registry 混合查询、
 IPv4/IPv6、DNS 与读取共享预算、连接/读取超时，以及重复查询后的子进程、文件描述符
 和线程回收。生产 DNS helper 随 `discovery` 安装组件放在 provider 同目录；测试夹具
 不安装。进程回收依赖操作系统调度，测试允许有限调度余量，不声称硬实时保证。

@@ -44,7 +44,7 @@ ibmw/
     |  |  service/        #     ServiceDispatcher（RPC 路由）
     |  |  transport/      #     TransportBus（pub/sub 路由）
     |  main/              #   ibmw 二进制入口
-    |  |  main.cc         #     CLI 解析、Engine 生命周期
+    |  |  main.cpp         #     CLI 解析、Engine 生命周期
     |  extension_api/     #   Extension 开发的公共 API
     api/                  # Module 开发的公共 API
     |  c/                 #   C ABI 层（18 个头文件）
@@ -117,7 +117,7 @@ include(${CMAKE_SOURCE_DIR}/cmake/GetMyDep.cmake)
 
 ### 构建配置
 
-> **OHOS 交叉构建提示：** 如果你要在小艺环境下做 OHOS ARM64 Humble compile-only
+> **OHOS 交叉构建提示：** 如需在小艺环境下做 OHOS ARM64 Humble compile-only
 > 验证，请先看 [OHOS 小艺 Humble 交叉构建指南](../guides/ohos-xiaoyi-humble-cross-build-guide.zh.md)。
 > 那份文档明确区分了最小 configure、DDS source-prefix、rosidl compile-only
 > 三条路径，并说明当前**不**覆盖板端运行、DDS discovery、`rclcpp` 或
@@ -161,7 +161,7 @@ cd build && rm -rf CMakeCache.txt CMakeFiles
 
 ## 编写 Module
 
-> **提示：** 你可以避免手写样板代码。运行
+> **提示：** 可以避免手写样板代码。运行
 > `ibmw-gen my_project.ibmw.yaml -o my_project` 即可从单个定义文件生成
 > Module 骨架、CMake 规则与 YAML 配置。
 > 详见 [ibmw-gen 参考文档](../../src/tools/ibmw_gen/README.zh.md)。
@@ -221,7 +221,7 @@ class MyModule : public ibmw::Module {
 要让 `ibmw` 运行时能将 Module 作为共享库加载，需创建一个 Pkg 入口：
 
 ```cpp
-// pkg_main.cc
+// pkg_main.cpp
 #include <ibmw/pkg/pkg_macro.h>
 #include "my_module.h"
 
@@ -238,8 +238,8 @@ IBMW_PKG_MAIN(kModuleArray)
 find_package(ibmw CONFIG REQUIRED)
 
 add_library(my_module_pkg SHARED
-  my_module.cc
-  pkg_main.cc
+  my_module.cpp
+  pkg_main.cpp
 )
 target_link_libraries(my_module_pkg PRIVATE ibmw::api::pkg)
 ```
@@ -251,7 +251,7 @@ target_link_libraries(my_module_pkg PRIVATE ibmw::api::pkg)
 ### Module 作为独立 App（App 模式）
 
 ```cpp
-// main.cc
+// main.cpp
 #include <chrono>
 #include <csignal>
 #include <iostream>
@@ -319,7 +319,7 @@ MyModule:
 bool Setup(ibmw::Runtime runtime) override {
   core_ = runtime;
   auto config_path = core_.GetConfigurator().GetConfigFilePath();
-  // 用 yaml-cpp 或其他 YAML 库解析 config_path
+  // 用 yaml-cpp 或其余 YAML 库解析 config_path
   return true;
 }
 ```
@@ -486,7 +486,7 @@ class MyExtension : public ibmw::ExtensionBase {
 ### Extension 入口
 
 ```cpp
-// my_extension.cc，在全局作用域
+// my_extension.cpp，在全局作用域
 #include "my_extension.h"
 
 IBMW_EXT_ENTRY(MyExtension)
@@ -501,7 +501,7 @@ IBMW_EXT_ENTRY(MyExtension)
 #include "extension_logger.h"
 IBMW_DECLARE_EXTENSION_LOGGER(my_ext)
 
-// global.cc
+// global.cpp
 IBMW_DEFINE_EXTENSION_LOGGER(my_ext)
 ```
 
@@ -511,7 +511,7 @@ IBMW_DEFINE_EXTENSION_LOGGER(my_ext)
 find_package(ibmw CONFIG REQUIRED)
 
 add_library(my_extension SHARED
-  my_extension.cc
+  my_extension.cpp
 )
 target_link_libraries(my_extension PRIVATE
   ibmw::core::extension_api
@@ -576,7 +576,7 @@ ibmw_dds_idl_gen(
 
 生成内容：
 - `my_types.h` -- 类型定义
-- `my_types_cdr.h/.cc` -- FastCDR 序列化/反序列化函数
+- `my_types_cdr.h/.cpp` -- FastCDR 序列化/反序列化函数
 - `my_types_dds_types.h` -- DDS TopicDataType 适配器
 
 ### 手写类型（不走代码生成）
@@ -930,7 +930,7 @@ class DirectTransportBenchmark : public ibmw::Module {
 > 完整端到端样例见 `src/samples/cpp/multi_driver_demo/`，宏定义见
 > `src/api/cpp/module_base.h`，slot id 入口见 `src/api/c/driver_slot.h`。
 
-`multi_driver_demo` 及其他 `direct_<transport>_*` 样例是边界验证或性能用途，
+`multi_driver_demo` 及其余 `direct_<transport>_*` 样例是边界验证或性能用途，
 不能作为普通 managed Module 的依赖或 API 模板。公共 API 与 direct target
 的边界必须在目录名、目标依赖和代码审阅中保持清晰。
 

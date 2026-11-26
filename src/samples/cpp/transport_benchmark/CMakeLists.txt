@@ -1,6 +1,16 @@
-# Copyright (c) 2025-2026, IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
-# All rights reserved.
+# Copyright (c) 2025-2026 IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
 #
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
 # Multi-transport end-to-end benchmark suite. Seven pairs of publisher/
 # subscriber samples whose CSV outputs feed the
 # docs/transport-benchmark.{md,zh.md} comparison matrix:
@@ -52,7 +62,7 @@ add_subdirectory(bench_common)
 if((IBMW_BUILD_ICEORYX_EXTENSION OR IBMW_BUILD_SHM_EXTENSION) AND
    (NOT IBMW_ENABLE_CORE_METRICS OR IBMW_ENABLE_REPORTER_V1))
   add_executable(core_metrics_reporter_hot_bench
-    iox_loaned_ctx/standalone/reporter_hot_bench/main.cc)
+    iox_loaned_ctx/standalone/reporter_hot_bench/main.cpp)
   target_link_libraries(core_metrics_reporter_hot_bench PRIVATE
     ibmw::core::engine ibmw::core::extension_api ibmw::core::reporter_host_abi)
   set_target_properties(core_metrics_reporter_hot_bench PROPERTIES ENABLE_EXPORTS ON)

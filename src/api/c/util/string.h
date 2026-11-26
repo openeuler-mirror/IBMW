@@ -1,5 +1,17 @@
-// Copyright (c) 2025-2026, IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
-// All rights reserved.
+/*
+ * Copyright (c) 2025-2026 IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 
 #pragma once
 
@@ -14,11 +26,11 @@ extern "C" {
  *
  */
 typedef struct {
-  /// Char buffer
-  char* str;
+    /// Char buffer
+    char* str;
 
-  /// Length of char buffer
-  size_t len;
+    /// Length of char buffer
+    size_t len;
 } ibmw_string_t;
 
 /**
@@ -26,11 +38,11 @@ typedef struct {
  *
  */
 typedef struct {
-  /// String array
-  ibmw_string_t* str_array;
+    /// String array
+    ibmw_string_t* str_array;
 
-  /// Length of string array
-  size_t len;
+    /// Length of string array
+    size_t len;
 } ibmw_string_array_t;
 
 /**
@@ -38,11 +50,11 @@ typedef struct {
  *
  */
 typedef struct {
-  /// Const char buffer
-  const char* str;
+    /// Const char buffer
+    const char* str;
 
-  /// Length of char buffer
-  size_t len;
+    /// Length of char buffer
+    size_t len;
 } ibmw_string_view_t;
 
 /**
@@ -50,11 +62,11 @@ typedef struct {
  *
  */
 typedef struct {
-  /// String view array
-  const ibmw_string_view_t* str_array;
+    /// String view array
+    const ibmw_string_view_t* str_array;
 
-  /// Length of string view array
-  size_t len;
+    /// Length of string view array
+    size_t len;
 } ibmw_string_view_array_t;
 
 #ifdef __cplusplus

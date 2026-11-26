@@ -1,8 +1,31 @@
-import copy, gc, hashlib, json, os, subprocess, sys, tempfile, unittest, warnings
+# Copyright (c) 2025-2026 IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+import copy
+import gc
+import hashlib
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+import warnings
 from unittest.mock import patch
 from pathlib import Path
 import mw_perf_collect.core as core
 from mw_perf_collect.cli import main
+
 
 class CliTest(unittest.TestCase):
     def test_ohos_import_cli_emits_bounded_summary_and_exclusive_output(self):
@@ -43,8 +66,11 @@ class CliTest(unittest.TestCase):
 
     def test_ohos_import_cli_rejects_duplicate_json_and_symlink(self):
         with tempfile.TemporaryDirectory() as td:
-            root = Path(td); archive = root / "capture.tar"; archive.write_bytes(b"x")
-            request = root / "request.json"; request.write_text("{}")
+            root = Path(td)
+            archive = root / "capture.tar"
+            archive.write_bytes(b"x")
+            request = root / "request.json"
+            request.write_text("{}")
             duplicate = root / "duplicate.json"
             duplicate.write_text('{"protocol":"one","protocol":"two"}')
             with patch("mw_perf_collect.cli.validate_capture_semantics") as validator:
@@ -52,8 +78,10 @@ class CliTest(unittest.TestCase):
                                        "--result", str(duplicate), "--request", str(request)]),
                                  core.EXIT_INVALID)
                 validator.assert_not_called()
-            target = root / "result.json"; target.write_text("{}")
-            link = root / "result-link.json"; link.symlink_to(target)
+            target = root / "result.json"
+            target.write_text("{}")
+            link = root / "result-link.json"
+            link.symlink_to(target)
             self.assertEqual(main(["import-ohos-capture", "--archive", str(archive),
                                    "--result", str(link), "--request", str(request)]),
                              core.EXIT_INVALID)
@@ -77,9 +105,10 @@ class CliTest(unittest.TestCase):
         raw = path / "raw"
         raw.mkdir()
         process = {"timestamp": 1.0, "processes": [{"pid": 1, "cpu_seconds": 0.1,
-            "rss_bytes": 10, "pss_bytes": None, "threads": 1, "start_time_ticks": 2}]}
+                                                    "rss_bytes": 10, "pss_bytes": None, "threads": 1,
+                                                    "start_time_ticks": 2}]}
         network = {"timestamp": 1.0, "interfaces": {"eth0": {"rx_bytes": 1,
-            "tx_bytes": 2, "rx_packets": 3, "tx_packets": 4}}}
+                                                             "tx_bytes": 2, "rx_packets": 3, "tx_packets": 4}}}
         (raw / "process.jsonl").write_text(json.dumps(process) + "\n")
         (raw / "network.jsonl").write_text(json.dumps(network) + "\n")
         label = label or {"A": "abc_ros2_4KB", "B": "abc_dds_4KB", "C": "iox_send_4KB",
@@ -95,29 +124,26 @@ class CliTest(unittest.TestCase):
         (raw / "lane_result.json").write_text(json.dumps(lane_result))
         result_sha = hashlib.sha256((raw / "lane_result.json").read_bytes()).hexdigest()
         final = {name: {"exists": True, "path": f"/source/{name}", "mtime_ns": 2_000_000_000,
-            "size": (raw / ("latency.csv" if name == "csv" else "lane_result.json")).stat().st_size,
-            "inode": 1, "sha256": csv_sha if name == "csv" else result_sha}
-            for name in ("csv", "result")}
-        manifest = {"schema_version": 1, "tool_version": "test", "run_id": lane,
-            "adapter": "generic", "mode": "managed", "run_status": "completed",
-            "scenario_contract_hash": "0" * 64, "metric_availability": "supported",
-            "measurement_kind": "latency_summary_csv", "start_time": 1.0, "end_time": 2.0,
-            "pid": 1, "pid_start_time_ticks": 2, "states": ["SAMPLE"],
-            "sample_count": 1, "metrics_valid": True, "adapter_readiness": True,
-            "sample_artifacts": core._sample_artifact_evidence(path),
-            "comparison_schema": "mw_perf.comparison-metadata.v2" if "S" in lanes
-                else "mw_perf.comparison-metadata.v1", "sequence_index": lanes.index(lane),
-            "comparison_lane": lane, "comparison_block_id": block, "contract": "0" * 64,
-            "profile": "profile", "workload": "workload", "resource_scope": "scope",
-            "order": list(lanes), "resource_collection": {
-                "include_descendants": True, "network_interfaces": ["lo"]},
-            "artifacts": {"latency": {"schema": "mw_perf.latency.csv.v1", "required": True,
-                "status": "supported", "label": label, "record_count": 3000,
-                "content_sha256": csv_sha, "provenance": {"run_id": lane, "mode": "managed",
-                    "sut_pid": 1, "sut_start_time_ticks": 2, "lane": lane,
-                    "source_sha256": csv_sha, "archive_sha256": csv_sha,
-                    "lane_result_sha256": result_sha, "final": final,
-                    "graceful_finalization": True, "lane_result_identity_verified": True}}}}
+                        "size": (raw / ("latency.csv" if name == "csv" else "lane_result.json")).stat().st_size,
+                        "inode": 1, "sha256": csv_sha if name == "csv" else result_sha}
+                 for name in ("csv", "result")}
+        manifest = {
+            "schema_version": 1, "tool_version": "test", "run_id": lane, "adapter": "generic", "mode": "managed",
+            "run_status": "completed", "scenario_contract_hash": "0" * 64, "metric_availability": "supported",
+            "measurement_kind": "latency_summary_csv", "start_time": 1.0, "end_time": 2.0, "pid": 1,
+            "pid_start_time_ticks": 2, "states": ["SAMPLE"], "sample_count": 1, "metrics_valid": True,
+            "adapter_readiness": True, "sample_artifacts": core._sample_artifact_evidence(path),
+            "comparison_schema": "mw_perf.comparison-metadata.v2" if "S" in lanes else "mw_perf.comparison-metadata.v1",
+            "sequence_index": lanes.index(lane), "comparison_lane": lane, "comparison_block_id": block,
+            "contract": "0" * 64, "profile": "profile", "workload": "workload", "resource_scope": "scope",
+            "order": list(lanes), "resource_collection": {"include_descendants": True, "network_interfaces": ["lo"]},
+            "artifacts": {
+                "latency": {"schema": "mw_perf.latency.csv.v1", "required": True, "status": "supported", "label": label,
+                            "record_count": 3000, "content_sha256": csv_sha,
+                            "provenance": {"run_id": lane, "mode": "managed", "sut_pid": 1, "sut_start_time_ticks": 2,
+                                           "lane": lane, "source_sha256": csv_sha, "archive_sha256": csv_sha,
+                                           "lane_result_sha256": result_sha, "final": final,
+                                           "graceful_finalization": True, "lane_result_identity_verified": True}}}}
         (path / "manifest.json").write_text(json.dumps(manifest))
         validation = core.validate_dir(path)
         (path / "validation.json").write_text(json.dumps(validation, indent=2))
@@ -126,8 +152,8 @@ class CliTest(unittest.TestCase):
     def _plan(self, root, blocks):
         plan = root / "plan.json"
         plan.write_text(json.dumps({"schema": "mw_perf.comparison-plan.v1", "schema_version": 1,
-            "contract": "0" * 64, "profile": "profile", "workload": "workload",
-            "resource_scope": "scope", "order": ["A", "B", "C"], "blocks": blocks}))
+                                    "contract": "0" * 64, "profile": "profile", "workload": "workload",
+                                    "resource_scope": "scope", "order": ["A", "B", "C"], "blocks": blocks}))
         return plan
 
     def test_formal_compare_uses_real_validate_dir_and_valid_blocks(self):
@@ -208,17 +234,17 @@ class CliTest(unittest.TestCase):
         schema = json.loads((Path(core.__file__).parent /
                              "schemas/comparison-plan.schema.v1.json").read_text())
         plan = {"schema": "mw_perf.comparison-plan.v1", "schema_version": 1,
-            "contract": "contract", "profile": "profile", "workload": "workload",
-            "resource_scope": "scope", "order": ["A", "B", "C"], "blocks": [{
-                "block_id": "b1", "runs": [{"lane": lane, "path": "/run/" + lane}
-                    for lane in "ABC"]}]}
+                "contract": "contract", "profile": "profile", "workload": "workload",
+                "resource_scope": "scope", "order": ["A", "B", "C"], "blocks": [{
+                    "block_id": "b1", "runs": [{"lane": lane, "path": "/run/" + lane}
+                                               for lane in "ABC"]}]}
         for field in ("contract", "profile", "workload", "resource_scope"):
             invalid = copy.deepcopy(plan)
             invalid[field] = {}
-            self.assertTrue(core._schema_errors(invalid, schema), field)
+            self.assertTrue(core.json_schema_errors(invalid, schema), field)
         invalid = copy.deepcopy(plan)
         invalid["order"].append("A")
-        self.assertIn("$.order:maxItems", core._schema_errors(invalid, schema))
+        self.assertIn("$.order:maxItems", core.json_schema_errors(invalid, schema))
 
     def test_compare_malformed_or_non_object_plan_returns_tool_error(self):
         with tempfile.TemporaryDirectory() as td:
@@ -234,7 +260,8 @@ class CliTest(unittest.TestCase):
 
     def test_both_compare_modes_explicitly_reject_metric_qualification(self):
         with tempfile.TemporaryDirectory() as td:
-            root = Path(td); qualification = root / "qualification"
+            root = Path(td)
+            qualification = root / "qualification"
             qualification.mkdir()
             for name in ("declaration.json", "latency_samples.jsonl",
                          "qualification_seal.json"):
@@ -270,7 +297,8 @@ class CliTest(unittest.TestCase):
                 "blocks": [{"block_id": "b1", "runs": [{"lane": "A", "path": str(a)}]}],
             }))
             with patch("mw_perf_collect.cli.validate_dir", return_value={"valid_for_comparison": True}):
-                self.assertEqual(main(["compare", "--plan", str(plan), "--output", str(root / "out")]), core.EXIT_INVALID)
+                self.assertEqual(main(["compare", "--plan", str(plan), "--output", str(root / "out")]),
+                                 core.EXIT_INVALID)
             result = json.loads((root / "out/comparison.json").read_text())
             self.assertEqual(result["invalid_blocks"][0]["reasons"],
                              ["LANES_MISSING:B,C", "LANES_NOT_EXACTLY_ABC", "ORDER_SEQUENCE_MISMATCH"])
@@ -294,7 +322,8 @@ class CliTest(unittest.TestCase):
                     {"lane": "A", "path": str(a)}, {"lane": "A", "path": str(b)}, {"lane": "C", "path": str(c)}]}],
             }))
             with patch("mw_perf_collect.cli.validate_dir", return_value={"valid_for_comparison": True}):
-                self.assertEqual(main(["compare", "--plan", str(plan), "--output", str(root / "out")]), core.EXIT_INVALID)
+                self.assertEqual(main(["compare", "--plan", str(plan), "--output", str(root / "out")]),
+                                 core.EXIT_INVALID)
             reasons = json.loads((root / "out/comparison.json").read_text())["invalid_blocks"][0]["reasons"]
             self.assertIn("LANE_DUPLICATE:A", reasons)
             self.assertIn("LANES_MISSING:B", reasons)
@@ -330,8 +359,10 @@ class CliTest(unittest.TestCase):
 
     def test_run_command_separator_is_not_passed_to_sut(self):
         with tempfile.TemporaryDirectory() as td:
-            cfg=Path(td)/"run.json"; cfg.write_text(json.dumps({"run":{"sample_seconds":.01},"sut":{"mode":"managed"}}))
-            self.assertEqual(main(["run","--config",str(cfg),"--output",td,"--",sys.executable,"-c","import time; time.sleep(.1)"]),0)
+            cfg = Path(td) / "run.json"
+            cfg.write_text(json.dumps({"run": {"sample_seconds": .01}, "sut": {"mode": "managed"}}))
+            self.assertEqual(main(["run", "--config", str(cfg), "--output", td, "--", sys.executable, "-c",
+                                   "import time; time.sleep(.1)"]), 0)
 
     def test_managed_run_closes_its_sut_log_files(self):
         # TOOL-029: the SUT keeps its own log descriptors; the collector closes its copies.
@@ -344,58 +375,99 @@ class CliTest(unittest.TestCase):
                     pass
             return [n for n in names if n.endswith(("sut.stdout.log", "sut.stderr.log"))]
         with tempfile.TemporaryDirectory() as td:
-            cfg=Path(td)/"run.json"; cfg.write_text(json.dumps({"run":{"sample_seconds":.05},"sut":{"mode":"managed","command":[sys.executable,"-c","import sys, time; print('out', flush=True); print('err', file=sys.stderr, flush=True); time.sleep(.3)"]}}))
+            cfg = Path(td) / "run.json"
+            cfg.write_text(json.dumps({"run": {"sample_seconds": .05},
+                                       "sut": {"mode": "managed",
+                                               "command": [sys.executable, "-c",
+                                                           "import sys, time; print('out', flush=True); "
+                                                           "print('err', file=sys.stderr, flush=True); "
+                                                           "time.sleep(.3)"]}}))
             with warnings.catch_warnings(record=True) as caught:
                 warnings.simplefilter("always", ResourceWarning)
-                self.assertEqual(main(["run","--config",str(cfg),"--output",td]),0)
+                self.assertEqual(main(["run", "--config", str(cfg), "--output", td]), 0)
                 gc.collect()
-            self.assertEqual([str(w.message) for w in caught if issubclass(w.category, ResourceWarning) and "sut." in str(w.message)], [])
-            run=next(p for p in Path(td).iterdir() if p.is_dir() and p.name != "__pycache__")
-            self.assertEqual((run/"logs/sut.stdout.log").read_text(), "out\n")
-            self.assertEqual((run/"logs/sut.stderr.log").read_text(), "err\n")
+            self.assertEqual([str(w.message) for w in caught
+                              if issubclass(w.category, ResourceWarning) and "sut." in str(w.message)], [])
+            run = next(p for p in Path(td).iterdir() if p.is_dir() and p.name != "__pycache__")
+            self.assertEqual((run / "logs/sut.stdout.log").read_text(), "out\n")
+            self.assertEqual((run / "logs/sut.stderr.log").read_text(), "err\n")
             self.assertEqual(open_logs(), [])
 
     def test_fake_sut_archive_timeout_and_attached_not_stopped(self):
         with tempfile.TemporaryDirectory() as td:
-            cfg=Path(td)/"run.json"; cfg.write_text(json.dumps({"run":{"sample_seconds":.1,"stop_timeout_seconds":.1},"sut":{"mode":"managed","command":[sys.executable,"-c","import time; time.sleep(10)"]}}))
-            self.assertEqual(main(["run","--config",str(cfg),"--output",td]),0)
-            run=next(p for p in Path(td).iterdir() if p.is_dir() and p.name != "__pycache__")
-            self.assertTrue((run/"manifest.json").exists()); self.assertTrue((run/"raw/process.jsonl").read_text()); self.assertTrue((run/"report.md").exists())
-            proc=subprocess.Popen([sys.executable,"-c","import time; time.sleep(2)"])
+            cfg = Path(td) / "run.json"
+            cfg.write_text(json.dumps({"run": {"sample_seconds": .1, "stop_timeout_seconds": .1},
+                                       "sut": {"mode": "managed",
+                                               "command": [sys.executable, "-c", "import time; time.sleep(10)"]}}))
+            self.assertEqual(main(["run", "--config", str(cfg), "--output", td]), 0)
+            run = next(p for p in Path(td).iterdir() if p.is_dir() and p.name != "__pycache__")
+            self.assertTrue((run / "manifest.json").exists())
+            self.assertTrue((run / "raw/process.jsonl").read_text())
+            self.assertTrue((run / "report.md").exists())
+            proc = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(2)"])
             try:
-                cfg.write_text(json.dumps({"run":{"sample_seconds":.05},"sut":{"mode":"attached","pid":proc.pid}}))
-                self.assertEqual(main(["run","--adapter","ibmw","--config",str(cfg),"--output",td]),0); self.assertIsNone(proc.poll())
-                attached=max((p for p in Path(td).iterdir() if p.is_dir()),key=lambda p:p.stat().st_mtime)
-                self.assertTrue((attached/"environment/ibmw.json").exists())
-                self.assertEqual(json.loads((attached/"capability/ibmw.json").read_text())["core_metrics"]["status"],"unsupported")
-            finally: proc.terminate(); proc.wait()
+                cfg.write_text(json.dumps({"run": {"sample_seconds": .05},
+                                           "sut": {"mode": "attached", "pid": proc.pid}}))
+                self.assertEqual(main(["run", "--adapter", "ibmw", "--config", str(cfg), "--output", td]), 0)
+                self.assertIsNone(proc.poll())
+                attached = max((p for p in Path(td).iterdir() if p.is_dir()), key=lambda p: p.stat().st_mtime)
+                self.assertTrue((attached / "environment/ibmw.json").exists())
+                self.assertEqual(json.loads((attached / "capability/ibmw.json").read_text())["core_metrics"]["status"],
+                                 "unsupported")
+            finally:
+                proc.terminate()
+                proc.wait()
 
     def test_compare_rejects_forged_validation(self):
         with tempfile.TemporaryDirectory() as td:
-            root=Path(td); run=root/"run"; (run/"raw").mkdir(parents=True)
-            manifest={"schema_version":1,"tool_version":"x","run_id":"run","adapter":"generic","mode":"managed","run_status":"completed","scenario_contract_hash":"a"*64,"metric_availability":"supported","measurement_kind":"metadata","start_time":1,"end_time":2,"pid":1,"pid_start_time_ticks":1,"states":[],"sample_count":1,"metrics_valid":True,"adapter_readiness":True,"profile":"p","block":"b","order_index":1}
-            (run/"manifest.json").write_text(json.dumps(manifest)); (run/"raw/process.jsonl").write_text("{}\n"); (run/"raw/network.jsonl").write_text("{}\n")
-            (run/"validation.json").write_text(json.dumps({"valid_for_comparison":True}))
-            plan=root/"plan.json"; plan.write_text(json.dumps({"runs":[str(run)]}))
-            self.assertNotEqual(main(["compare","--plan",str(plan),"--output",str(root/"comparison")]),0)
-            result=json.loads((root/"comparison/comparison.json").read_text())
-            self.assertIn("VALIDATION_STALE_OR_TAMPERED",result["failure_codes"])
+            root = Path(td)
+            run = root / "run"
+            (run / "raw").mkdir(parents=True)
+            manifest = {"schema_version": 1, "tool_version": "x", "run_id": "run", "adapter": "generic",
+                        "mode": "managed", "run_status": "completed", "scenario_contract_hash": "a" * 64,
+                        "metric_availability": "supported", "measurement_kind": "metadata", "start_time": 1,
+                        "end_time": 2, "pid": 1, "pid_start_time_ticks": 1, "states": [], "sample_count": 1,
+                        "metrics_valid": True, "adapter_readiness": True, "profile": "p", "block": "b",
+                        "order_index": 1}
+            (run / "manifest.json").write_text(json.dumps(manifest))
+            (run / "raw/process.jsonl").write_text("{}\n")
+            (run / "raw/network.jsonl").write_text("{}\n")
+            (run / "validation.json").write_text(json.dumps({"valid_for_comparison": True}))
+            plan = root / "plan.json"
+            plan.write_text(json.dumps({"runs": [str(run)]}))
+            self.assertNotEqual(main(["compare", "--plan", str(plan), "--output", str(root / "comparison")]), 0)
+            result = json.loads((root / "comparison/comparison.json").read_text())
+            self.assertIn("VALIDATION_STALE_OR_TAMPERED", result["failure_codes"])
 
     def test_managed_ibmw_archives_metrics_after_finalization(self):
         with tempfile.TemporaryDirectory() as td:
-            root=Path(td); metrics=root/"core"; metrics.mkdir()
-            record={"schema":"ibmw.core_metrics.v1","snapshot_seq":1,"kind":"fake","cumulative":{},"complete":True}
-            script="import json,signal,time,sys\np=sys.argv[1]\ndef stop(*_):\n open(p,'w').write(json.dumps(" + repr(record) + ")+\"\\n\");sys.exit(0)\nsignal.signal(signal.SIGTERM,stop)\nwhile True: time.sleep(.01)"
-            cfg=root/"run.json"; cfg.write_text(json.dumps({"run":{"sample_seconds":.05},"sut":{"mode":"managed","command":[sys.executable,"-c",script,str(metrics/"metrics.jsonl")]},"adapters":{"ibmw":{"root":str(root),"core_metrics":{"directory":str(metrics),"required":True}}}}))
-            self.assertEqual(main(["run","--adapter","ibmw","--config",str(cfg),"--output",str(root/"runs")]),0)
-            run=next((root/"runs").iterdir()); manifest=json.loads((run/"manifest.json").read_text())
-            self.assertEqual(manifest["core_metrics"]["status"],"supported")
-            self.assertEqual(manifest["core_metrics"]["record_count"],1)
-            self.assertTrue((run/"raw/core_metrics.jsonl").exists())
+            root = Path(td)
+            metrics = root / "core"
+            metrics.mkdir()
+            record = {"schema": "ibmw.core_metrics.v1", "snapshot_seq": 1, "kind": "fake", "cumulative": {},
+                      "complete": True}
+            script = ("import json,signal,time,sys\np=sys.argv[1]\ndef stop(*_):\n open(p,'w').write(json.dumps("
+                      + repr(record) + ")+\"\\n\");sys.exit(0)\nsignal.signal(signal.SIGTERM,stop)\n"
+                      "while True: time.sleep(.01)")
+            cfg = root / "run.json"
+            cfg.write_text(
+                json.dumps({"run": {"sample_seconds": .05},
+                            "sut": {"mode": "managed",
+                                    "command": [sys.executable, "-c", script, str(metrics / "metrics.jsonl")]},
+                            "adapters": {"ibmw": {"root": str(root),
+                                                  "core_metrics": {"directory": str(metrics), "required": True}}}}))
+            self.assertEqual(main(["run", "--adapter", "ibmw", "--config", str(cfg), "--output", str(root / "runs")]),
+                             0)
+            run = next((root / "runs").iterdir())
+            manifest = json.loads((run / "manifest.json").read_text())
+            self.assertEqual(manifest["core_metrics"]["status"], "supported")
+            self.assertEqual(manifest["core_metrics"]["record_count"], 1)
+            self.assertTrue((run / "raw/core_metrics.jsonl").exists())
 
     def test_managed_ros2_fake_producer_archives_latency_after_finalization(self):
         with tempfile.TemporaryDirectory() as td:
-            root = Path(td); artifact = root / "latency.jsonl"
+            root = Path(td)
+            artifact = root / "latency.jsonl"
             record = {"schema": "mw_perf.latency.v1", "seq": 0, "send_ns": 10,
                       "receive_ns": 20, "latency_ns": 10, "topic": "/chatter",
                       "type": "std_msgs/msg/String", "payload_bytes": 4, "valid": True}
@@ -404,15 +476,21 @@ class CliTest(unittest.TestCase):
             script += "def ticks(): return int(open('/proc/self/stat').read().split()[21])\n"
             script += "def stop(*_):\n"
             script += " r=" + repr(record) + "\n"
-            script += " c={'schema':os.environ['MW_PERF_ARTIFACT_SCHEMA_VERSION'],'kind':'completion','run_id':os.environ['MW_PERF_RUN_ID'],'producer_pid':os.getpid(),'producer_start_time_ticks':ticks(),'record_count':1,'topic':r['topic'],'type':r['type'],'complete':True,'clock_domain':'producer_monotonic'}\n"
+            script += (" c={'schema':os.environ['MW_PERF_ARTIFACT_SCHEMA_VERSION'],'kind':'completion',"
+                       "'run_id':os.environ['MW_PERF_RUN_ID'],'producer_pid':os.getpid(),"
+                       "'producer_start_time_ticks':ticks(),'record_count':1,'topic':r['topic'],'type':r['type'],"
+                       "'complete':True,'clock_domain':'producer_monotonic'}\n")
             script += " open(p,'w').write(json.dumps(r)+'\\n'+json.dumps(c)+'\\n');sys.exit(0)\n"
             script += "signal.signal(signal.SIGTERM,stop)\n"
             script += "while True: time.sleep(.01)"
             cfg = root / "run.json"
             cfg.write_text(json.dumps({"run": {"sample_seconds": .05},
-                "sut": {"mode": "managed", "command": [sys.executable, "-c", script, str(artifact)]},
-                "adapters": {"ros2": {"latency_artifact": {"path": str(artifact), "required": True}}}}))
-            self.assertEqual(main(["run", "--adapter", "ros2", "--config", str(cfg), "--output", str(root / "runs")]), 0)
+                                       "sut": {"mode": "managed",
+                                               "command": [sys.executable, "-c", script, str(artifact)]},
+                                       "adapters": {"ros2": {"latency_artifact": {"path": str(artifact),
+                                                                                  "required": True}}}}))
+            self.assertEqual(main(["run", "--adapter", "ros2", "--config", str(cfg), "--output", str(root / "runs")]),
+                             0)
             run = next((root / "runs").iterdir())
             manifest = json.loads((run / "manifest.json").read_text())
             self.assertEqual(manifest["latency_artifact"]["status"], "supported")
@@ -420,24 +498,31 @@ class CliTest(unittest.TestCase):
 
     def test_optional_supported_latency_is_revalidated_after_collection(self):
         with tempfile.TemporaryDirectory() as td:
-            root = Path(td); artifact = root / "latency.jsonl"
+            root = Path(td)
+            artifact = root / "latency.jsonl"
             record = {"schema": "mw_perf.latency.v1", "seq": 0, "send_ns": 10,
                       "receive_ns": 20, "latency_ns": 10, "topic": "/chatter",
                       "type": "std_msgs/msg/String", "payload_bytes": 4, "valid": True}
             script = "import json,signal,time,sys,os\np=sys.argv[1]\n"
             script += "def ticks(): return int(open('/proc/self/stat').read().split()[21])\n"
             script += "def stop(*_):\n r=" + repr(record) + "\n"
-            script += " c={'schema':os.environ['MW_PERF_ARTIFACT_SCHEMA_VERSION'],'kind':'completion','run_id':os.environ['MW_PERF_RUN_ID'],'producer_pid':os.getpid(),'producer_start_time_ticks':ticks(),'record_count':1,'topic':r['topic'],'type':r['type'],'complete':True,'clock_domain':'producer_monotonic'}\n"
+            script += (" c={'schema':os.environ['MW_PERF_ARTIFACT_SCHEMA_VERSION'],'kind':'completion',"
+                       "'run_id':os.environ['MW_PERF_RUN_ID'],'producer_pid':os.getpid(),"
+                       "'producer_start_time_ticks':ticks(),'record_count':1,'topic':r['topic'],'type':r['type'],"
+                       "'complete':True,'clock_domain':'producer_monotonic'}\n")
             script += " open(p,'w').write(json.dumps(r)+'\\n'+json.dumps(c)+'\\n');sys.exit(0)\n"
             script += "signal.signal(signal.SIGTERM,stop)\nwhile True: time.sleep(.01)"
             cfg = root / "run.json"
             cfg.write_text(json.dumps({"run": {"sample_seconds": .05},
-                "sut": {"mode": "managed", "command": [sys.executable, "-c", script, str(artifact)]},
-                "adapters": {"ros2": {"latency_artifact": {"path": str(artifact)}}}}))
+                                       "sut": {"mode": "managed",
+                                               "command": [sys.executable, "-c", script, str(artifact)]},
+                                       "adapters": {"ros2": {"latency_artifact": {"path": str(artifact)}}}}))
             self.assertEqual(main(["run", "--adapter", "ros2", "--config", str(cfg),
                                    "--output", str(root / "runs")]), 0)
-            run = next((root / "runs").iterdir()); manifest_path = run / "manifest.json"
-            archive = run / "raw/latency.jsonl"; original_raw = archive.read_bytes()
+            run = next((root / "runs").iterdir())
+            manifest_path = run / "manifest.json"
+            archive = run / "raw/latency.jsonl"
+            original_raw = archive.read_bytes()
             original_manifest = json.loads(manifest_path.read_text())
             self.assertFalse(original_manifest["latency_artifact"]["required"])
             self.assertTrue(core.validate_dir(run)["valid_for_comparison"])
@@ -458,9 +543,11 @@ class CliTest(unittest.TestCase):
 
     def test_optional_absent_does_not_turn_metadata_into_latency_measurement(self):
         with tempfile.TemporaryDirectory() as td:
-            root = Path(td); cfg = root / "run.json"
+            root = Path(td)
+            cfg = root / "run.json"
             cfg.write_text(json.dumps({"run": {"sample_seconds": .01},
-                "sut": {"mode": "managed", "command": [sys.executable, "-c", "import time; time.sleep(.1)"]}}))
+                                       "sut": {"mode": "managed",
+                                               "command": [sys.executable, "-c", "import time; time.sleep(.1)"]}}))
             self.assertEqual(main(["run", "--config", str(cfg), "--output", str(root / "runs")]), 0)
             run = next((root / "runs").iterdir())
             manifest = json.loads((run / "manifest.json").read_text())
@@ -594,7 +681,9 @@ class CliTest(unittest.TestCase):
     def test_installed_cli_packages_resources_and_fails_closed_on_resource_tamper(self):
         repository = Path(__file__).parents[3]
         with tempfile.TemporaryDirectory() as td:
-            root = Path(td); source = root / "project"; source.mkdir()
+            root = Path(td)
+            source = root / "project"
+            source.mkdir()
             (source / "CMakeLists.txt").write_text(
                 "cmake_minimum_required(VERSION 3.24)\nproject(ibmw LANGUAGES NONE)\n"
                 "include(GNUInstallDirs)\nset(IBMW_INSTALL ON)\n"
@@ -607,7 +696,7 @@ class CliTest(unittest.TestCase):
                            stdout=subprocess.PIPE, stderr=subprocess.PIPE)
             installed = prefix / "libexec/ibmw/mw_perf_collect"
             self.assertTrue((installed / "ohos_capture.py").is_file())
-            for relative in core._RESOURCE_SHA256:
+            for relative in core.RESOURCE_SHA256:
                 self.assertTrue((installed / relative).is_file(), relative)
             run_path = self._real_formal_run(root, "A")
             executable = prefix / "bin/mw-perf-collect"
@@ -630,9 +719,9 @@ class CliTest(unittest.TestCase):
     def _plan_v2(self, root, blocks, lanes=("A", "B", "S"), order=None):
         plan = root / "plan-v2.json"
         plan.write_text(json.dumps({"schema": "mw_perf.comparison-plan.v2", "schema_version": 2,
-            "lanes": list(lanes), "contract": "0" * 64, "profile": "profile",
-            "workload": "workload", "resource_scope": "scope",
-            "order": list(order or lanes), "blocks": blocks}))
+                                    "lanes": list(lanes), "contract": "0" * 64, "profile": "profile",
+                                    "workload": "workload", "resource_scope": "scope",
+                                    "order": list(order or lanes), "blocks": blocks}))
         return plan
 
     def _block(self, runs, block_id="b1"):
@@ -789,7 +878,8 @@ class CliTest(unittest.TestCase):
             # order=[] matches the empty run list, so only the block-level
             # PLAN_LANES_INVALID keeps this block out of valid_blocks.
             plan = self._plan_v2(root, [{"block_id": "b1", "runs": []}], lanes=["A"], order=[])
-            value = json.loads(plan.read_text()); value["order"] = []
+            value = json.loads(plan.read_text())
+            value["order"] = []
             plan.write_text(json.dumps(value))
             code, result = self._compare(root, plan)
             self.assertEqual(code, core.EXIT_INVALID)
@@ -826,10 +916,10 @@ class CliTest(unittest.TestCase):
             runs = [(lane, self._real_formal_run(root / "b1", lane)) for lane in "ABC"]
             plan = root / "plan.json"
             plan.write_text(json.dumps({"schema": "mw_perf.comparison-plan.v1", "schema_version": 1,
-                "contract": "0" * 64, "profile": "profile", "workload": "workload",
-                "resource_scope": "scope", "order": ["A", "B", "C"],
-                "blocks": [{"block_id": "b1", "runs": [{"lane": lane, "path": str(path)}
-                                                       for lane, path in runs]}]}))
+                                        "contract": "0" * 64, "profile": "profile", "workload": "workload",
+                                        "resource_scope": "scope", "order": ["A", "B", "C"],
+                                        "blocks": [{"block_id": "b1", "runs": [{"lane": lane, "path": str(path)}
+                                                                               for lane, path in runs]}]}))
             legacy = root / "legacy.json"
             legacy.write_text(json.dumps({"runs": [str(path) for _, path in runs]}))
             for name, source in (("formal", plan), ("legacy", legacy)):
@@ -858,8 +948,8 @@ class CliTest(unittest.TestCase):
                 runs = [(lane, self._real_formal_run(root / "b1", lane)) for lane in "ABC"]
                 plan = root / "plan.json"
                 plan.write_text(json.dumps({"schema": schema, "lanes": ["A", "B", "C"],
-                    "runs": [str(path) for _, path in runs],
-                    "blocks": [self._block(runs)]}))
+                                            "runs": [str(path) for _, path in runs],
+                                            "blocks": [self._block(runs)]}))
                 code, result = self._compare(root, plan)
                 self.assertEqual(code, core.EXIT_INVALID)
                 self.assertFalse(result["valid_for_comparison"])
@@ -898,13 +988,13 @@ class CliTest(unittest.TestCase):
         # validation.json embeds these digests; changing one makes every
         # archived A/B/C run VALIDATION_STALE_OR_TAMPERED.
         frozen = {"schemas/result.schema.v1.json":
-                      "4895699463484942340973dc6bf370b9c6a1c03dda3848b72fdfb4cc0156d16f",
+                  "4895699463484942340973dc6bf370b9c6a1c03dda3848b72fdfb4cc0156d16f",
                   "schemas/validation.schema.v1.json":
                       "2a859e48c5a6e89b26d62b9ff2019fcab6ec120450cdb0801b8380823099e95d",
                   "schemas/comparison-plan.schema.v1.json":
                       "b3c3fe804c3c7ef9897837abc4f756d9c79301eaf293ef00598799ffa7ffeb69"}
         for relative, digest in frozen.items():
-            self.assertEqual(core._RESOURCE_SHA256[relative], digest)
+            self.assertEqual(core.RESOURCE_SHA256[relative], digest)
         with tempfile.TemporaryDirectory() as td:
             run = self._real_formal_run(Path(td), "A")
             audit = core.validate_dir(run)["schema_audit"]["schemas"]["result"]
@@ -934,7 +1024,7 @@ class CliTest(unittest.TestCase):
                  ("mw_perf.comparison-metadata.v3", "S", ["A", "B", "S"]))
         for schema, lane, order in cases:
             with self.subTest(schema=schema, lane=lane, order=order), \
-                 tempfile.TemporaryDirectory() as td:
+                    tempfile.TemporaryDirectory() as td:
                 run = self._real_formal_run(Path(td), "S", lanes="ABS")
                 manifest = json.loads((run / "manifest.json").read_text())
                 manifest.update(comparison_schema=schema, comparison_lane=lane, order=order)
@@ -947,20 +1037,20 @@ class CliTest(unittest.TestCase):
         root = Path(core.__file__).parent / "schemas"
         schema = json.loads((root / "comparison-plan.schema.v2.json").read_text())
         plan = {"schema": "mw_perf.comparison-plan.v2", "schema_version": 2,
-            "lanes": ["A", "B", "S"], "contract": "contract", "profile": "profile",
-            "workload": "workload", "resource_scope": "scope", "order": ["S", "A", "B"],
-            "blocks": [{"block_id": "b1", "runs": [{"lane": lane, "path": "/run/" + lane}
-                                                   for lane in "SAB"]}]}
-        self.assertEqual(core._schema_errors(plan, schema), [])
+                "lanes": ["A", "B", "S"], "contract": "contract", "profile": "profile",
+                "workload": "workload", "resource_scope": "scope", "order": ["S", "A", "B"],
+                "blocks": [{"block_id": "b1", "runs": [{"lane": lane, "path": "/run/" + lane}
+                                                       for lane in "SAB"]}]}
+        self.assertEqual(core.json_schema_errors(plan, schema), [])
         for field, value in (("lanes", ["A", "B", "C", "S"]), ("lanes", ["S", "A", "B"]),
                              ("order", ["A", "B", "C"]), ("order", ["A", "B", "B"]),
                              ("schema_version", 1), ("schema", "mw_perf.comparison-plan.v1")):
-            self.assertTrue(core._schema_errors({**plan, field: value}, schema), (field, value))
+            self.assertTrue(core.json_schema_errors({**plan, field: value}, schema), (field, value))
         invalid = {name: value for name, value in plan.items() if name != "lanes"}
-        self.assertIn("$.lanes:required", core._schema_errors(invalid, schema))
+        self.assertIn("$.lanes:required", core.json_schema_errors(invalid, schema))
         v1 = json.loads((root / "comparison-plan.schema.v1.json").read_text())
-        self.assertTrue(core._schema_errors({**plan, "schema": "mw_perf.comparison-plan.v1",
-                                             "schema_version": 1}, v1))
+        self.assertTrue(core.json_schema_errors({**plan, "schema": "mw_perf.comparison-plan.v1",
+                                                 "schema_version": 1}, v1))
 
     def test_result_schema_versions_split_lane_sets(self):
         root = Path(core.__file__).parent / "schemas"
@@ -972,17 +1062,18 @@ class CliTest(unittest.TestCase):
             s_manifest = json.loads((s_run / "manifest.json").read_text())
             c_manifest = json.loads((c_run / "manifest.json").read_text())
         fields = ("comparison_schema", "order", "comparison_lane")
+
         def comparison(value):
             return {name: value[name] for name in fields}
         probe = {"properties": {name: v2["properties"][name] for name in fields}}
-        self.assertEqual(core._schema_errors(comparison(s_manifest), probe), [])
-        self.assertTrue(core._schema_errors(comparison(c_manifest), probe))
+        self.assertEqual(core.json_schema_errors(comparison(s_manifest), probe), [])
+        self.assertTrue(core.json_schema_errors(comparison(c_manifest), probe))
         probe = {"properties": {name: v1["properties"][name] for name in fields}}
-        self.assertEqual(core._schema_errors(comparison(c_manifest), probe), [])
-        self.assertTrue(core._schema_errors(comparison(s_manifest), probe))
+        self.assertEqual(core.json_schema_errors(comparison(c_manifest), probe), [])
+        self.assertTrue(core.json_schema_errors(comparison(s_manifest), probe))
 
     def test_resource_registry_matches_installed_json_resources(self):
         root = Path(core.__file__).parent
         actual = {str(path.relative_to(root)) for directory in ("schemas", "contracts")
                   for path in (root / directory).glob("*.json")}
-        self.assertEqual(actual, set(core._RESOURCE_SHA256))
+        self.assertEqual(actual, set(core.RESOURCE_SHA256))

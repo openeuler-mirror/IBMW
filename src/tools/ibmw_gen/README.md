@@ -3,9 +3,9 @@
 `ibmw-gen` generates a complete, buildable IBMW project from a single
 `.ibmw.yaml` definition file. It produces:
 
-- **Module scaffolds** (`.h` + `.cc`) with lifecycle hooks and TODO markers
-- **App entry points** (`main.cc`) for standalone executables
-- **Pkg loaders** (`pkg_main.cc`) for `ibmw run` (shared library mode)
+- **Module scaffolds** (`.h` + `.cpp`) with lifecycle hooks and TODO markers
+- **App entry points** (`main.cpp`) for standalone executables
+- **Pkg loaders** (`pkg_main.cpp`) for `ibmw run` (shared library mode)
 - **YAML configurations** for both App mode and Pkg mode
 - **CMakeLists.txt** with correct target linking and ROS2/DDS integration
 - **Custom DDS type headers** (C++ structs with inline FastCDR serialization)
@@ -64,8 +64,8 @@ write the business logic.**
 |------|-------------|
 | `CMakeLists.txt` | Build system with all targets and dependencies |
 | `cfg/*.yaml` | App-mode and Pkg-mode YAML configs |
-| `src/<app>/main.cc` | App-mode entry points (init framework + run) |
-| `src/<app>_pkg/pkg_main.cc` | Pkg-mode shared library loader (one per app) |
+| `src/<app>/main.cpp` | App-mode entry points (init framework + run) |
+| `src/<app>_pkg/pkg_main.cpp` | Pkg-mode shared library loader (one per app) |
 | `protocol/<message>.h` | Custom DDS type headers (struct + inline CDR) |
 | `src/json_custom_types.h` | JSON type definitions |
 | `src/experimental_actions/` | Private experimental DDS-only Fibonacci Action proof sources |
@@ -75,7 +75,7 @@ write the business logic.**
 | File | Description |
 |------|-------------|
 | `src/<module>/<module>.h` | Module header with class declaration |
-| `src/<module>/<module>.cc` | Module implementation with TODO markers |
+| `src/<module>/<module>.cpp` | Module implementation with TODO markers |
 
 These files contain `// TODO(ibmw-gen)` markers where you add your business
 logic. On subsequent `ibmw-gen` runs, they are **skipped** to preserve your
@@ -549,7 +549,7 @@ TODO placeholder. Each key names a region; its value is C++ code that
 **replaces the whole default body** of that region (re-indented to the
 region; inside the loaned publisher macro every line gets the aligned ` \`
 continuation). Without `user_code` the output is unchanged. Because the user
-`.h/.cc` files are only written once, use `--force` to re-emit them.
+`.h/.cpp` files are only written once, use `--force` to re-emit them.
 
 | Module type | Regions |
 |---|---|
@@ -808,7 +808,7 @@ logging:
 Define JSON-serializable types. The generator emits:
 
 - `src/json_custom_types.h`: C++ types, JSON serialization, and JSON Schema.
-- `src/json_type_support_pkg_main.cc`: TypeSupport/SchemaSupport package entrypoint.
+- `src/json_type_support_pkg_main.cpp`: TypeSupport/SchemaSupport package entrypoint.
 - `<project>_json_ts`: shared library target loadable by the Bag TypeSupportPkgLoader.
 
 ```yaml
@@ -836,17 +836,17 @@ my_project_gen/
     my_message.h                 # Custom type header (struct + CDR)
   src/
     json_custom_types.h            # JSON types with embedded JSON Schema
-    json_type_support_pkg_main.cc  # JSON TypeSupport/SchemaSupport package entrypoint
+    json_type_support_pkg_main.cpp  # JSON TypeSupport/SchemaSupport package entrypoint
     my_app/
-      main.cc                    # App entry point (auto-generated)
+      main.cpp                    # App entry point (auto-generated)
     publisher_module/
       publisher_module.h         # Module header (YOU EDIT THIS)
-      publisher_module.cc        # Module impl (YOU EDIT THIS)
+      publisher_module.cpp        # Module impl (YOU EDIT THIS)
     subscriber_module/
       subscriber_module.h        # Module header (YOU EDIT THIS)
-      subscriber_module.cc       # Module impl (YOU EDIT THIS)
+      subscriber_module.cpp       # Module impl (YOU EDIT THIS)
     my_app_pkg/
-      pkg_main.cc                # Pkg loader (auto-generated, one per app)
+      pkg_main.cpp                # Pkg loader (auto-generated, one per app)
 ```
 
 **Pkg naming rules:** If an app has one module, the pkg is named
@@ -857,7 +857,7 @@ my_project_gen/
 
 1. **Define** your project in a `.ibmw.yaml` file
 2. **Generate** with `ibmw-gen`
-3. **Edit** the module `.h`/`.cc` files -- fill in the TODO markers
+3. **Edit** the module `.h`/`.cpp` files -- fill in the TODO markers
 4. **Build** with CMake
 5. **Run** in App mode or Pkg mode
 6. **Iterate** -- re-run `ibmw-gen` when you change the YAML; your module
@@ -927,4 +927,4 @@ bash scripts/regen_in_tree.sh
 > (native SHM for trivially-copyable types). See
 > `src/samples/cpp/loaned_message_demo/` for end-to-end examples.
 
-Copyright (c) 2025-2026, IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
+Copyright (c) 2025-2026 IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.

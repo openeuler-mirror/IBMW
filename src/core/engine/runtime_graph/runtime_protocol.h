@@ -1,5 +1,17 @@
-// Copyright (c) 2025-2026, IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
-// All rights reserved.
+/*
+ * Copyright (c) 2025-2026 IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 
 #pragma once
 
@@ -36,43 +48,37 @@ inline constexpr auto kRuntimeRequestTimeout = std::chrono::seconds(1);
 inline constexpr auto kRuntimeIdLockTimeout = std::chrono::seconds(2);
 
 struct RuntimeStreamHeader {
-  uint32_t magic;
-  uint32_t protocol_version;
-  uint32_t json_size;
-  uint32_t reserved;
-  uint64_t payload_size;
+    uint32_t magic;
+    uint32_t protocol_version;
+    uint32_t json_size;
+    uint32_t reserved;
+    uint64_t payload_size;
 };
 static_assert(sizeof(RuntimeStreamHeader) == 24);
 
-inline void ConfigureRuntimeSocket(
-    int fd, std::chrono::seconds receive_timeout = kRuntimeSocketTimeout) {
-  const timeval timeout{
-      .tv_sec = static_cast<time_t>(
-          std::chrono::duration_cast<std::chrono::seconds>(
-              kRuntimeSocketTimeout).count()),
-      .tv_usec = 0};
-  const timeval receive{.tv_sec = static_cast<time_t>(receive_timeout.count()), .tv_usec = 0};
-  MW_ASSERT(
-      ::setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &receive, sizeof(receive)) == 0 &&
-          ::setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &timeout,
-                       sizeof(timeout)) == 0,
-      "Cannot configure Runtime IPC socket timeout: {}.",
-      std::strerror(errno));
+inline void ConfigureRuntimeSocket(int fd, std::chrono::seconds receiveTimeout = kRuntimeSocketTimeout)
+{
+    const timeval timeout{
+        .tv_sec = static_cast<time_t>(std::chrono::duration_cast<std::chrono::seconds>(kRuntimeSocketTimeout).count()),
+        .tv_usec = 0};
+    const timeval receive{.tv_sec = static_cast<time_t>(receiveTimeout.count()), .tv_usec = 0};
+    MW_ASSERT(::setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &receive, sizeof(receive)) == 0 &&
+                  ::setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &timeout, sizeof(timeout)) == 0,
+              "Cannot configure Runtime IPC socket timeout: {}.", std::strerror(errno));
 }
 
-inline void RequireSameUid(int fd) {
+inline void RequireSameUid(int fd)
+{
 #ifdef SO_PEERCRED
-  struct ucred peer{};
-  socklen_t length = sizeof(peer);
-  MW_ASSERT(
-      ::getsockopt(fd, SOL_SOCKET, SO_PEERCRED, &peer, &length) == 0,
-      "Cannot inspect Runtime IPC peer credentials: {}.", std::strerror(errno));
-  MW_ASSERT(
-      peer.uid == ::geteuid(), "Runtime IPC peer UID {} differs from server UID {}.",
-      static_cast<unsigned long>(peer.uid), static_cast<unsigned long>(::geteuid()));
+    struct ucred peer {};
+    socklen_t length = sizeof(peer);
+    MW_ASSERT(::getsockopt(fd, SOL_SOCKET, SO_PEERCRED, &peer, &length) == 0,
+              "Cannot inspect Runtime IPC peer credentials: {}.", std::strerror(errno));
+    MW_ASSERT(peer.uid == ::geteuid(), "Runtime IPC peer UID {} differs from server UID {}.",
+              static_cast<unsigned long>(peer.uid), static_cast<unsigned long>(::geteuid()));
 #else
-  static_cast<void>(fd);
+    static_cast<void>(fd);
 #endif
 }
 
-}  // namespace ibmw::runtime::core::runtime_graph
+} // namespace ibmw::runtime::core::runtime_graph

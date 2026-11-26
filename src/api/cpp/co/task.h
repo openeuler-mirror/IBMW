@@ -1,5 +1,17 @@
-// Copyright (c) 2026, IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
-// All rights reserved.
+/*
+ * Copyright (c) 2025-2026 IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 
 #pragma once
 
@@ -7,7 +19,7 @@
 
 #if defined(IBMW_EXECUTOR_USE_STDEXEC)
 
-  #include <exec/task.hpp>
+#include <exec/task.hpp>
 
 namespace ibmw::co {
 
@@ -18,7 +30,7 @@ using Task = typename exec::task<T>;
 
 #elif defined(IBMW_EXECUTOR_USE_SELFDEV_CORO)
 
-  #include "ibmw_selfdev/coro/task.h"
+#include "ibmw_selfdev/coro/task.h"
 
 namespace ibmw::co {
 
@@ -29,7 +41,7 @@ using Task = typename ibmw::selfdev::coro::Task<T>;
 
 #else
 
-  #include <unifex/task.hpp>
+#include <unifex/task.hpp>
 
 namespace ibmw::co {
 

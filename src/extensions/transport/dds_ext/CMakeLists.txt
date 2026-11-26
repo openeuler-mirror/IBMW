@@ -1,5 +1,15 @@
-# Copyright (c) 2025-2026, IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
-# All rights reserved.
+# Copyright (c) 2025-2026 IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
 
 if(NOT IBMW_BUILD_DDS_EXTENSION)
   return()
@@ -13,19 +23,20 @@ add_subdirectory(discovery)
 
 # Extension library
 set(DDS_EXTENSION_SOURCES
-  global.cc
-  dds_extension.cc
-  dds_bus.cc
-  dds_transport_driver.cc
-  dds_rpc_driver.cc
+  global.cpp
+  dds_extension.cpp
+  dds_bus.cpp
+  dds_transport_driver.cpp
+  dds_transport_driver_serialized.cpp
+  dds_rpc_driver.cpp
 )
 
-file(GLOB_RECURSE test_files ${CMAKE_CURRENT_SOURCE_DIR}/*_test.cc)
+file(GLOB_RECURSE test_files ${CMAKE_CURRENT_SOURCE_DIR}/*_test.cpp)
 list(FILTER test_files EXCLUDE REGEX "/discovery/")
-list(FILTER test_files EXCLUDE REGEX "/dds_comm_trace_test\\.cc$")
-list(FILTER test_files EXCLUDE REGEX "/dds_native_identity_roundtrip_test\\.cc$")
-list(FILTER test_files EXCLUDE REGEX "/dds_managed_exact_candidate\\.cc$")
-list(FILTER test_files EXCLUDE REGEX "/dds_extension_production_abi_test\\.cc$")
+list(FILTER test_files EXCLUDE REGEX "/dds_comm_trace_test\\.cpp$")
+list(FILTER test_files EXCLUDE REGEX "/dds_native_identity_roundtrip_test\\.cpp$")
+list(FILTER test_files EXCLUDE REGEX "/dds_managed_exact_candidate\\.cpp$")
+list(FILTER test_files EXCLUDE REGEX "/dds_extension_production_abi_test\\.cpp$")
 
 if(IBMW_ENABLE_COMM_TRACE)
   find_package(OpenSSL REQUIRED COMPONENTS Crypto)
@@ -45,7 +56,7 @@ function(ibmw_configure_dds_extension target output_name)
     ${IBMW_FASTCDR_PROVIDER_TARGET}
     ${IBMW_FASTDDS_PROVIDER_TARGET})
   if(IBMW_ENABLE_COMM_TRACE)
-    target_sources(${target} PRIVATE dds_comm_trace.cc)
+    target_sources(${target} PRIVATE dds_comm_trace.cpp)
     target_compile_definitions(${target} PUBLIC IBMW_ENABLE_COMM_TRACE=1)
     target_link_libraries(${target} PRIVATE OpenSSL::Crypto)
   endif()
@@ -190,7 +201,7 @@ if(IBMW_BUILD_DDS_MANAGED_EXACT_CANDIDATE OR
    IBMW_BUILD_DDS_MANAGED_EXACT_FAULT_CANDIDATE OR
    (IBMW_BUILD_TESTS AND IBMW_ENABLE_COMM_TRACE))
   add_executable(ibmw_dds_managed_exact_candidate
-    dds_managed_exact_candidate.cc dds_bus.cc global.cc)
+    dds_managed_exact_candidate.cpp dds_bus.cpp global.cpp)
   ibmw_configure_managed_exact_candidate(
     ibmw_dds_managed_exact_candidate ibmw_dds_extension)
 
@@ -231,7 +242,7 @@ if(IBMW_BUILD_DDS_MANAGED_EXACT_FAULT_CANDIDATE)
   target_compile_definitions(ibmw_dds_extension_fault_candidate PRIVATE
     IBMW_COMM_TRACE_TEST_HOOKS=1)
   add_executable(ibmw_dds_managed_exact_fault_candidate
-    dds_managed_exact_candidate.cc dds_bus.cc global.cc)
+    dds_managed_exact_candidate.cpp dds_bus.cpp global.cpp)
   ibmw_configure_managed_exact_candidate(
     ibmw_dds_managed_exact_fault_candidate ibmw_dds_extension_fault_candidate)
   target_compile_definitions(ibmw_dds_managed_exact_fault_candidate PRIVATE
@@ -256,7 +267,7 @@ endif()
 
 if(IBMW_BUILD_TESTS)
   add_executable(ibmw_dds_native_identity_roundtrip_test
-    dds_native_identity_roundtrip_test.cc)
+    dds_native_identity_roundtrip_test.cpp)
   target_include_directories(ibmw_dds_native_identity_roundtrip_test PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/..
     ${CMAKE_SOURCE_DIR}/src/core)
@@ -277,10 +288,11 @@ if(IBMW_BUILD_TESTS)
   endif()
   if(IBMW_ENABLE_COMM_TRACE)
     target_sources(ibmw_dds_native_identity_roundtrip_test PRIVATE
-      global.cc
-      dds_bus.cc
-      dds_transport_driver.cc
-      dds_comm_trace.cc)
+      global.cpp
+      dds_bus.cpp
+      dds_transport_driver.cpp
+      dds_transport_driver_serialized.cpp
+      dds_comm_trace.cpp)
     target_compile_definitions(ibmw_dds_native_identity_roundtrip_test PRIVATE
       IBMW_ENABLE_COMM_TRACE=1)
     target_link_libraries(ibmw_dds_native_identity_roundtrip_test PRIVATE
@@ -305,7 +317,7 @@ if(IBMW_BUILD_TESTS)
       IBMW_COMM_TRACE_TEST_HOOKS=1)
 
     add_executable(ibmw_dds_managed_exact_fault_candidate
-      dds_managed_exact_candidate.cc dds_bus.cc global.cc)
+      dds_managed_exact_candidate.cpp dds_bus.cpp global.cpp)
     ibmw_configure_managed_exact_candidate(
       ibmw_dds_managed_exact_fault_candidate ibmw_dds_extension_fault_test)
     target_compile_definitions(ibmw_dds_managed_exact_fault_candidate PRIVATE
@@ -383,7 +395,7 @@ if(IBMW_BUILD_TESTS)
     endif()
 
     add_executable(ibmw_dds_extension_production_abi_test
-      dds_extension_production_abi_test.cc)
+      dds_extension_production_abi_test.cpp)
     target_include_directories(ibmw_dds_extension_production_abi_test PRIVATE
       ${CMAKE_CURRENT_SOURCE_DIR}/..)
     target_link_libraries(ibmw_dds_extension_production_abi_test PRIVATE ${CMAKE_DL_LIBS})
@@ -401,8 +413,8 @@ if(IBMW_BUILD_TESTS)
         -P ${CMAKE_CURRENT_SOURCE_DIR}/verify_no_fault_hook_symbols.cmake)
 
     add_executable(ibmw_dds_comm_trace_test
-      dds_comm_trace_test.cc
-      dds_comm_trace.cc)
+      dds_comm_trace_test.cpp
+      dds_comm_trace.cpp)
     target_compile_definitions(ibmw_dds_comm_trace_test PRIVATE IBMW_ENABLE_COMM_TRACE=1)
     target_include_directories(ibmw_dds_comm_trace_test PRIVATE
       ${CMAKE_CURRENT_SOURCE_DIR}/..
@@ -422,7 +434,7 @@ if(IBMW_BUILD_TESTS)
         "LD_LIBRARY_PATH=path_list_prepend:$<TARGET_FILE_DIR:${IBMW_FASTCDR_PROVIDER_TARGET}>;LD_LIBRARY_PATH=path_list_prepend:$<TARGET_FILE_DIR:${IBMW_FASTDDS_PROVIDER_TARGET}>")
   else()
     add_executable(ibmw_dds_trace_off_business_roundtrip
-      dds_managed_exact_candidate.cc dds_bus.cc global.cc)
+      dds_managed_exact_candidate.cpp dds_bus.cpp global.cpp)
     target_compile_definitions(ibmw_dds_trace_off_business_roundtrip PRIVATE
       IBMW_TRACE_OFF_BUSINESS_CANDIDATE=1)
     target_include_directories(ibmw_dds_trace_off_business_roundtrip PRIVATE

@@ -1,6 +1,17 @@
 #!/usr/bin/env python3
-# Copyright (c) 2025-2026, IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
-# All rights reserved.
+# Copyright (c) 2025-2026 IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
 """Summary of interleaved ibmw_shm_ext_bench runs: <dir>/<label>.<round>.log.
 
 Prints the per-round ns/op and, per case, the median and min..max of each label.
@@ -128,8 +139,10 @@ def main(root, pair=None, clean_only=False, min_clean=None, planned=None):
         print(f"\npin failures in the CLEAN rounds of {', '.join(order)}: {sum(pin_by_label[lb] for lb in order)}")
     else:
         print(f"\npin failures in all runs (every label in the directory): {pin_failures}")
-    bad = [(k, lb, r) for k in data for lb in order for r, v in data[k][lb].items()
-           if v[3] > v[2] // 100 and not k[0].endswith("_sub")]
+    bad = []
+    for k in data:
+        for lb in order:
+            bad += [(k, lb, r) for r, v in data[k][lb].items() if v[3] > v[2] // 100 and not k[0].endswith("_sub")]
     print(f"rounds with more than 1% failed ops: {bad if bad else 'none'}")
 
     print("\n## summary (ns/op, median [min..max] over rounds)")
@@ -139,7 +152,8 @@ def main(root, pair=None, clean_only=False, min_clean=None, planned=None):
     print("|---|---|---|" + "---|" * (len(order) + (4 if len(order) == 2 else 1)))
     for key in data:
         if not all(data[key][label] for label in order):
-            print(f"| {key[0]} | {key[1]} | {key[2]} | no selected rounds for {[lb for lb in order if not data[key][lb]]} |")
+            print(f"| {key[0]} | {key[1]} | {key[2]} | no selected rounds for "
+                  f"{[lb for lb in order if not data[key][lb]]} |")
             continue
         cells, med = [], {}
         for label in order:
@@ -193,11 +207,12 @@ def main(root, pair=None, clean_only=False, min_clean=None, planned=None):
 if __name__ == "__main__":
     argv, clean_only, min_clean, planned = sys.argv[1:], False, None, None
     while argv and argv[0].startswith("--"):
+        has_count = len(argv) > 1 and argv[1].isdigit()
         if argv[0] == "--clean-only":
             clean_only, argv = True, argv[1:]
-        elif argv[0] == "--min-clean" and len(argv) > 1 and argv[1].isdigit():
+        elif argv[0] == "--min-clean" and has_count:
             min_clean, argv = int(argv[1]), argv[2:]
-        elif argv[0] == "--planned" and len(argv) > 1 and argv[1].isdigit() and int(argv[1]) > 0:
+        elif argv[0] == "--planned" and has_count and int(argv[1]) > 0:
             planned, argv = int(argv[1]), argv[2:]
         else:
             argv = []

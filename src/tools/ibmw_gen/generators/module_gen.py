@@ -1,30 +1,51 @@
 #!/usr/bin/env python3
-# pyright: reportImplicitRelativeImport=false, reportMissingTypeArgument=false, reportOptionalCall=false, reportArgumentType=false
-# Copyright (c) 2025-2026, IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
-# All rights reserved.
+# Copyright (c) 2025-2026 IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
 #
-# Module code generator for ibmw-gen.
-# Generates .h and .cc files for each module based on its type and transport.
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
 
-"""Generate src/<module_dir>/<module>.h and .cc files."""
+# pyright: reportImplicitRelativeImport=false, reportMissingTypeArgument=false
+# pyright: reportOptionalCall=false, reportArgumentType=false
+
+# Module code generator for ibmw-gen.
+# Generates .h and .cpp files for each module based on its type and transport.
+
+"""Generate src/<module_dir>/<module>.h and .cpp files."""
 
 import importlib
 
 # Shared snake_case and copyright helpers live in generators/_common.py
 # so transport plugins (transports/*.py) can use them too.
-from generators._common import _snake, _COPYRIGHT  # noqa: F401
+from generators._common import _snake, _COPYRIGHT, src_ext, wrap_assign, wrap_call  # noqa: F401
 from generators.user_code import apply_user_code
+
+
+def _info_method(name: str) -> str:
+    """The Info() member of a module class, one line when it fits in 120 columns."""
+    body = f'return ibmw::ModuleDescriptor{{.module_name = "{name}"}};'
+    line = f"    ibmw::ModuleDescriptor Info() const override {{ {body} }}"
+    if len(line) <= 120:
+        return line
+    return f"    ibmw::ModuleDescriptor Info() const override\n    {{\n        {body}\n    }}"
 
 
 # ── Unified publisher skeleton ──────────────────────────────────────────────
 #
 # Transport-agnostic publisher template used by every plugin that opts in
 # via TransportSpec.emit_publisher_typesupport. The user-facing
-# <module>.{h,cc} is transport-agnostic (no transport header include,
+# <module>.{h,cpp} is transport-agnostic (no transport header include,
 # no transport-namespace type in the class body; Setup/Run/Stop/
 # PublishLoop structure is identical across transports). Everything
-# transport-specific is emitted into <module>_typesupport.inc.{h,cc}
-# which the main .cc includes verbatim, avoiding any cmake_gen changes.
+# transport-specific is emitted into <module>_typesupport.inc.{h,cpp}
+# which the main .cpp includes verbatim, avoiding any cmake_gen changes.
 
 def _gen_publisher_unified_header(mod: dict, ns: str) -> str:
     """Transport-agnostic publisher header.
@@ -51,43 +72,41 @@ def _gen_publisher_unified_header(mod: dict, ns: str) -> str:
 namespace {ns} {{
 
 class {name} : public ibmw::Module {{
- public:
-  {name}() = default;
-  ~{name}() override = default;
+public:
+    {name}() = default;
+    ~{name}() override = default;
 
-  ibmw::ModuleDescriptor Info() const override {{
-    return ibmw::ModuleDescriptor{{.module_name = "{name}"}};
-  }}
+{_info_method(name)}
 
-  bool Setup(ibmw::Runtime core) override;
-  bool Run() override;
-  void Stop() override;
+    bool Setup(ibmw::Runtime core) override;
+    bool Run() override;
+    void Stop() override;
 
- private:
-  void PublishLoop();
-  auto GetLogger() {{ return core_.GetLogger(); }}
+private:
+    void PublishLoop();
+    auto GetLogger() {{ return core_.GetLogger(); }}
 
-  ibmw::Runtime core_;
-  // IBMW_TS_SENDER_ACCESS_MEMBER is defined by the generated inc.h to
-  // the transport-specific SenderAccess<T> specialization. User code
-  // only ever refers to `access_` through the plugin-provided publish
-  // statement.
-  IBMW_TS_SENDER_ACCESS_MEMBER access_;
-  uint32_t msg_count_ = 0;
-  std::atomic<bool> running_{{false}};
-  std::thread publish_thread_;
+    ibmw::Runtime core_;
+    // IBMW_TS_SENDER_ACCESS_MEMBER is defined by the generated inc.h to
+    // the transport-specific SenderAccess<T> specialization. User code
+    // only ever refers to `access_` through the plugin-provided publish
+    // statement.
+    IBMW_TS_SENDER_ACCESS_MEMBER access_;
+    uint32_t msg_count_ = 0;
+    std::atomic<bool> running_{{false}};
+    std::thread publish_thread_;
 }};
 
-}}  // namespace {ns}
+}} // namespace {ns}
 """
 
 
 def _gen_publisher_unified_cc(mod: dict, ns: str, snake_dir: str,
                               ts_info: dict) -> str:
-    """Transport-agnostic publisher .cc.
+    """Transport-agnostic publisher .cpp.
 
     R1/R2: no transport headers here either; all transport-specific
-    mechanics live in the included `<name>_typesupport.inc.cc`.
+    mechanics live in the included `<name>_typesupport.inc.cpp`.
     `ts_info` keys (from plugin emit_publisher_typesupport):
       * msg_type_cpp  — fully-qualified message C++ type
       * register_call — expression returning bool
@@ -98,6 +117,7 @@ def _gen_publisher_unified_cc(mod: dict, ns: str, snake_dir: str,
     msg_type_cpp = ts_info["msg_type_cpp"]
     register_call = ts_info["register_call"]
     publish_stmt = ts_info["publish_stmt"]
+    publisher_init = wrap_assign("    ", "auto publisher", f'core_.GetTransport().GetPublisher("{mod["topic"]}")')
     return f"""{_COPYRIGHT}
 #include "{snake_dir}/{snake}.h"
 
@@ -108,65 +128,68 @@ def _gen_publisher_unified_cc(mod: dict, ns: str, snake_dir: str,
 // This header is produced by the transport plugin
 // and carries every dds/ros2/json-specific symbol referenced below
 // (type aliases, RegisterSendType<T>, publisher free functions).
-#include "{snake_dir}/{snake}_typesupport.inc.cc"
+#include "{snake_dir}/{snake}_typesupport.inc{src_ext()}"
 
 namespace {ns} {{
 
-bool {name}::Setup(ibmw::Runtime core) {{
-  core_ = core;
+bool {name}::Setup(ibmw::Runtime core)
+{{
+    core_ = core;
 
-  // Plugin-injected: acquire the publisher handle and bind the
-  // transport-specific SenderAccess<T>. The macro is defined in
-  // <name>_typesupport.inc.h so user code never needs to name a
-  // transport-coupled type.
-  IBMW_TS_SENDER_ACCESS_INIT(access_, core_);
+    // Bind the publisher handle of the configured topic. The type of
+    // access_ comes from <name>_typesupport.inc.h, so this file never
+    // names a transport-coupled type.
+{publisher_init}
+    access_.emplace(publisher);
 
-  if (!({register_call})) {{
-    MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelError,
-           "Register publish type failed!");
-    return false;
-  }}
+    if (!({register_call})) {{
+        MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelError, "Register publish type failed!");
+        return false;
+    }}
 
-  MW_INFO("{name}::Setup succeeded.");
-  return true;
+    MW_INFO("{name}::Setup succeeded.");
+    return true;
 }}
 
-bool {name}::Run() {{
-  running_ = true;
-  publish_thread_ = std::thread([this]() {{ PublishLoop(); }});
-  MW_INFO("{name}::Run succeeded.");
-  return true;
+bool {name}::Run()
+{{
+    running_ = true;
+    publish_thread_ = std::thread([this]() {{ PublishLoop(); }});
+    MW_INFO("{name}::Run succeeded.");
+    return true;
 }}
 
-void {name}::Stop() {{
-  running_ = false;
-  if (publish_thread_.joinable()) {{
-    publish_thread_.join();
-  }}
-  MW_INFO("{name}::Stop succeeded.");
+void {name}::Stop()
+{{
+    running_ = false;
+    if (publish_thread_.joinable()) {{
+        publish_thread_.join();
+    }}
+    MW_INFO("{name}::Stop succeeded.");
 }}
 
-void {name}::PublishLoop() {{
-  while (running_) {{
-    {msg_type_cpp} msg;
-    // IBMW_PUBSUB_PUBLISHER_BODY_BEGIN
-    // IBMW: user code begin (publish_body)
-    // TODO: populate msg fields here
-    msg_count_++;
-    // IBMW: user code end (publish_body)
-    // IBMW_PUBSUB_PUBLISHER_BODY_END
+void {name}::PublishLoop()
+{{
+    while (running_) {{
+        {msg_type_cpp} msg;
+        // IBMW_PUBSUB_PUBLISHER_BODY_BEGIN
+        // IBMW: user code begin (publish_body)
+        // Fill in the msg fields here.
+        msg_count_++;
+        // IBMW: user code end (publish_body)
+        // IBMW_PUBSUB_PUBLISHER_BODY_END
 
-    // Plugin-injected publish statement (transport-neutral call
-    // surface from the user's perspective).
-    {publish_stmt}
+        // Plugin-injected publish statement (transport-neutral call
+        // surface from the user's perspective).
+        {publish_stmt}
 
-    MW_INFO("Published message #{{}}", msg_count_);
+        MW_INFO("Published message #{{}}", msg_count_);
 
-    std::this_thread::sleep_for(std::chrono::seconds(1));
-  }}
+        std::this_thread::sleep_for(std::chrono::seconds(1));
+    }}
 }}
 
-}}  // namespace {ns}
+}} // namespace {ns}
 """
 
 
@@ -186,17 +209,17 @@ def _gen_publisher_unified(mod: dict, ns: str, mod_dir: str,
     inc_cc = ts_info["inc_cc_content"]
     return [
         (f"src/{mod_dir}/{snake}.h", hdr),
-        (f"src/{mod_dir}/{snake}.cc", src),
+        (f"src/{mod_dir}/{snake}{src_ext()}", src),
         (f"src/{mod_dir}/{snake}_typesupport.inc.h", inc_h),
-        (f"src/{mod_dir}/{snake}_typesupport.inc.cc", inc_cc),
+        (f"src/{mod_dir}/{snake}_typesupport.inc{src_ext()}", inc_cc),
     ]
 
 
 # ── Unified subscriber skeleton ────────────────────────────────────────────
 #
 # Subscriber counterpart of the publisher unified template. User-facing
-# <module>.{h,cc} is transport-agnostic; transport specifics live in
-# <module>_typesupport.inc.{h,cc} produced by the plugin.
+# <module>.{h,cpp} is transport-agnostic; transport specifics live in
+# <module>_typesupport.inc.{h,cpp} produced by the plugin.
 #
 # The established lifetime pattern is preserved: ReceiverAccess<T> is
 # a stack local in Setup() because OnMessage() registers the callback
@@ -224,34 +247,32 @@ def _gen_subscriber_unified_header(mod: dict, ns: str) -> str:
 namespace {ns} {{
 
 class {name} : public ibmw::Module {{
- public:
-  {name}() = default;
-  ~{name}() override = default;
+public:
+    {name}() = default;
+    ~{name}() override = default;
 
-  ibmw::ModuleDescriptor Info() const override {{
-    return ibmw::ModuleDescriptor{{.module_name = "{name}"}};
-  }}
+{_info_method(name)}
 
-  bool Setup(ibmw::Runtime core) override;
-  bool Run() override;
-  void Stop() override;
+    bool Setup(ibmw::Runtime core) override;
+    bool Run() override;
+    void Stop() override;
 
- private:
-  auto GetLogger() {{ return core_.GetLogger(); }}
+private:
+    auto GetLogger() {{ return core_.GetLogger(); }}
 
-  ibmw::Runtime core_;
+    ibmw::Runtime core_;
 }};
 
-}}  // namespace {ns}
+}} // namespace {ns}
 """
 
 
 def _gen_subscriber_unified_cc(mod: dict, ns: str, snake_dir: str,
                                ts_info: dict) -> str:
-    """Transport-agnostic subscriber .cc.
+    """Transport-agnostic subscriber .cpp.
 
     R1/R2: no transport headers here; all transport-specific mechanics
-    live in the included `<name>_typesupport.inc.cc`.
+    live in the included `<name>_typesupport.inc.cpp`.
 
     `ts_info` keys (from plugin emit_subscriber_typesupport):
       * msg_type_cpp — fully-qualified message C++ type, used for
@@ -260,6 +281,7 @@ def _gen_subscriber_unified_cc(mod: dict, ns: str, snake_dir: str,
     """
     name = mod["name"]
     snake = _snake(name)
+    subscriber_init = wrap_assign("    ", "auto subscriber", f'core_.GetTransport().GetSubscriber("{mod["topic"]}")')
     return f"""{_COPYRIGHT}
 #include "{snake_dir}/{snake}.h"
 
@@ -267,50 +289,50 @@ def _gen_subscriber_unified_cc(mod: dict, ns: str, snake_dir: str,
 // This header is produced by the transport plugin
 // and carries every dds/ros2/json-specific symbol referenced below
 // (type aliases, ReceiverAccess<T>, subscriber free functions).
-#include "{snake_dir}/{snake}_typesupport.inc.cc"
+#include "{snake_dir}/{snake}_typesupport.inc{src_ext()}"
 
 namespace {ns} {{
 
-bool {name}::Setup(ibmw::Runtime core) {{
-  core_ = core;
+bool {name}::Setup(ibmw::Runtime core)
+{{
+    core_ = core;
 
-  // Plugin-injected: produce a stack-local `access` bound to the
-  // transport-specific ReceiverAccess<T> specialization. The macro is
-  // defined in <name>_typesupport.inc.h so user code never needs to
-  // name a transport-coupled type.
-  IBMW_TS_RECEIVER_ACCESS_SETUP(core_, access);
+    // Bind a stack-local ReceiverAccess<T> to the configured topic. The
+    // message type comes from <name>_typesupport.inc.h, so this file never
+    // names a transport-coupled type.
+{subscriber_init}
+    ibmw::transport::ReceiverAccess<IBMW_TS_RECEIVER_MSG_TYPE> access(subscriber);
 
-  bool ret = access.OnMessage(
-      [this](const std::shared_ptr<const IBMW_TS_RECEIVER_MSG_TYPE>& msg) {{
+    bool ret = access.OnMessage([this](const std::shared_ptr<const IBMW_TS_RECEIVER_MSG_TYPE>& msg) {{
         // IBMW_PUBSUB_SUBSCRIBER_BODY_BEGIN
         // IBMW: user code begin (on_message_body)
         MW_INFO("Received message.");
-        // TODO: process msg fields here
+        // Handle the msg fields here.
         (void)msg;
         // IBMW: user code end (on_message_body)
         // IBMW_PUBSUB_SUBSCRIBER_BODY_END
-      }});
+    }});
+    if (!ret) {{
+        MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelError, "Subscribe failed!");
+        return false;
+    }}
 
-  if (!ret) {{
-    MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelError,
-           "Subscribe failed!");
-    return false;
-  }}
-
-  MW_INFO("{name}::Setup succeeded.");
-  return true;
+    MW_INFO("{name}::Setup succeeded.");
+    return true;
 }}
 
-bool {name}::Run() {{
-  MW_INFO("{name}::Run succeeded.");
-  return true;
+bool {name}::Run()
+{{
+    MW_INFO("{name}::Run succeeded.");
+    return true;
 }}
 
-void {name}::Stop() {{
-  MW_INFO("{name}::Stop succeeded.");
+void {name}::Stop()
+{{
+    MW_INFO("{name}::Stop succeeded.");
 }}
 
-}}  // namespace {ns}
+}} // namespace {ns}
 """
 
 
@@ -325,9 +347,9 @@ def _gen_subscriber_unified(mod: dict, ns: str, mod_dir: str,
     inc_cc = ts_info["inc_cc_content"]
     return [
         (f"src/{mod_dir}/{snake}.h", hdr),
-        (f"src/{mod_dir}/{snake}.cc", src),
+        (f"src/{mod_dir}/{snake}{src_ext()}", src),
         (f"src/{mod_dir}/{snake}_typesupport.inc.h", inc_h),
-        (f"src/{mod_dir}/{snake}_typesupport.inc.cc", inc_cc),
+        (f"src/{mod_dir}/{snake}_typesupport.inc{src_ext()}", inc_cc),
     ]
 
 
@@ -338,7 +360,7 @@ def _gen_subscriber_unified(mod: dict, ns: str, mod_dir: str,
 # (const T&, std::size_t size)). We absorb the divergence with
 # IBMW_TS_LOANED_SUB_ON_MESSAGE_DECL macro (class-scope virtual decl).
 #
-# The user-facing OnMessage default impl body lives in inc.cc (per
+# The user-facing OnMessage default impl body lives in inc.cpp (per
 # plugin) so plugin-specific log fields can differ; the `on_message_body`
 # marker is emitted inside that default body.
 
@@ -367,90 +389,97 @@ def _gen_loaned_subscriber_unified_header(mod: dict, ns: str) -> str:
 namespace {ns} {{
 
 class {name} : public ibmw::Module {{
- public:
-  {name}() = default;
-  ~{name}() override = default;
+public:
+    {name}() = default;
+    ~{name}() override = default;
 
-  // Plugin-injected: iceoryx expands to static_assert trivially-
-  // copyable; dds expands to a no-op.
-  IBMW_TS_LOANED_SUB_STATIC_ASSERT;
+    // Plugin-injected: iceoryx expands to static_assert trivially-
+    // copyable; dds expands to a no-op.
+    IBMW_TS_LOANED_SUB_STATIC_ASSERT;
 
-  ibmw::ModuleDescriptor Info() const override {{
-    return ibmw::ModuleDescriptor{{.module_name = "{name}"}};
-  }}
+{_info_method(name)}
 
-  bool Setup(ibmw::Runtime core) override;
-  bool Run() override;
-  void Stop() override;
+    bool Setup(ibmw::Runtime core) override;
+    bool Run() override;
+    void Stop() override;
 
- protected:
-  // Plugin-injected: virtual user-callback declaration. Signatures
-  // intentionally diverge — dds uses shared_ptr<const T>, iceoryx uses
-  // (const T&, std::size_t size). This keeps byte-semantic equivalence
-  // with the legacy generated code.
-  IBMW_TS_LOANED_SUB_ON_MESSAGE_DECL;
+protected:
+    // Plugin-injected: virtual user-callback declaration. Signatures
+    // intentionally diverge — dds uses shared_ptr<const T>, iceoryx uses
+    // (const T&, std::size_t size). This keeps byte-semantic equivalence
+    // with the legacy generated code.
+    IBMW_TS_LOANED_SUB_ON_MESSAGE_DECL;
 
-  auto GetLogger() {{ return core_.GetLogger(); }}
+    auto GetLogger() {{ return core_.GetLogger(); }}
 
- private:
-  ibmw::Runtime core_;
-  std::atomic<uint64_t> received_{{0}};
-  std::atomic<uint64_t> dropped_{{0}};
+private:
+    // Defined in the typesupport inc.cpp: binds the subscriber callback.
+    bool AttachSubscriber();
+
+    ibmw::Runtime core_;
+    std::atomic<uint64_t> received_{{0}};
+    std::atomic<uint64_t> dropped_{{0}};
 }};
 
-}}  // namespace {ns}
+}} // namespace {ns}
 """
 
 
 def _gen_loaned_subscriber_unified_cc(mod: dict, ns: str, snake_dir: str,
                                       ts_info: dict) -> str:
-    """Transport-agnostic loaned_subscriber .cc.
+    """Transport-agnostic loaned_subscriber .cpp.
 
     R1/R2: no transport headers here; all transport-specific mechanics
-    live in the included <name>_typesupport.inc.cc (which also defines
+    live in the included <name>_typesupport.inc.cpp (which also defines
     the default OnMessage body with the `on_message_body` marker).
     """
     name = mod["name"]
     snake = _snake(name)
+    stop_args = [f'"{name}::Stop succeeded (received={{}}, dropped={{}})."', "received_.load()", "dropped_.load()"]
+    stop_log = wrap_call("    ", "MW_INFO", stop_args, ";", align=True)
     return f"""{_COPYRIGHT}
 #include "{snake_dir}/{snake}.h"
 
 // Include the transport-specific typesupport translation unit.
 // This carries every dds/iceoryx-specific symbol referenced below
 // (subscriber handle binding, attach callback, default OnMessage body).
-#include "{snake_dir}/{snake}_typesupport.inc.cc"
+#include "{snake_dir}/{snake}_typesupport.inc{src_ext()}"
 
 namespace {ns} {{
 
-bool {name}::Setup(ibmw::Runtime core) {{
-  core_ = core;
+bool {name}::Setup(ibmw::Runtime core)
+{{
+    core_ = core;
 
-  // Plugin-injected: expands to GetSubscriber + OnMessage<T> /
-  // LoanedSubscriber<T>::AttachBytes registration that forwards to
-  // the user OnMessage virtual after incrementing received_.
-  IBMW_TS_LOANED_SUB_ATTACH(core_);
+    // Transport-specific (typesupport inc.cpp): GetSubscriber +
+    // OnMessage<T> / LoanedSubscriber<T>::AttachBytes registration that
+    // forwards to the user OnMessage virtual after incrementing received_.
+    if (!AttachSubscriber()) {{
+        return false;
+    }}
 
-  MW_INFO("{name}::Setup succeeded.");
-  return true;
+    MW_INFO("{name}::Setup succeeded.");
+    return true;
 }}
 
-bool {name}::Run() {{
-  // Nothing to do — deliveries already flow through the callback
-  // installed in Setup(). No driver pointer needed.
-  MW_INFO("{name}::Run started.");
-  return true;
+bool {name}::Run()
+{{
+    // Nothing to do — deliveries already flow through the callback
+    // installed in Setup(). No driver pointer needed.
+    MW_INFO("{name}::Run started.");
+    return true;
 }}
 
-void {name}::Stop() {{
-  MW_INFO("{name}::Stop succeeded (received={{}}, dropped={{}}).",
-          received_.load(), dropped_.load());
+void {name}::Stop()
+{{
+{stop_log}
 }}
 
 // The default OnMessage implementation body is injected by the plugin
-// via the transport-specific inc.cc included above (it carries the
+// via the transport-specific inc.cpp included above (it carries the
 // `on_message_body` user-code marker).
 
-}}  // namespace {ns}
+}} // namespace {ns}
 """
 
 
@@ -465,9 +494,9 @@ def _gen_loaned_subscriber_unified(mod: dict, ns: str, mod_dir: str,
     inc_cc = ts_info["inc_cc_content"]
     return [
         (f"src/{mod_dir}/{snake}.h", hdr),
-        (f"src/{mod_dir}/{snake}.cc", src),
+        (f"src/{mod_dir}/{snake}{src_ext()}", src),
         (f"src/{mod_dir}/{snake}_typesupport.inc.h", inc_h),
-        (f"src/{mod_dir}/{snake}_typesupport.inc.cc", inc_cc),
+        (f"src/{mod_dir}/{snake}_typesupport.inc{src_ext()}", inc_cc),
     ]
 
 
@@ -477,14 +506,13 @@ def _gen_loaned_subscriber_unified(mod: dict, ns: str, mod_dir: str,
 # plugin fragment supplies type registration and, where required, capability
 # setup without exposing a concrete transport driver to the module.
 #
-# 7-macro contract from inc.h (plugin emits every one):
-#   IBMW_TS_LOANED_PUB_MSG_TYPE                — alias
-#   IBMW_TS_LOANED_PUB_STATIC_ASSERT           — class-body top
-#   IBMW_TS_LOANED_PUB_MEMBER                  — private:
-#   IBMW_TS_LOANED_PUB_SETUP(core_expr)        — Setup body
-#   IBMW_TS_LOANED_PUB_RUN_INIT(core_expr)     — Run body, pre-thread
-#   IBMW_TS_LOANED_PUB_HOT_LOOP_BODY(loop_var) — entire PublishLoop body
-#   IBMW_TS_LOANED_PUB_PRINT_STATS             — PrintStatistics body
+# Contract with the plugin fragment (plugin emits every one):
+#   inc.h:   IBMW_TS_LOANED_PUB_MSG_TYPE                — alias
+#            IBMW_TS_LOANED_PUB_STATIC_ASSERT           — class-body top
+#            IBMW_TS_LOANED_PUB_MEMBER                  — private: publisher_
+#            IBMW_TS_LOANED_PUB_HOT_LOOP_BODY(loop_var) — entire PublishLoop body
+#   inc.cpp: <name>::SetupPublisher()                   — called by Setup
+#            <name>::PrintStatistics()                  — called by Stop
 
 def _gen_loaned_publisher_unified_header(mod: dict, ns: str) -> str:
     """Transport-agnostic loaned_publisher header.
@@ -496,11 +524,9 @@ def _gen_loaned_publisher_unified_header(mod: dict, ns: str) -> str:
     name = mod["name"]
     snake = _snake(name)
     return f"""{_COPYRIGHT}
-//
 // Loaned Publisher (transport-agnostic). The generated TypeSupport fragment
 // binds the stable SenderAccess<T> / LoanedSample<T> API to the message type;
 // concrete transport selection remains in runtime configuration.
-//
 // The user-facing template remains transport-agnostic.
 
 #pragma once
@@ -513,115 +539,119 @@ def _gen_loaned_publisher_unified_header(mod: dict, ns: str) -> str:
 #include "cpp/module_base.h"
 
 // Message TypeSupport binding lives in the generated inc.h. It defines the
-// seven IBMW_TS_LOANED_PUB_* macros referenced below using only public APIs.
+// IBMW_TS_LOANED_PUB_* macros referenced below using only public APIs.
 #include "{snake}_typesupport.inc.h"
 
 namespace {ns} {{
 
 class {name} : public ibmw::Module {{
- public:
-  {name}() = default;
-  ~{name}() override = default;
+public:
+    {name}() = default;
+    ~{name}() override = default;
 
-  // The public loaned API requires an in-place-safe message type.
-  IBMW_TS_LOANED_PUB_STATIC_ASSERT;
+    // The public loaned API requires an in-place-safe message type.
+    IBMW_TS_LOANED_PUB_STATIC_ASSERT;
 
-  ibmw::ModuleDescriptor Info() const override {{
-    return ibmw::ModuleDescriptor{{.module_name = "{name}"}};
-  }}
+{_info_method(name)}
 
-  bool Setup(ibmw::Runtime core) override;
-  bool Run() override;
-  void Stop() override;
+    bool Setup(ibmw::Runtime core) override;
+    bool Run() override;
+    void Stop() override;
 
- private:
-  void PublishLoop();
-  void PrintStatistics();
-  auto GetLogger() {{ return core_.GetLogger(); }}
+private:
+    // Defined in the typesupport inc.cpp.
+    bool SetupPublisher();
+    void PrintStatistics();
+    void PublishLoop();
+    auto GetLogger() {{ return core_.GetLogger(); }}
 
-  ibmw::Runtime core_;
+    ibmw::Runtime core_;
 
-  // Plugin-injected stable publisher access for the selected message type.
-  IBMW_TS_LOANED_PUB_MEMBER;
+    // Plugin-injected stable publisher access for the selected message type.
+    IBMW_TS_LOANED_PUB_MEMBER;
 
-  std::thread publish_thread_;
-  std::atomic<bool> running_{{false}};
-  uint64_t publish_count_{{0}};
-  uint64_t zero_copy_count_{{0}};
-  uint64_t fallback_count_{{0}};
+    std::thread publish_thread_;
+    std::atomic<bool> running_{{false}};
+    uint64_t publish_count_{{0}};
+    uint64_t zero_copy_count_{{0}};
+    uint64_t fallback_count_{{0}};
 }};
 
-}}  // namespace {ns}
+}} // namespace {ns}
 """
 
 
 def _gen_loaned_publisher_unified_cc(mod: dict, ns: str, snake_dir: str,
                                      ts_info: dict) -> str:
-    """Transport-agnostic loaned_publisher .cc.
+    """Transport-agnostic loaned_publisher .cpp.
 
     R1/R2: no transport/driver symbols here. Setup / Run / PublishLoop
-    / PrintStatistics bodies are all reduced to a single macro call
-    so transport divergence is fully absorbed by inc.h.
+    bodies are a macro call or a call of a member defined in inc.cpp,
+    so transport divergence is fully absorbed by the typesupport files.
     """
     name = mod["name"]
     snake = _snake(name)
+    stop_log = wrap_call("    ", "MW_INFO", [f'"{name}::Stop succeeded (total published: {{}})."', "publish_count_"],
+                         ";", align=True)
     return f"""{_COPYRIGHT}
 #include "{snake_dir}/{snake}.h"
 
 // Include the transport-specific typesupport translation unit. It
-// carries every dds/iceoryx-specific symbol referenced by the macro
-// expansions below (publisher handle, driver-aware create call,
-// LoanedSample borrow/publish, driver stats). The user-code marker
-// `populate_loaned_message` lives inside the inc.h hot-loop macro
-// definition so users edit one location regardless of transport.
-#include "{snake_dir}/{snake}_typesupport.inc.cc"
+// carries every dds/iceoryx/shm-specific symbol referenced below
+// (publisher setup, LoanedSample borrow/publish, statistics). The
+// user-code marker `populate_loaned_message` lives inside the inc.h
+// hot-loop macro definition so users edit one location regardless of
+// transport.
+#include "{snake_dir}/{snake}_typesupport.inc{src_ext()}"
 
 namespace {ns} {{
 
-bool {name}::Setup(ibmw::Runtime core) {{
-  core_ = core;
+bool {name}::Setup(ibmw::Runtime core)
+{{
+    core_ = core;
 
-  // Plugin-injected: GetPublisher + RegisterSendType<T> (+ compile-time
-  // plain-type log on dds, sizeof log on iceoryx). Returns false on
-  // registration failure.
-  IBMW_TS_LOANED_PUB_SETUP(core_);
+    // Transport-specific (typesupport inc.cpp): GetPublisher +
+    // RegisterSendType<T> (+ POD loan registration on iceoryx and shm).
+    if (!SetupPublisher()) {{
+        return false;
+    }}
 
-  MW_INFO("{name}::Setup succeeded.");
-  return true;
+    MW_INFO("{name}::Setup succeeded.");
+    return true;
 }}
 
-bool {name}::Run() {{
-  // Plugin-injected validation of the stable publisher access.
-  IBMW_TS_LOANED_PUB_RUN_INIT(core_);
+bool {name}::Run()
+{{
+    if (!publisher_) {{
+        MW_ERROR("{name}: loaned publisher was not initialized");
+        return false;
+    }}
 
-  running_ = true;
-  publish_thread_ = std::thread([this]() {{ PublishLoop(); }});
-  MW_INFO("{name}::Run succeeded.");
-  return true;
+    running_ = true;
+    publish_thread_ = std::thread([this]() {{ PublishLoop(); }});
+    MW_INFO("{name}::Run succeeded.");
+    return true;
 }}
 
-void {name}::Stop() {{
-  running_ = false;
-  if (publish_thread_.joinable()) {{
-    publish_thread_.join();
-  }}
-  PrintStatistics();
-  MW_INFO("{name}::Stop succeeded (total published: {{}}).", publish_count_);
+void {name}::Stop()
+{{
+    running_ = false;
+    if (publish_thread_.joinable()) {{
+        publish_thread_.join();
+    }}
+    PrintStatistics();
+{stop_log}
 }}
 
-void {name}::PublishLoop() {{
-  // Plugin-injected strict loan / populate / publish loop.
-  while (running_) {{
-    IBMW_TS_LOANED_PUB_HOT_LOOP_BODY(loop_iter);
-  }}
+void {name}::PublishLoop()
+{{
+    // Plugin-injected strict loan / populate / publish loop.
+    while (running_) {{
+        IBMW_TS_LOANED_PUB_HOT_LOOP_BODY(loop_iter);
+    }}
 }}
 
-void {name}::PrintStatistics() {{
-  // Plugin-injected transport-neutral counters.
-  IBMW_TS_LOANED_PUB_PRINT_STATS;
-}}
-
-}}  // namespace {ns}
+}} // namespace {ns}
 """
 
 
@@ -636,9 +666,9 @@ def _gen_loaned_publisher_unified(mod: dict, ns: str, mod_dir: str,
     inc_cc = ts_info["inc_cc_content"]
     return [
         (f"src/{mod_dir}/{snake}.h", hdr),
-        (f"src/{mod_dir}/{snake}.cc", src),
+        (f"src/{mod_dir}/{snake}{src_ext()}", src),
         (f"src/{mod_dir}/{snake}_typesupport.inc.h", inc_h),
-        (f"src/{mod_dir}/{snake}_typesupport.inc.cc", inc_cc),
+        (f"src/{mod_dir}/{snake}_typesupport.inc{src_ext()}", inc_cc),
     ]
 
 
@@ -688,28 +718,28 @@ class Context;
 namespace {ns} {{
 
 class {name} : public ibmw::Module {{
- public:
-  {name}() = default;
-  ~{name}() override = default;
+public:
+    {name}() = default;
+    ~{name}() override = default;
 
-  ibmw::ModuleDescriptor Info() const override {{
-    return ibmw::ModuleDescriptor{{.module_name = "{name}"}};
-  }}
+{_info_method(name)}
 
-  bool Setup(ibmw::Runtime core) override;
-  bool Run() override;
-  void Stop() override;
+    bool Setup(ibmw::Runtime core) override;
+    bool Run() override;
+    void Stop() override;
 
-  IBMW_TS_RPC_SERVER_HANDLER_DECL
+    IBMW_TS_RPC_SERVER_HANDLER_DECL;
 
- private:
-  auto GetLogger() {{ return core_.GetLogger(); }}
+private:
+    // Defined in the typesupport inc.cpp: registers the service on core_.
+    bool SetupRpcServer();
+    auto GetLogger() {{ return core_.GetLogger(); }}
 
-  ibmw::Runtime core_;
-  std::shared_ptr<ibmw::context::Context> ctx_ptr_;
+    ibmw::Runtime core_;
+    std::shared_ptr<ibmw::context::Context> ctx_ptr_;
 }};
 
-}}  // namespace {ns}
+}} // namespace {ns}
 """
 
 
@@ -722,52 +752,52 @@ def _gen_rpc_server_unified_cc(mod: dict[str, object], ns: str,
     snake = _snake(name)
     transport = str(mod.get("transport"))
     if transport == "dds":
-        run_body = f"""  try {{
-    if (ctx_ptr_) {{
-      ctx_ptr_->LetMe();
+        run_body = f"""    try {{
+        if (ctx_ptr_) {{
+            ctx_ptr_->LetMe();
+        }}
+        MW_INFO(\"{name}::Run succeeded.\");
+    }} catch (const std::exception& e) {{
+        MW_ERROR(\"{name}::Run failed: {{}}\", e.what());
+        return false;
     }}
-    MW_INFO(\"{name}::Run succeeded.\");
-  }} catch (const std::exception& e) {{
-    MW_ERROR(\"{name}::Run failed: {{}}\", e.what());
-    return false;
-  }}
-  return true;"""
-        stop_body = f"""  try {{
-    if (ctx_ptr_) {{
-      ctx_ptr_->StopRunning();
-    }}
-    MW_INFO(\"{name}::Stop succeeded.\");
-  }} catch (const std::exception& e) {{
-    MW_ERROR(\"{name}::Stop failed: {{}}\", e.what());
-  }}"""
+    return true;"""
+        stop_body = f"""    try {{
+        if (ctx_ptr_) {{
+            ctx_ptr_->StopRunning();
+        }}
+        MW_INFO(\"{name}::Stop succeeded.\");
+    }} catch (const std::exception& e) {{
+        MW_ERROR(\"{name}::Stop failed: {{}}\", e.what());
+    }}"""
     else:
-        run_body = f"""  MW_INFO(\"{name}::Run succeeded.\");
-  return true;"""
-        stop_body = f"""  MW_INFO(\"{name}::Stop succeeded.\");"""
+        run_body = f"""    MW_INFO(\"{name}::Run succeeded.\");
+    return true;"""
+        stop_body = f"""    MW_INFO(\"{name}::Stop succeeded.\");"""
     return f"""{_COPYRIGHT}
 #include "{snake_dir}/{snake}.h"
 
-#include "{snake_dir}/{snake}_typesupport.inc.cc"
+#include "{snake_dir}/{snake}_typesupport.inc{src_ext()}"
 
 namespace {ns} {{
 
-bool {name}::Setup(ibmw::Runtime core) {{
-  core_ = core;
-  IBMW_TS_RPC_SERVER_SETUP(core);
-  return true;
+bool {name}::Setup(ibmw::Runtime core)
+{{
+    core_ = core;
+    return SetupRpcServer();
 }}
 
-bool {name}::Run() {{
+bool {name}::Run()
+{{
 {run_body}
 }}
 
-void {name}::Stop() {{
+void {name}::Stop()
+{{
 {stop_body}
 }}
 
-IBMW_TS_RPC_SERVER_HANDLER_IMPL({name})
-
-}}  // namespace {ns}
+}} // namespace {ns}
 """
 
 
@@ -775,19 +805,19 @@ def _gen_rpc_client_setup_body(mod: dict[str, object]) -> str:
     transport = str(mod.get("transport"))
     name = str(mod["name"])
     if transport == "dds":
-        return f"""  ctx_ptr_ = std::make_shared<ibmw::context::Context>(core);
-  ctx_ptr_->LetMe();
+        return f"""    ctx_ptr_ = std::make_shared<ibmw::context::Context>(core);
+    ctx_ptr_->LetMe();
 
-  try {{
-    time_executor_ = ctx_ptr_->CreateExecutor(\"time_schedule_executor\");
-    client_.Init(ctx_ptr_);
-    MW_INFO(\"{name}::Setup succeeded.\");
-  }} catch (const std::exception& e) {{
-    MW_ERROR(\"{name}::Setup failed: {{}}\", e.what());
-    return false;
-  }}
+    try {{
+        time_executor_ = ctx_ptr_->CreateExecutor(\"time_schedule_executor\");
+        client_.Init(ctx_ptr_);
+        MW_INFO(\"{name}::Setup succeeded.\");
+    }} catch (const std::exception& e) {{
+        MW_ERROR(\"{name}::Setup failed: {{}}\", e.what());
+        return false;
+    }}
 
-  return true;"""
+    return true;"""
     if transport == "ros2":
         pkg = str(mod["ros2_package"])
         svc = str(mod["ros2_service"])
@@ -797,33 +827,37 @@ def _gen_rpc_client_setup_body(mod: dict[str, object]) -> str:
         else:
             register_client = f"{pkg}::srv::Register{svc}ClientFunc"
             access_type = f"{pkg}::srv::{svc}SyncAccess"
-        return f"""  core_ = core;
+        rpc_frq_if = f'            if (cfgNode["{name}"] && cfgNode["{name}"]["rpc_frq"]) {{'
+        if len(rpc_frq_if) > 120:
+            rpc_frq_if = (f'            if (cfgNode["{name}"] &&\n'
+                          f'                cfgNode["{name}"]["rpc_frq"]) {{')
+        return f"""    core_ = core;
 
-  try {{
-    std::string file_path = std::string(core_.GetConfigurator().GetConfigFilePath());
-    if (!file_path.empty()) {{
-      YAML::Node cfg_node = YAML::LoadFile(file_path);
-      if (cfg_node[\"{name}\"] && cfg_node[\"{name}\"][\"rpc_frq\"]) {{
-        rpc_frq_ = cfg_node[\"{name}\"][\"rpc_frq\"].as<double>();
-      }}
+    try {{
+        std::string filePath = std::string(core_.GetConfigurator().GetConfigFilePath());
+        if (!filePath.empty()) {{
+            YAML::Node cfgNode = YAML::LoadFile(filePath);
+{rpc_frq_if}
+                rpc_frq_ = cfgNode[\"{name}\"][\"rpc_frq\"].as<double>();
+            }}
+        }}
+
+        auto rpcHandle = core_.GetService();
+        MW_CHECK_LOG_THROW(core_.GetLogger(), rpcHandle, ibmw::common::util::kLogLevelError,
+                           \"Get service handle failed.\");
+
+        bool ret = {register_client}(rpcHandle);
+        MW_REQUIRE(ret, \"Register ROS2 RPC client failed.\");
+
+        access_ = std::make_shared<{access_type}>(rpcHandle);
+
+        MW_INFO(\"{name}::Setup succeeded.\");
+    }} catch (const std::exception& e) {{
+        MW_ERROR(\"Setup failed: {{}}\", e.what());
+        return false;
     }}
 
-    auto rpc_handle = core_.GetService();
-    MW_CHECK_LOG_THROW(core_.GetLogger(), rpc_handle,
-        ibmw::common::util::kLogLevelError, \"Get service handle failed.\");
-
-    bool ret = {register_client}(rpc_handle);
-    MW_REQUIRE(ret, \"Register ROS2 RPC client failed.\");
-
-    access_ = std::make_shared<{access_type}>(rpc_handle);
-
-    MW_INFO(\"{name}::Setup succeeded.\");
-  }} catch (const std::exception& e) {{
-    MW_ERROR(\"Setup failed: {{}}\", e.what());
-    return false;
-  }}
-
-  return true;"""
+    return true;"""
     if transport == "json":
         service_name = str(mod["service_name"])
         methods = mod.get("methods", [])
@@ -836,22 +870,29 @@ def _gen_rpc_client_setup_body(mod: dict[str, object]) -> str:
             method_name = str(method["name"])
             req_type = str(method["request"])
             rsp_type = str(method["response"])
-            method_var = _snake(method_name)
+            ret_var = "ret" + "".join(part[:1].upper() + part[1:] for part in _snake(method_name).split("_"))
+            lhs = f"bool {ret_var}"
+            call = (f"ibmw::json::rpc::RegisterClientFunc<{req_type}, {rsp_type}>"
+                    f'(service_ref_, SERVICE_NAME, "{method_name}")')
+            register_stmt = wrap_assign("    ", lhs, call)
+            if register_stmt.count("\n") and len(f"        {call};") > 120:
+                register_stmt = f"    {lhs} =\n" + wrap_call(
+                    "        ", f"ibmw::json::rpc::RegisterClientFunc<{req_type}, {rsp_type}>",
+                    ["service_ref_", "SERVICE_NAME", f'"{method_name}"'], ";")
             registrations.append(
-                f"""  bool ret_{method_var} = ibmw::json::rpc::RegisterClientFunc<{req_type}, {rsp_type}>(
-      service_ref_, kServiceName, \"{method_name}\");
-  if (!ret_{method_var}) {{
-    MW_ERROR(\"Failed to register client func for {{}}/{method_name}\", kServiceName);
-    return false;
-  }}"""
+                f"""{register_stmt}
+    if (!{ret_var}) {{
+        MW_ERROR(\"Failed to register client func for {{}}/{method_name}\", SERVICE_NAME);
+        return false;
+    }}"""
             )
         registration_block = "\n\n".join(registrations)
         if registration_block:
             registration_block = f"\n{registration_block}\n"
-        return f"""  core_ = core;
-  service_ref_ = core_.GetService();{registration_block}
-  MW_INFO(\"{name}::Setup succeeded.\");
-  return true;"""
+        return f"""    core_ = core;
+    service_ref_ = core_.GetService();{registration_block}
+    MW_INFO(\"{name}::Setup succeeded.\");
+    return true;"""
     raise ValueError(f"unsupported unified rpc_client transport: {transport}")
 
 
@@ -859,25 +900,25 @@ def _gen_rpc_client_run_body(mod: dict[str, object]) -> str:
     transport = str(mod.get("transport"))
     name = str(mod["name"])
     if transport == "dds":
-        return f"""  try {{
-    auto executor = ibmw::co::IbmwExecutor(time_executor_);
-    scope_.spawn(ibmw::co::On(executor, RpcLoop()));
-    MW_INFO(\"{name}::Run succeeded.\");
-  }} catch (const std::exception& e) {{
-    MW_ERROR(\"{name}::Run failed: {{}}\", e.what());
-    return false;
-  }}
-  return true;"""
+        return f"""    try {{
+        auto executor = ibmw::co::IbmwExecutor(time_executor_);
+        scope_.spawn(ibmw::co::On(executor, RpcLoop()));
+        MW_INFO(\"{name}::Run succeeded.\");
+    }} catch (const std::exception& e) {{
+        MW_ERROR(\"{name}::Run failed: {{}}\", e.what());
+        return false;
+    }}
+    return true;"""
     if transport == "ros2":
-        return f"""  loop_thread_ = std::thread([this]() {{ RpcLoop(); }});
+        return f"""    loop_thread_ = std::thread([this]() {{ RpcLoop(); }});
 
-  MW_INFO(\"{name}::Run succeeded.\");
-  return true;"""
+    MW_INFO(\"{name}::Run succeeded.\");
+    return true;"""
     if transport == "json":
-        return f"""  running_ = true;
-  std::thread([this]() {{ RpcLoop(); }}).detach();
-  MW_INFO(\"{name}::Run — client loop started.\");
-  return true;"""
+        return f"""    running_ = true;
+    std::thread([this]() {{ RpcLoop(); }}).detach();
+    MW_INFO(\"{name}::Run — client loop started.\");
+    return true;"""
     raise ValueError(f"unsupported unified rpc_client transport: {transport}")
 
 
@@ -885,23 +926,25 @@ def _gen_rpc_client_stop_body(mod: dict[str, object]) -> str:
     transport = str(mod.get("transport"))
     name = str(mod["name"])
     if transport == "dds":
-        return f"""  try {{
-    ctx_ptr_->StopRunning();
-    ibmw::co::SyncWait(scope_.complete());
-    MW_INFO(\"{name}::Stop succeeded.\");
-  }} catch (const std::exception& e) {{
-    MW_ERROR(\"{name}::Stop failed: {{}}\", e.what());
-  }}"""
+        return f"""    try {{
+        ctx_ptr_->StopRunning();
+        ibmw::co::SyncWait(scope_.complete());
+        MW_INFO(\"{name}::Stop succeeded.\");
+    }} catch (const std::exception& e) {{
+        MW_ERROR(\"{name}::Stop failed: {{}}\", e.what());
+    }}"""
     if transport == "ros2":
-        return f"""  run_flag_ = false;
-  if (loop_thread_.joinable()) {{
-    loop_thread_.join();
-  }}
-  MW_INFO(\"{name}::Stop succeeded.\");"""
+        return f"""    run_flag_ = false;
+    if (loop_thread_.joinable()) {{
+        loop_thread_.join();
+    }}
+    MW_INFO(\"{name}::Stop succeeded.\");"""
     if transport == "json":
-        return f"""  running_ = false;
-  std::this_thread::sleep_for(std::chrono::milliseconds(100));
-  MW_INFO(\"{name}::Stop.\");"""
+        return f"""    running_ = false;
+    // Grace period that lets the detached RPC loop observe running_ == false.
+    constexpr std::chrono::milliseconds stopGracePeriod{{100}};
+    std::this_thread::sleep_for(stopGracePeriod);
+    MW_INFO(\"{name}::Stop.\");"""
     raise ValueError(f"unsupported unified rpc_client transport: {transport}")
 
 
@@ -920,23 +963,21 @@ def _gen_rpc_client_unified_header(mod: dict[str, object], ns: str,
 namespace {ns} {{
 
 class {name} : public ibmw::Module {{
- public:
-  {name}() = default;
-  ~{name}() override = default;
+public:
+    {name}() = default;
+    ~{name}() override = default;
 
-  ibmw::ModuleDescriptor Info() const override {{
-    return ibmw::ModuleDescriptor{{.module_name = "{name}"}};
-  }}
+{_info_method(name)}
 
-  bool Setup(ibmw::Runtime core) override;
-  bool Run() override;
-  void Stop() override;
+    bool Setup(ibmw::Runtime core) override;
+    bool Run() override;
+    void Stop() override;
 
-  IBMW_TS_RPC_CLIENT_LOOP_DECL
-  ibmw::Runtime core_;
+    IBMW_TS_RPC_CLIENT_LOOP_DECL;
+    ibmw::Runtime core_;
 }};
 
-}}  // namespace {ns}
+}} // namespace {ns}
 """
 
 
@@ -949,7 +990,9 @@ def _gen_rpc_client_unified_cc(mod: dict[str, object], ns: str,
     snake = _snake(name)
     transport = str(mod.get("transport"))
     extra_includes = {
-        "dds": "#include \"cpp/co/ibmw_context.h\"\n#include \"cpp/co/on.h\"\n#include \"cpp/co/schedule.h\"\n#include \"cpp/co/sync_wait.h\"",
+        "dds":
+            "#include \"cpp/co/ibmw_context.h\"\n#include \"cpp/co/on.h\"\n#include \"cpp/co/schedule.h\"\n#include "
+            "\"cpp/co/sync_wait.h\"",
         "ros2": "#include \"yaml-cpp/yaml.h\"",
         "json": "",
     }[transport]
@@ -957,25 +1000,26 @@ def _gen_rpc_client_unified_cc(mod: dict[str, object], ns: str,
     return f"""{_COPYRIGHT}
 #include "{snake_dir}/{snake}.h"
 
-{include_block}#include "{snake_dir}/{snake}_typesupport.inc.cc"
+{include_block}#include "{snake_dir}/{snake}_typesupport.inc{src_ext()}"
 
 namespace {ns} {{
 
-bool {name}::Setup(ibmw::Runtime core) {{
+bool {name}::Setup(ibmw::Runtime core)
+{{
 {_gen_rpc_client_setup_body(mod)}
 }}
 
-bool {name}::Run() {{
+bool {name}::Run()
+{{
 {_gen_rpc_client_run_body(mod)}
 }}
 
-void {name}::Stop() {{
+void {name}::Stop()
+{{
 {_gen_rpc_client_stop_body(mod)}
 }}
 
-IBMW_TS_RPC_CLIENT_LOOP_IMPL({name})
-
-}}  // namespace {ns}
+}} // namespace {ns}
 """
 
 
@@ -992,9 +1036,9 @@ def _gen_rpc_server_unified(mod: dict[str, object], ns: str, mod_dir: str,
     inc_cc = ts_info["inc_cc_content"]
     return [
         (f"src/{mod_dir}/{snake}.h", hdr),
-        (f"src/{mod_dir}/{snake}.cc", src),
+        (f"src/{mod_dir}/{snake}{src_ext()}", src),
         (f"src/{mod_dir}/{snake}_typesupport.inc.h", inc_h),
-        (f"src/{mod_dir}/{snake}_typesupport.inc.cc", inc_cc),
+        (f"src/{mod_dir}/{snake}_typesupport.inc{src_ext()}", inc_cc),
     ]
 
 
@@ -1011,9 +1055,9 @@ def _gen_rpc_client_unified(mod: dict[str, object], ns: str, mod_dir: str,
     inc_cc = ts_info["inc_cc_content"]
     return [
         (f"src/{mod_dir}/{snake}.h", hdr),
-        (f"src/{mod_dir}/{snake}.cc", src),
+        (f"src/{mod_dir}/{snake}{src_ext()}", src),
         (f"src/{mod_dir}/{snake}_typesupport.inc.h", inc_h),
-        (f"src/{mod_dir}/{snake}_typesupport.inc.cc", inc_cc),
+        (f"src/{mod_dir}/{snake}_typesupport.inc{src_ext()}", inc_cc),
     ]
 
 
@@ -1029,26 +1073,24 @@ def _gen_bare_header(mod: dict, ns: str) -> str:
 namespace {ns} {{
 
 class {name} : public ibmw::Module {{
- public:
-  {name}() = default;
-  ~{name}() override = default;
+public:
+    {name}() = default;
+    ~{name}() override = default;
 
-  ibmw::ModuleDescriptor Info() const override {{
-    return ibmw::ModuleDescriptor{{.module_name = "{name}"}};
-  }}
+{_info_method(name)}
 
-  bool Setup(ibmw::Runtime core) override;
-  bool Run() override;
-  void Stop() override;
+    bool Setup(ibmw::Runtime core) override;
+    bool Run() override;
+    void Stop() override;
 
- private:
-  // Required by MW_INFO/MW_WARN/... macros (they expand to GetLogger())
-  auto GetLogger() {{ return core_.GetLogger(); }}
+private:
+    // Required by MW_INFO/MW_WARN/... macros (they expand to GetLogger())
+    auto GetLogger() {{ return core_.GetLogger(); }}
 
-  ibmw::Runtime core_;
+    ibmw::Runtime core_;
 }};
 
-}}  // namespace {ns}
+}} // namespace {ns}
 """
 
 
@@ -1059,28 +1101,31 @@ def _gen_bare_cc(mod: dict, ns: str, snake_dir: str) -> str:
 
 namespace {ns} {{
 
-bool {name}::Setup(ibmw::Runtime core) {{
-  core_ = core;
-  // IBMW_PUBSUB_BARE_BODY_BEGIN
-  MW_INFO("{name}::Setup succeeded.");
-  return true;
-  // IBMW_PUBSUB_BARE_BODY_END
+bool {name}::Setup(ibmw::Runtime core)
+{{
+    core_ = core;
+    // IBMW_PUBSUB_BARE_BODY_BEGIN
+    MW_INFO("{name}::Setup succeeded.");
+    return true;
+    // IBMW_PUBSUB_BARE_BODY_END
 }}
 
-bool {name}::Run() {{
-  // IBMW_PUBSUB_BARE_BODY_BEGIN
-  MW_INFO("{name}::Run succeeded.");
-  return true;
-  // IBMW_PUBSUB_BARE_BODY_END
+bool {name}::Run()
+{{
+    // IBMW_PUBSUB_BARE_BODY_BEGIN
+    MW_INFO("{name}::Run succeeded.");
+    return true;
+    // IBMW_PUBSUB_BARE_BODY_END
 }}
 
-void {name}::Stop() {{
-  // IBMW_PUBSUB_BARE_BODY_BEGIN
-  MW_INFO("{name}::Stop succeeded.");
-  // IBMW_PUBSUB_BARE_BODY_END
+void {name}::Stop()
+{{
+    // IBMW_PUBSUB_BARE_BODY_BEGIN
+    MW_INFO("{name}::Stop succeeded.");
+    // IBMW_PUBSUB_BARE_BODY_END
 }}
 
-}}  // namespace {ns}
+}} // namespace {ns}
 """
 
 
@@ -1100,34 +1145,35 @@ def _gen_logger_header(mod: dict, ns: str) -> str:
 namespace {ns} {{
 
 class {name} : public ibmw::Module {{
- public:
-  {name}() = default;
-  ~{name}() override = default;
+public:
+    {name}() = default;
+    ~{name}() override = default;
 
-  ibmw::ModuleDescriptor Info() const override {{
-    return ibmw::ModuleDescriptor{{.module_name = "{name}"}};
-  }}
+{_info_method(name)}
 
-  bool Setup(ibmw::Runtime core) override;
-  bool Run() override;
-  void Stop() override;
+    bool Setup(ibmw::Runtime core) override;
+    bool Run() override;
+    void Stop() override;
 
- private:
-  auto GetLogger() {{ return core_.GetLogger(); }}
+private:
+    auto GetLogger() {{ return core_.GetLogger(); }}
 
-  ibmw::Runtime core_;
-  ibmw::executor::ExecutorHandle executor_;
-  std::atomic_bool run_flag_{{false}};
-  std::promise<void> stop_promise_;
+    ibmw::Runtime core_;
+    ibmw::executor::ExecutorHandle executor_;
+    std::atomic_bool run_flag_{{false}};
+    std::promise<void> stop_promise_;
 }};
 
-}}  // namespace {ns}
+}} // namespace {ns}
 """
 
 
 def _gen_logger_cc(mod: dict, ns: str, snake_dir: str) -> str:
     name = mod["name"]
     executor = mod.get("executor_name", "work_executor")
+    check_executor = wrap_call("    ", "MW_CHECK_LOG_THROW", ["core_.GetLogger()", "executor_",
+                               "ibmw::common::util::kLogLevelError", f'"Get executor \'{executor}\' failed."'],
+                               ";", align=True)
     return f"""{_COPYRIGHT}
 #include "{snake_dir}/{_snake(name)}.h"
 
@@ -1136,57 +1182,56 @@ def _gen_logger_cc(mod: dict, ns: str, snake_dir: str) -> str:
 
 namespace {ns} {{
 
-bool {name}::Setup(ibmw::Runtime core) {{
-  core_ = core;
+bool {name}::Setup(ibmw::Runtime core)
+{{
+    core_ = core;
 
-  executor_ = core_.GetExecutor().GetExecutor("{executor}");
-  MW_CHECK_LOG_THROW(
-      core_.GetLogger(), executor_,
-      ibmw::common::util::kLogLevelError,
-      "Get executor '{executor}' failed.");
+    executor_ = core_.GetExecutor().GetExecutor("{executor}");
+{check_executor}
 
-  MW_INFO("{name}::Setup succeeded.");
-  return true;
+    MW_INFO("{name}::Setup succeeded.");
+    return true;
 }}
 
-bool {name}::Run() {{
-  run_flag_ = true;
+bool {name}::Run()
+{{
+    run_flag_ = true;
 
-  executor_.Dispatch([this]() {{
-    auto GetLogger = [this]() {{ return core_.GetLogger(); }};
+    executor_.Dispatch([this]() {{
+        auto GetLogger = [this]() {{ return core_.GetLogger(); }};
 
-    uint64_t n = 0;
-    while (run_flag_) {{
-      std::string s = "log_msg_" + std::to_string(n);
+        uint64_t n = 0;
+        while (run_flag_) {{
+            std::string s = "log_msg_" + std::to_string(n);
 
-      MW_TRACE("Test trace log, s = {{}}, n = {{}}.", s, n);
-      MW_DEBUG("Test debug log, s = {{}}, n = {{}}.", s, n);
-      MW_INFO("Test info log, s = {{}}, n = {{}}.", s, n);
-      MW_WARN("Test warn log, s = {{}}, n = {{}}.", s, n);
-      MW_ERROR("Test error log, s = {{}}, n = {{}}.", s, n);
-      MW_FATAL("Test fatal log, s = {{}}, n = {{}}.", s, n);
+            MW_TRACE("Test trace log, s = {{}}, n = {{}}.", s, n);
+            MW_DEBUG("Test debug log, s = {{}}, n = {{}}.", s, n);
+            MW_INFO("Test info log, s = {{}}, n = {{}}.", s, n);
+            MW_WARN("Test warn log, s = {{}}, n = {{}}.", s, n);
+            MW_ERROR("Test error log, s = {{}}, n = {{}}.", s, n);
+            MW_FATAL("Test fatal log, s = {{}}, n = {{}}.", s, n);
 
-      ++n;
-      std::this_thread::sleep_for(std::chrono::seconds(1));
-    }}
+            ++n;
+            std::this_thread::sleep_for(std::chrono::seconds(1));
+        }}
 
-    stop_promise_.set_value();
-  }});
+        stop_promise_.set_value();
+    }});
 
-  MW_INFO("{name}::Run succeeded.");
-  return true;
+    MW_INFO("{name}::Run succeeded.");
+    return true;
 }}
 
-void {name}::Stop() {{
-  run_flag_ = false;
-  auto f = stop_promise_.get_future();
-  f.wait();
-  MW_INFO("{name}::Stop succeeded.");
+void {name}::Stop()
+{{
+    run_flag_ = false;
+    auto f = stop_promise_.get_future();
+    f.wait();
+    MW_INFO("{name}::Stop succeeded.");
 }}
 
-}}  // namespace {ns}
+}} // namespace {ns}
 """
-
 
 
 # The former `_gen_json_*` generator functions (publisher /
@@ -1195,16 +1240,10 @@ void {name}::Stop() {{
 # now routes every (type, "json") module via _transports.get("json").
 
 
-
-
 # The former `_gen_ros2_*` generator functions (publisher /
 # subscriber / rpc_server / rpc_client main + skeleton) have moved to
 # tools/ibmw_gen/transports/ros2.py. The plugin path in generate_modules()
 # now routes every (type, "ros2") module via _transports.get("ros2").
-
-
-
-
 
 
 # The former `_gen_loaned_{publisher,subscriber}_iceoryx_{header,cc}`
@@ -1280,7 +1319,7 @@ class ModuleGenError(ValueError):
 
 
 def generate_modules(project: dict) -> list[tuple[str, str]]:
-    """Generate module .h and .cc files, then splice optional `user_code`."""
+    """Generate module .h and .cpp files, then splice optional `user_code`."""
     results = []
     for mod in project.get("modules", []):
         results.extend(apply_user_code(mod, _generate_module_files(project, [mod])))
@@ -1288,7 +1327,7 @@ def generate_modules(project: dict) -> list[tuple[str, str]]:
 
 
 def _generate_module_files(project: dict, modules: list) -> list[tuple[str, str]]:
-    """Generate module .h and .cc files.
+    """Generate module .h and .cpp files.
 
     Returns list of (rel_path, content) tuples.
 
@@ -1323,7 +1362,7 @@ def _generate_module_files(project: dict, modules: list) -> list[tuple[str, str]
         # 1) Unified publisher path.
         #    Preferred over emit_module when the plugin implements the
         #    fine-grained emit_publisher_typesupport hook. Keeps the
-        #    user-facing <module>.{h,cc} transport-agnostic.
+        #    user-facing <module>.{h,cpp} transport-agnostic.
         if transport and mod_type == "publisher":
             spec = _transports.get(transport)
             if spec is not None and getattr(
@@ -1426,6 +1465,6 @@ def _generate_module_files(project: dict, modules: list) -> list[tuple[str, str]
         src = gen_cc(mod, ns, mod_dir)
 
         results.append((f"src/{mod_dir}/{snake_name}.h", hdr))
-        results.append((f"src/{mod_dir}/{snake_name}.cc", src))
+        results.append((f"src/{mod_dir}/{snake_name}{src_ext()}", src))
 
     return results

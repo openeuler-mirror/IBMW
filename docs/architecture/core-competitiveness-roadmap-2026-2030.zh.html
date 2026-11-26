@@ -9,7 +9,9 @@
   <script>
     document.documentElement.classList.remove('no-js');
     document.documentElement.classList.add('js');
-    if ('IntersectionObserver' in window) document.documentElement.classList.add('has-io');
+    if ('IntersectionObserver' in window) {
+      document.documentElement.classList.add('has-io');
+    }
   </script>
   <style>
     :root {
@@ -555,7 +557,7 @@
             </ol>
             <p>三阶段不是三条独立产品线，而是同一架构的演进：2026 建好接口、运行时、生成与验证底座；2027 把 Timing Budget、Priority 和数据生命周期贯通调度、通信、NPU 与 RTOS；2028—2030 再通过经过验证的版本化契约和适配层推广到更多算力平台与软件生态。</p>
           </div>
-          <div class="quote-chain">ROS2 生态兼容、轻量完整与基础性能领先 → 310P RC 上具身负载自适应确定性领先 → 多异构平台与全面业务规模复制</div>
+          <div class="quote-chain">ROS2 生态兼容、轻量完整与基础性能领先 → 310P RC 上具身负载自适应确定性领先 → 多异构平台与完整业务规模复制</div>
         </section>
 
         <section class="section reveal" id="overview" aria-labelledby="overview-title">
@@ -647,7 +649,7 @@
                 <div class="arch-stages">
                   <div class="arch-stage a26"><b>2026 · 基础竞争力</b>500+ 接口与生成链。</div>
                   <div class="arch-stage a27"><b>2027 · 性能竞争力</b>具身类型 / 调度元数据生成。</div>
-                  <div class="arch-stage a28"><b>2028—2030 · 生态竞争力</b>跨后端、跨平台生成与认证。</div>
+                  <div class="arch-stage a28"><b>2028—2030 · 生态竞争力</b>跨后端、跨平台生成与验收。</div>
                 </div>
               </div>
             </article>
@@ -719,7 +721,7 @@
                 <div class="arch-stages">
                   <div class="arch-stage a26"><b>2026 · 基础竞争力</b>一键构建、观测和版本门禁。</div>
                   <div class="arch-stage a27"><b>2027 · 性能竞争力</b>具身场景矩阵 / 过载 / 长稳。</div>
-                  <div class="arch-stage a28"><b>2028—2030 · 生态竞争力</b>SDK 准入 / 确定性等级 / 一致性认证 / 真实负载与失效数据。</div>
+                  <div class="arch-stage a28"><b>2028—2030 · 生态竞争力</b>SDK 准入 / 确定性等级 / 一致性验收 / 真实负载与失效数据。</div>
                 </div>
               </div>
             </article>
@@ -758,7 +760,7 @@
             <p>2026 年不做无限范围的 ROS2 兼容承诺，竞争力结论统一限定在以下基线内：</p>
             <ol class="boundary-list" aria-label="2026 统一对标基线">
               <li class="boundary"><p><strong>目标设备与操作系统</strong><br>x86 Host Ubuntu、OHOS Xiaoyi CPro、openEuler Embedded AArch64，分别覆盖开发验证、具身设备端和嵌入式 Linux 场景。</p></li>
-              <li class="boundary"><p><strong>ROS2 与 RMW</strong><br>ROS2 主流 LTS 版本 Humble；DDS/RMW 只选择 Fast DDS（<code>rmw_fastrtps_cpp</code>）作为统一兼容与性能对标基线，其他 ROS2 发行版和 RMW 不进入 2026 年正式承诺。</p></li>
+              <li class="boundary"><p><strong>ROS2 与 RMW</strong><br>ROS2 主流 LTS 版本 Humble；DDS/RMW 只选择 Fast DDS（<code>rmw_fastrtps_cpp</code>）作为统一兼容与性能对标基线，其余 ROS2 发行版和 RMW 不进入 2026 年正式承诺。</p></li>
               <li class="boundary"><p><strong>软件包范围</strong><br>主流 SLAM 软件包及其传感器依赖，覆盖激光雷达、相机、IMU 等典型输入链路；具体软件包和版本形成冻结清单。</p></li>
               <li class="boundary"><p><strong>接口资产范围</strong><br>常用 ROS2 <code>msg/srv/action</code> 类型不少于 <strong>500 个</strong>，按类型依赖闭包、生成结果、编译结果和 DDS 互通结果建立兼容清单；Action 语义仍按实验性边界单独验收。</p></li>
             </ol>
@@ -799,7 +801,7 @@
                 </tr>
                 <tr>
                   <th scope="row">构建易用性</th>
-                  <td>从接口导入到目标板可运行包形成单一工作流；至少 <span class="num">20 个独立干净环境</span>中首次任务完成率不低于 <span class="num">95%</span>；失败能够自动定位到依赖、生成、编译、链接、部署或运行阶段。</td>
+                  <td>从接口导入到目标板可运行包形成单一工作流；至少 <span class="num">20 个独立干净环境</span>中第一次任务完成率不低于 <span class="num">95%</span>；失败能够自动定位到依赖、生成、编译、链接、部署或运行阶段。</td>
                   <td>记录命令数、人工补丁数、完成时长、失败阶段和诊断正确率；以新环境、新开发者和 CI 三类任务复跑验收。</td>
                 </tr>
                 <tr>
@@ -824,7 +826,7 @@
               <li>补齐并稳定 Module 生命周期、Parameter、Logger、Watchdog、Executor、Transport 等基础契约。</li>
               <li>完善 Record/Playback，覆盖录制、切卷、筛选、时序回放、异常恢复、并发和长稳，使其成为问题复现、算法回归和性能分析的基础设施。</li>
               <li>完善 <code>ibmw-gen</code> 对 ROS2 接口的导入、类型转换、工程生成和交叉构建支持；Action 在完成双向互通与生成闭环前保持实验性边界。</li>
-              <li>建立 install SDK、交叉编译、打包部署、CTest/pytest、DDS/ROS2 live acceptance 和真机 smoke 的统一流水线。</li>
+              <li>建立 install SDK、交叉编译、打包部署、CTest/pytest、DDS/ROS2 live acceptance 和真机 smoke 的统一的流水线。</li>
               <li>落地《ROS 2 与 IBMW 一键性能采集及可观测性设计》，建设统一的 <code>mw-perf-collect</code>：以同一采集内核和 ROS2/IBMW Adapter 完成 <code>doctor/run/compare/report/validate</code>，一条命令生成可归档报告。</li>
               <li>建立 A（ROS2/RMW）、B（IBMW DDS 兼容）、C（IBMW 新 Transport）三组对照，统一采集完成率、RTT/P99/P99.9、吞吐、CPU、PSS、网络和构建/包体数据；正式结论只使用满足相同场景契约的外部公共指标。</li>
               <li>在 IBMW 内部补充默认关闭、按需启用的 counters 与路径诊断，覆盖发布、序列化、队列、Driver、接收和回调阶段；内部指标用于归因，不能替代公共指标参与胜负比较。</li>
@@ -852,7 +854,7 @@
             </div>
           </div>
           <div class="reading">
-            <aside class="callout warning"><strong>2027 平台边界</strong>这一选择用于把 1→10 的性能竞争力做深，不代表长期绑定单一硬件。其他 NPU/SoC 仅用于验证抽象可扩展性，不进入 2027 年产品承诺。</aside>
+            <aside class="callout warning"><strong>2027 平台边界</strong>这一选择用于把 1→10 的性能竞争力做深，不代表长期绑定单一硬件。其余 NPU/SoC 仅用于验证抽象可扩展性，不进入 2027 年产品承诺。</aside>
 
             <h3>5.1 要形成的竞争优势</h3>
             <p>具身智能不是单一消息链路，而是多模型、多传感器、多算力和多控制周期同时运行的动态系统。相机、激光雷达、IMU、力觉等传感器具有不同频率、载荷和突发特征；感知、定位、预测、VLM/VLA 推理、规划和控制又会形成不同优先级的模型流水线；CPU、NPU、GPU、ISP、DSP 和 RTOS 控制核之间还存在资源竞争与数据搬运。</p>
@@ -904,15 +906,15 @@
           </div>
           <div class="reading">
             <h3>6.1 要形成的竞争优势</h3>
-            <p>业务范围面向具身机器人全面展开，不只覆盖 SLAM 和 VLA，还包括 WBC（Whole-Body Control，全身控制）以及需要在机器人侧运行的业界大小模型，并同时支持机器人本地端侧与云边、边端协同场景：</p>
+            <p>业务范围面向具身机器人完整展开，不只覆盖 SLAM 和 VLA，还包括 WBC（Whole-Body Control，全身控制）以及需要在机器人侧运行的业界大小模型，并同时支持机器人本地端侧与云边、边端协同场景：</p>
             <div class="feature-grid">
               <article class="feature-card"><span class="mini-icon">ABI</span><h4>异构算力可替换</h4><p>通过版本化的调度插件、设备能力描述和适配 ABI，让不同 NPU/GPU/AI 加速器接入同一调度与观测体系。</p></article>
               <article class="feature-card"><span class="mini-icon">T</span><h4>确定性语义跨平台复用</h4><p>Timing Budget、Priority、数据生命周期和故障语义跨 Linux、OpenHarmony、RTOS、SoC+MCU 等形态保持接口和测量方法一致，同时允许性能上限和确定性等级因平台而异。</p></article>
               <article class="feature-card"><span class="mini-icon">SDK</span><h4>生态软件完整加速</h4><p>SLAM、VLA、WBC、感知、规划控制及具身大小模型，从协议兼容升级为直接使用零拷贝、高性能通信、优先级调度、异构协同和确定性诊断。</p></article>
               <article class="feature-card"><span class="mini-icon">E↔C</span><h4>端侧与云边协同</h4><p>端侧关键闭环使用本地高性能通信与确定性调度；云边或边端链路使用跨主机 Transport 和资源编排，在同一应用模型下区分实时边界、数据路径和降级策略。</p></article>
             </div>
-            <p><strong>成熟可用且可规模复制：</strong>形成长期兼容、认证、诊断、发布和升级体系，使机器人产品不必为每种硬件重复建设中间件底座。</p>
-            <div class="quote-chain">真正的平台壁垒 = 跨平台稳定契约 + 硬件适配方法 + 软件包迁移规范 + 确定性测试认证 + 长期真实负载与失效数据</div>
+            <p><strong>成熟可用且可规模复制：</strong>形成长期兼容、验收、诊断、发布和升级体系，使机器人产品不必为每种硬件重复建设中间件底座。</p>
+            <div class="quote-chain">真正的平台壁垒 = 跨平台稳定契约 + 硬件适配方法 + 软件包迁移规范 + 确定性测试验收 + 长期真实负载与失效数据</div>
 
             <h3>6.2 支撑措施</h3>
             <ul>
@@ -1017,17 +1019,27 @@
             }
           });
         }, { threshold: 0.06 });
-        reveals.forEach((item) => revealObserver.observe(item));
+        reveals.forEach((item) => {
+          revealObserver.observe(item);
+        });
 
         const navObserver = new IntersectionObserver((entries) => {
           entries.forEach((entry) => {
-            if (!entry.isIntersecting) return;
-            links.forEach((link) => link.removeAttribute('aria-current'));
+            if (!entry.isIntersecting) {
+              return;
+            }
+            links.forEach((link) => {
+              link.removeAttribute('aria-current');
+            });
             const active = links.find((link) => link.getAttribute('href') === `#${entry.target.id}`);
-            if (active) active.setAttribute('aria-current', 'location');
+            if (active) {
+              active.setAttribute('aria-current', 'location');
+            }
           });
         }, { rootMargin: '-20% 0px -68% 0px' });
-        sections.forEach((section) => navObserver.observe(section));
+        sections.forEach((section) => {
+          navObserver.observe(section);
+        });
       }
 
       updateProgress();

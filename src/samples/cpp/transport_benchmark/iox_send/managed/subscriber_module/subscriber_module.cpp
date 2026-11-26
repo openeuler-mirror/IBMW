@@ -1,0 +1,183 @@
+/*
+ * Copyright (c) 2025-2026 IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+#include "subscriber_module/subscriber_module.h"
+
+#include <fstream>
+#include <memory>
+
+#include "bench_plain_payloads.h"
+
+namespace ibmw::samples::transport_benchmark::iox_send {
+
+namespace {
+// Latency sample reserve: expected count plus 20% (expected / 5) plus a fixed slack.
+constexpr size_t RESERVE_HEADROOM_DIVISOR = 5;
+constexpr size_t RESERVE_SLACK = 64;
+// MUST exactly match publisher_module.cpp.
+constexpr std::string_view kDefaultTopic = "iox_bench_send_topic";
+
+// True when the header size matches both the bench type and the configured
+// payload size and every filler byte carries the filler magic.
+template <typename PlainT>
+bool IsPayloadValid(const PlainT& msg, size_t configuredBytes)
+{
+    bool payloadValid = msg.header.payloadBytes == PlainT::PAYLOAD_BYTES && msg.header.payloadBytes == configuredBytes;
+    for (uint8_t byte : msg.filler) {
+        if (byte != BENCH_PLAIN_FILLER_MAGIC) {
+            payloadValid = false;
+            break;
+        }
+    }
+    return payloadValid;
+}
+} // namespace
+
+void SubscriberModule::RecordSample(uint64_t recvNs, uint64_t sendNs, uint32_t seq, bool payloadValid)
+{
+    std::lock_guard<std::mutex> lk(stats_mu_);
+    const auto result = accounting_->Observe(seq, sendNs != 0 && recvNs >= sendNs, payloadValid);
+    if (result != SequenceResult::ACCEPTED) {
+        return;
+    }
+    stats_.Add(recvNs - sendNs);
+}
+
+bool SubscriberModule::Setup(ibmw::Runtime core)
+{
+    core_ = core;
+
+    auto cfgPath = core_.GetConfigurator().GetConfigFilePath();
+    opts_ = LoadBenchOptions(cfgPath);
+    const std::string topic = opts_.topic.empty() ? std::string(kDefaultTopic) : opts_.topic;
+    stats_ = ibmw::common::util::LatencyStats(opts_.label);
+    size_t expected = static_cast<size_t>(opts_.durationSec) * static_cast<size_t>(opts_.hz);
+    if (opts_.messageCount != 0) {
+        expected = opts_.messageCount;
+    }
+    stats_.Reserve(expected + expected / RESERVE_HEADROOM_DIVISOR + RESERVE_SLACK);
+    accounting_.emplace(opts_.messageCount, opts_.warmupMessages);
+
+    // Standard receive-side stack via per-payload typed SenderAccess /
+    // ReceiverAccess wrappers. Must be wired in Setup()
+    // because the transport bus rejects new subscriber/OnMessage calls
+    // "after start". The iceoryx driver routes deliveries through the
+    // engine MessageHandler exactly the same way as iox_loaned_ctx --
+    // only the publish path differs.
+    // We register one typed receiver for every Plain bench type so any
+    // payload size selection in publisher.yaml is honoured. Each
+    // GetSubscriber(kTopic) call de-dups on topic name (the transport
+    // bus returns the same ReceiverRef); each typed OnMessage adds its
+    // own iceoryx receive URL keyed on (topic, msg_type). ReceiverAccess<T>
+    // is immobile, so each optional slot is emplaced directly from the
+    // ReceiverRef rather than via the subscriber_for<T> factory.
+    bool registered = ForEachBenchPlainType([this, &topic](auto typeTag) {
+        using PlainT = typename decltype(typeTag)::type;
+        auto& sub = std::get<ReceiverSlot<PlainT>>(subs_);
+        sub.emplace(core_.GetTransport().GetSubscriber(topic));
+        bool ok = sub->OnMessage([this](const std::shared_ptr<const PlainT>& msg) {
+            uint64_t recvNs = ibmw::common::util::MonotonicNs();
+            if (!msg) {
+                std::lock_guard<std::mutex> lk(stats_mu_);
+                accounting_->RecordInvalidPayload();
+                return;
+            }
+            uint64_t sendNs = ExtractBenchPlainSendNs(*msg);
+            uint32_t seq = ExtractBenchPlainSeq(*msg);
+            bool payloadValid = IsPayloadValid(*msg, opts_.payloadBytes);
+            RecordSample(recvNs, sendNs, seq, payloadValid);
+        });
+        if (!ok) {
+            MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelError, "SubscriberModule: OnMessage<{}> failed",
+                   PayloadSizeLabel(PlainT::PAYLOAD_BYTES));
+            return false;
+        }
+        return true;
+    });
+    if (!registered) {
+        return false;
+    }
+
+    MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelInfo,
+           "SubscriberModule Setup OK: label={} payload_bytes={} ({}) hz={} "
+           "duration_sec={} csv={}",
+           opts_.label, opts_.payloadBytes,
+           PayloadSizeLabel(opts_.payloadBytes) ? PayloadSizeLabel(opts_.payloadBytes) : "<unsupported>", opts_.hz,
+           opts_.durationSec, opts_.csvPath.empty() ? "<none>" : opts_.csvPath);
+    return true;
+}
+
+bool SubscriberModule::Run()
+{
+    // Nothing to do at Run(): deliveries already flow through the
+    // OnMessage handlers installed in Setup(). No driver pointer needed
+    // -- iox_send never calls extension-specific APIs.
+    return true;
+}
+
+void SubscriberModule::Stop()
+{
+    bool already = finalized_.exchange(true);
+    if (already) {
+        return;
+    }
+
+    std::lock_guard<std::mutex> lk(stats_mu_);
+    const uint64_t received = accounting_->Received();
+    uint64_t dropped = accounting_->InvalidPayload() + accounting_->InvalidTimestamp();
+    const uint64_t uniqueValid = accounting_->Unique();
+    const uint64_t missing = accounting_->Missing();
+    const bool fixedCountValid = accounting_->StrictRunValid();
+    const bool valid = accounting_->IsFixedCount() ? fixedCountValid
+                                                   : stats_.Count() != 0 && accounting_->InvalidPayload() == 0 &&
+                                                         accounting_->InvalidTimestamp() == 0;
+    std::string human = stats_.ToHumanString();
+
+    MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelInfo, "SubscriberModule Stop: received={} dropped={} {}",
+           received, dropped, human);
+
+    MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelInfo,
+           "BENCH_STATUS attempted_measured={} received_measured={} unique_measured={} missing={} duplicate={} "
+           "out_of_order={} invalid_payload={} invalid_timestamp={} valid={}",
+           opts_.messageCount, received, uniqueValid, missing, accounting_->Duplicate(), accounting_->OutOfOrder(),
+           accounting_->InvalidPayload(), accounting_->InvalidTimestamp(), valid);
+    if (!opts_.statusPath.empty()) {
+        std::ofstream status(opts_.statusPath, std::ios::trunc);
+        if (status) {
+            status << "{\n";
+            status << "  \"attempted_total\": " << (static_cast<uint64_t>(opts_.warmupMessages) + opts_.messageCount);
+            status << ",\n";
+            status << "  \"attempted_measured\": " << opts_.messageCount << ",\n";
+            status << "  \"received_measured\": " << received << ",\n";
+            status << "  \"unique_measured\": " << uniqueValid << ",\n";
+            status << "  \"missing\": " << missing << ",\n";
+            status << "  \"duplicate\": " << accounting_->Duplicate() << ",\n";
+            status << "  \"out_of_order\": " << accounting_->OutOfOrder() << ",\n";
+            status << "  \"invalid_payload\": " << accounting_->InvalidPayload() << ",\n";
+            status << "  \"invalid_timestamp\": " << accounting_->InvalidTimestamp() << ",\n";
+            status << "  \"valid\": " << (valid ? "true" : "false");
+            status << "\n"
+                      "}\n";
+        } else {
+            MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelError,
+                   "SubscriberModule: cannot write status_path={}", opts_.statusPath);
+        }
+    }
+    if (ShouldAppendCsv(opts_.messageCount, fixedCountValid) && !opts_.csvPath.empty()) {
+        BenchCsvWriter::FinalizeAndAppend(opts_.csvPath, stats_);
+    }
+}
+
+} // namespace ibmw::samples::transport_benchmark::iox_send

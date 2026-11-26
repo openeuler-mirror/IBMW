@@ -781,7 +781,7 @@ patterns.
 - Future RPC: `FutureAccess` -- `std::future`-based
 - Coroutine RPC: `CoAccess` -- `co_await`-based
 - RPC filters/middleware for logging and timing
-- Per-call timeout via `ctx_ptr->SetTimeout(3s)`
+- Per-call timeout via `ctxPtr->SetTimeout(RPC_TIMEOUT)`
 
 **How to run:**
 ```bash
@@ -1305,8 +1305,8 @@ ibmw:
   modules:
     packages:
       - path: <string>                 # Path to .so (required)
-        enable_modules: [<string>]     # Whitelist (optional)
-        disable_modules: [<string>]    # Blacklist (optional)
+        enable_modules: [<string>]     # Allowlist (optional)
+        disable_modules: [<string>]    # Denylist (optional)
     modules:
       - name: <string>                 # Module name (required)
         log_level: <string>            # Override log level

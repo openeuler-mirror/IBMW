@@ -1,4 +1,17 @@
 #!/usr/bin/env python3
+# Copyright (c) 2025-2026 IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
 """Reject malformed RPC wire responses through the real HTTP driver and CLI."""
 import argparse
 import http.server
@@ -45,9 +58,9 @@ def main():
                 if field:
                     valid[field] = empty
                 variants = [(valid, True), ({'code': 2, 'msg': 'REMOTE_ERROR'}, False)]
-                variants += [(x, False) for x in [{}, None, [], 0, 'text',
-                    {k: v for k, v in valid.items() if k != 'code'},
-                    {k: v for k, v in valid.items() if k != 'msg'}]]
+                without_code = {k: v for k, v in valid.items() if k != 'code'}
+                without_msg = {k: v for k, v in valid.items() if k != 'msg'}
+                variants += [(x, False) for x in [{}, None, [], 0, 'text', without_code, without_msg]]
                 variants += [({**valid, 'code': code}, False) for code in [-1, 0.0, 0.5, True, '0', None]]
                 variants.append(({**valid, 'msg': 0}, False))
                 if method != 'Set':
@@ -63,10 +76,12 @@ def main():
                     server.response = json.dumps(body).encode()
                     before = len(received)
                     result = subprocess.run([args.cli, *command, '--http',
-                        f'127.0.0.1:{server.server_port}', '--service', 'wire-validation', '--timeout', '1'],
-                        capture_output=True, text=True, cwd=cwd, timeout=5)
+                                             f'127.0.0.1:{server.server_port}', '--service', 'wire-validation',
+                                             '--timeout', '1'],
+                                            capture_output=True, text=True, cwd=cwd, timeout=5)
                     detail = (command, body, result.returncode, result.stdout, result.stderr)
-                    assert len(received) == before + 1 and received[-1][0].endswith('/' + method), (received[-1:], detail)
+                    assert (len(received) == before + 1
+                            and received[-1][0].endswith('/' + method)), (received[-1:], detail)
                     assert (result.returncode == 0) == success, detail
                     if success:
                         assert result.stdout == output, detail

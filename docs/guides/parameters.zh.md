@@ -1,4 +1,4 @@
-<!-- Copyright (c) 2025-2026, IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame. -->
+<!-- Copyright (c) 2025-2026 IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame. -->
 
 # IBMW 参数命令
 
@@ -31,7 +31,7 @@ ibmw param set CarModule description '' --http 127.0.0.1:50080
 ibmw param list CarModule --filter '^controller\.' --param-type --dds --domain 10
 ibmw param list CarModule --param-prefixes controller --dds --domain 10
 
-# 其他后端
+# 其余后端
 ibmw param get CarModule speed --dds --domain 10
 ibmw param get CarModule speed --grpc 127.0.0.1:50051
 ibmw param get CarModule speed --zenoh --zenoh-domain car
@@ -39,7 +39,7 @@ ibmw param get CarModule speed --mqtt tcp://127.0.0.1:1883 --mqtt-server-id car
 ```
 
 支持 `--dds`、`--http`、`--grpc`、`--mqtt`、`--zenoh`，实际可用性取决于
-构建和部署的后端库。DDS 使用 CDR，其他后端默认使用 JSON。
+构建和部署的后端库。DDS 使用 CDR，其余后端默认使用 JSON。
 `--transport-library`、`--zenoh-config`、MQTT 的连接/TLS 选项沿用
 [`service call`](user-guide.zh.md#调用-service)。参数协议已内置，
 无需传请求/响应类型或 `--type-support`，没有 `--ros2`、`--runtime` 或 `--registry`。
@@ -104,7 +104,7 @@ ibmw:
 
 对应调用需要加 `--service car_a/parameters`。省略服务端 `service_name` 和
 客户端 `--service` 即使用默认名称。跨机使用 HTTP 时，服务端应监听可达的
-网卡地址，客户端填写该设备的地址。其他后端按已有 service 部署方式配置。
+网卡地址，客户端填写该设备的地址。其余后端按已有 service 部署方式配置。
 
 服务端构建要求 `IBMW_BUILD_PARAMETER_EXTENSION=ON` 和相应后端开关；
 部署 `libibmw_parameter_service.so`、`libibmw_parameter_types.so` 及后端依赖。

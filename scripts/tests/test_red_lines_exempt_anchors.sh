@@ -1,6 +1,17 @@
 #!/usr/bin/env bash
-# Copyright (c) 2025-2026, IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
+# Copyright (c) 2025-2026 IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
 #
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
 # Synthetic test harness for the per-rule IBMW_R<N>_EXEMPT_BEGIN/END anchor
 # mechanism in scripts/check_red_lines.sh.
 #
@@ -41,7 +52,7 @@ mkdir -p "$SCRATCH/managed/case_anchored" \
          "$SCRATCH/managed/case_unmatched"
 
 cat > "$SCRATCH/managed/case_anchored/case_anchored.h" <<'EOF'
-// Copyright (c) 2025-2026, IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
+// Copyright (c) 2025-2026 IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
 #pragma once
 // IBMW_R1_EXEMPT_BEGIN: anchor self-test
 #include "iceoryx_ext/iceoryx_transport_driver.h"
@@ -50,14 +61,14 @@ cat > "$SCRATCH/managed/case_anchored/case_anchored.h" <<'EOF'
 EOF
 
 cat > "$SCRATCH/managed/case_unanchored/case_unanchored.h" <<'EOF'
-// Copyright (c) 2025-2026, IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
+// Copyright (c) 2025-2026 IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
 #pragma once
 #include "iceoryx_ext/iceoryx_transport_driver.h"
 #include "dds_ext/dds_transport_driver.h"
 EOF
 
 cat > "$SCRATCH/managed/case_r1_only/case_r1_only.h" <<'EOF'
-// Copyright (c) 2025-2026, IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
+// Copyright (c) 2025-2026 IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
 #pragma once
 // IBMW_R1_EXEMPT_BEGIN
 #include "iceoryx_ext/iceoryx_transport_driver.h"
@@ -66,7 +77,7 @@ namespace iox_ext = ibmw::extensions::iceoryx_extension;
 EOF
 
 cat > "$SCRATCH/managed/case_unmatched/case_unmatched.h" <<'EOF'
-// Copyright (c) 2025-2026, IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
+// Copyright (c) 2025-2026 IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
 #pragma once
 // IBMW_R1_EXEMPT_BEGIN: stray begin without end (documented behavior)
 #include "iceoryx_ext/iceoryx_transport_driver.h"

@@ -1,5 +1,17 @@
-// Copyright (c) 2025-2026, IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
-// All rights reserved.
+/*
+ * Copyright (c) 2025-2026 IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 
 #pragma once
 
@@ -21,8 +33,7 @@ extern "C" {
  * prefix.  V1 producers set struct_size to sizeof(their descriptor); V1
  * consumers accept larger values so that a later revision can append fields.
  */
-#define IBMW_SCHEMA_SUPPORT_V1_PREFIX_SIZE \
-  (2u * sizeof(uint32_t))
+#define IBMW_SCHEMA_SUPPORT_V1_PREFIX_SIZE (2u * sizeof(uint32_t))
 
 /**
  * @brief Stable C ABI describing one message schema.
@@ -40,16 +51,16 @@ extern "C" {
  * collision-free identity.
  */
 typedef struct ibmw_schema_support_v1 {
-  uint32_t abi_version;
-  uint32_t struct_size;
-  ibmw_string_view_t type_name;
-  ibmw_string_view_t serialization_type;
-  ibmw_string_view_t schema_name;
-  ibmw_string_view_t schema_encoding;
-  ibmw_string_view_t schema_data;
-  ibmw_string_view_t schema_hash;
-  /* Reserved for append-only V1 extensions; producers initialize to zero. */
-  uint64_t reserved[IBMW_SCHEMA_SUPPORT_V1_RESERVED_COUNT];
+    uint32_t abi_version;
+    uint32_t struct_size;
+    ibmw_string_view_t type_name;
+    ibmw_string_view_t serialization_type;
+    ibmw_string_view_t schema_name;
+    ibmw_string_view_t schema_encoding;
+    ibmw_string_view_t schema_data;
+    ibmw_string_view_t schema_hash;
+    /* Reserved for append-only V1 extensions; producers initialize to zero. */
+    uint64_t reserved[IBMW_SCHEMA_SUPPORT_V1_RESERVED_COUNT];
 } ibmw_schema_support_v1_t;
 
 /* Number of bytes required for all mandatory V1 schema fields (excluding the
@@ -57,24 +68,22 @@ typedef struct ibmw_schema_support_v1 {
  * consumers can validate truncated descriptors without dereferencing fields
  * that are not covered by struct_size.
  */
-#define IBMW_SCHEMA_SUPPORT_V1_REQUIRED_SIZE \
-  offsetof(ibmw_schema_support_v1_t, reserved)
+#define IBMW_SCHEMA_SUPPORT_V1_REQUIRED_SIZE offsetof(ibmw_schema_support_v1_t, reserved)
 
 /**
  * @brief V1 package-level SchemaSupport capability returned by a TypeSupport
  * package.
  */
 typedef struct ibmw_schema_support_package_v1 {
-  uint32_t abi_version;
-  uint32_t struct_size;
-  size_t entry_count;
-  const ibmw_schema_support_v1_t* const* entries;
-  /* Reserved for append-only V1 extensions; producers initialize to zero. */
-  uint64_t reserved[IBMW_SCHEMA_SUPPORT_V1_RESERVED_COUNT];
+    uint32_t abi_version;
+    uint32_t struct_size;
+    size_t entry_count;
+    const ibmw_schema_support_v1_t* const * entries;
+    /* Reserved for append-only V1 extensions; producers initialize to zero. */
+    uint64_t reserved[IBMW_SCHEMA_SUPPORT_V1_RESERVED_COUNT];
 } ibmw_schema_support_package_v1_t;
 
-#define IBMW_SCHEMA_SUPPORT_PACKAGE_V1_REQUIRED_SIZE \
-  offsetof(ibmw_schema_support_package_v1_t, reserved)
+#define IBMW_SCHEMA_SUPPORT_PACKAGE_V1_REQUIRED_SIZE offsetof(ibmw_schema_support_package_v1_t, reserved)
 
 typedef ibmw_schema_support_v1_t ibmw_schema_support_base_t;
 

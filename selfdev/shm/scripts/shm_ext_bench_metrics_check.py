@@ -1,6 +1,17 @@
 #!/usr/bin/env python3
-# Copyright (c) 2025-2026, IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
-# All rights reserved.
+# Copyright (c) 2025-2026 IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
 """Proves what the Core Metrics arm of one ibmw_shm_ext_bench run counted.
 
 Usage: shm_ext_bench_metrics_check.py out|off|counters <bench log> [<metrics.jsonl>]
@@ -60,8 +71,8 @@ def check(mode, log_path, metrics_path):
         if len(topics) != 1:
             return False, f"ctx {payload}B: direct_shm_loan topics {topics}"
         c = counters[topics[0]]
-        attempt, success, failed, publish = (c.get(k) for k in ("logical_attempt", "logical_success",
-                                                                "logical_fail", "publish"))
+        keys = ("logical_attempt", "logical_success", "logical_fail", "publish")
+        attempt, success, failed, publish = (c.get(k) for k in keys)
         if not all(type(v) is int for v in (attempt, success, failed, publish)):
             return False, f"ctx {payload}B: incomplete counters {c}"
         if publish < ops or attempt < ops or attempt != success + failed:

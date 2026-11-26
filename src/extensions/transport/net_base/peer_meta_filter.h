@@ -1,5 +1,17 @@
-// Copyright (c) 2026, IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
-// All rights reserved.
+/*
+ * Copyright (c) 2025-2026 IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 
 #pragma once
 
@@ -14,11 +26,14 @@ namespace ibmw::common::net {
 // keys (driver, serialization type, function name, routing). The sender's
 // correlation stamps (publish sequence/timestamp, rpc request id) are
 // informational and pass through.
-inline bool IsPeerMetaKeyAllowed(std::string_view key) noexcept {
-  constexpr std::string_view kReservedPrefix = IBMW_TRANSPORT_CONTEXT_KEY_PREFIX;
-  if (key.substr(0, kReservedPrefix.size()) != kReservedPrefix) return true;
-  return key == IBMW_TRANSPORT_CONTEXT_KEY_PUB_SEQ || key == IBMW_TRANSPORT_CONTEXT_KEY_PUB_TIMESTAMP ||
-         key == IBMW_RPC_CONTEXT_KEY_REQUEST_ID;
+inline bool IsPeerMetaKeyAllowed(std::string_view key) noexcept
+{
+    constexpr std::string_view kReservedPrefix = IBMW_TRANSPORT_CONTEXT_KEY_PREFIX;
+    if (key.substr(0, kReservedPrefix.size()) != kReservedPrefix) {
+        return true;
+    }
+    return key == IBMW_TRANSPORT_CONTEXT_KEY_PUB_SEQ || key == IBMW_TRANSPORT_CONTEXT_KEY_PUB_TIMESTAMP ||
+           key == IBMW_RPC_CONTEXT_KEY_REQUEST_ID;
 }
 
-}  // namespace ibmw::common::net
+} // namespace ibmw::common::net

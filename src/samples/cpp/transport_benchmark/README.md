@@ -6,7 +6,7 @@ methodology in [`docs/guides/transport-benchmark.md`](../../../../docs/guides/tr
 (Chinese).
 
 Each sub-sample is a self-contained publisher + subscriber pair (pkg-mode +
-app-mode) measuring one transport / API combination under the same X-macro
+app-mode) measuring one transport / API combination under the same
 payload registry, so latency numbers are directly comparable across rows.
 
 ## Build gate
@@ -55,7 +55,7 @@ is not part of the source tree.
 
 | Subdir | Role |
 |--------|------|
-| `bench_payload/` | X-macro driven payload registry: `bench_payload.h`, `bench_send_payloads.h`, `bench_plain_payloads.h` define the standard 6-size matrix (1KiB / 4KiB / 16KiB / 64KiB / 256KiB / 1MiB) and register them as DDS-typed templates so every sample can pick a payload by index |
+| `bench_payload/` | Payload registry: `bench_payload.h`, `bench_send_payloads.h`, `bench_plain_payloads.h` define the standard 6-size matrix (1KiB / 4KiB / 16KiB / 64KiB / 256KiB / 1MiB) and register them as DDS-typed templates so every sample can pick a payload by index |
 | `bench_common/` | `bench_options.h` — shared CLI option parsing + statistics aggregator (p50 / p90 / p99 / p99.9). Single source of truth for histogram math |
 | `publish_tap/` | In-process dispatcher microbenchmark for no tap, registered idle tap, and a bounded owned-copy recording-style tap; reports repeated p99 and per-Send allocation counts without a fixed cross-machine threshold |
 

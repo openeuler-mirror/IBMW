@@ -1,6 +1,6 @@
 # Contributing to IBMW
 
-Copyright (c) 2025-2026, IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
+Copyright (c) 2025-2026 IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
 
 Start with `docs/README.md`, then read the user, reference, or contributor guide
 for the area you plan to change. Record verification in the change description

@@ -127,11 +127,11 @@
           <div class="arch" aria-label="IBMW 分层架构图">
             <div class="arch-row"><div class="layer-name"><b>应用与生态</b><small>ECOSYSTEM</small></div><div class="module s26"><span class="tag">2026 / 入口基座</span><b>ROS 2 资产复用</b><p>SLAM · 激光雷达 · 相机 · IMU</p></div><div class="module s27"><span class="tag">2027 / 场景深化</span><b>LeRobot + IB-Robot</b><p>具身负载增强入口</p></div><div class="module s30"><span class="tag">2028—2030 / 规模</span><b>全业务域与云边协同</b><p>VLA · WBC · 感知 · 规划控制</p></div></div>
             <div class="arch-row"><div class="layer-name"><b>Application / API / ABI</b><small>DEVELOPER SURFACE</small></div><div class="module s26"><span class="tag">2026 / 完整基座</span><b>Module · Node · PubSub · RPC · Executor · Parameter</b><p>轻量完整，运行时不绑定 rcl / rclcpp</p></div><div class="module s27"><span class="tag">2027 / 策略深化</span><b>负载画像与场景策略</b><p>模型、传感器、后台任务动态组合</p></div><div class="module s30"><span class="tag">2028—2030 / 契约治理</span><b>稳定 Package ABI · 能力协商</b><p>跨平台原生能力可发现、可组合</p></div></div>
-            <div class="arch-row"><div class="layer-name"><b>Schema 与生成</b><small>TYPE SYSTEM</small></div><div class="module s26"><span class="tag">2026 / 类型基线</span><b>DDS IDL · ROS 2 msg / srv / action</b><p>常用接口类型 500+ 的建议覆盖边界</p></div><div class="module s27"><span class="tag">2027 / 闭环适配</span><b>类型、节拍与预算关联</b><p>服务具身数据流的策略选择</p></div><div class="module s30"><span class="tag">2028—2030 / 治理</span><b>Schema 演进与认证</b><p>版本、兼容等级、证据可追溯</p></div></div>
+            <div class="arch-row"><div class="layer-name"><b>Schema 与生成</b><small>TYPE SYSTEM</small></div><div class="module s26"><span class="tag">2026 / 类型基线</span><b>DDS IDL · ROS 2 msg / srv / action</b><p>常用接口类型 500+ 的建议覆盖边界</p></div><div class="module s27"><span class="tag">2027 / 闭环适配</span><b>类型、节拍与预算关联</b><p>服务具身数据流的策略选择</p></div><div class="module s30"><span class="tag">2028—2030 / 治理</span><b>Schema 演进与验收</b><p>版本、兼容等级、证据可追溯</p></div></div>
             <div class="arch-row"><div class="layer-name"><b>Core Runtime</b><small>RUNTIME BACKBONE</small></div><div class="module s26"><span class="tag">2026 / 核心骨架</span><b>Engine · ModuleBus · ExecutorBus · TransportBus</b><p>统一生命周期、注册、执行、通信与配置</p></div><div class="module s27"><span class="tag">2027 / 协同调度</span><b>Scheduler Plugin · Adaptive Policy</b><p>硬件与场景策略解耦</p></div><div class="module s30"><span class="tag">2028—2030 / 治理</span><b>Profile · fallback · 版本契约</b><p>能力边界可声明、可审计</p></div></div>
             <div class="arch-row"><div class="layer-name"><b>调度与确定性</b><small>DETERMINISM</small></div><div class="module s26"><span class="tag">2026 / 可测基线</span><b>Executor 基线 · Timing 观测</b><p>先冻结口径，再承诺确定性</p></div><div class="module s27"><span class="tag">2027 / 通信计算协同</span><b>Priority · Deadline · Timing Budget</b><p>DSF ↔ RTOS Budget 贯通闭环</p></div><div class="module s30"><span class="tag">2028—2030 / 跨域验证</span><b>跨平台可验证确定性</b><p>工况、失效、恢复与契约化证据</p></div></div>
             <div class="arch-row"><div class="layer-name"><b>数据与连接基础框架</b><small>DATA / CONNECTIVITY</small></div><div class="module s26"><span class="tag">2026 / 基础框架</span><b>DDS · SHM · Local · Net · MQTT · Zenoh</b><p>DDS 互通基线；SHM / Local / Net 数据路径；MQTT / Zenoh 连接扩展；云边与边端连接拓扑</p></div><div class="module s27"><span class="tag">2027 / 协同优化</span><b>通信计算协同、策略深化</b><p>到达节拍、数据位置、执行优先级与算力选择联动</p></div><div class="module s30"><span class="tag">2028—2030 / 跨域规模化</span><b>跨域确定性与规模化协同</b><p>云边 / 边端连接治理、能力契约与受控数据路径</p></div></div>
-            <div class="arch-row"><div class="layer-name"><b>异构资源与工程证据</b><small>FABRIC / EVIDENCE</small></div><div class="module s26"><span class="tag">2026 / 可复现基线</span><b>x86 · AArch64 · OHOS / openEuler · SDK / CI</b><p>A / B / C 与 fallback 可观测</p></div><div class="module s27"><span class="tag">2027 / 310P RC 做深</span><b>CPU · NPU · GPU · ISP · DSP · RTOS</b><p>正常、突发、降级、恢复闭环验证</p></div><div class="module s30"><span class="tag">2028—2030 / 规模交付</span><b>多 SoC · 多加速器 · 多 RTOS / MCU</b><p>适配方法、认证与真实负载数据复用</p></div></div>
+            <div class="arch-row"><div class="layer-name"><b>异构资源与工程证据</b><small>FABRIC / EVIDENCE</small></div><div class="module s26"><span class="tag">2026 / 可复现基线</span><b>x86 · AArch64 · OHOS / openEuler · SDK / CI</b><p>A / B / C 与 fallback 可观测</p></div><div class="module s27"><span class="tag">2027 / 310P RC 做深</span><b>CPU · NPU · GPU · ISP · DSP · RTOS</b><p>正常、突发、降级、恢复闭环验证</p></div><div class="module s30"><span class="tag">2028—2030 / 规模交付</span><b>多 SoC · 多加速器 · 多 RTOS / MCU</b><p>适配方法、验收与真实负载数据复用</p></div></div>
           </div>
           <div class="arch-caption"><span><strong>读图：</strong>2026 目标状态即包含连接基础框架；后续阶段只表示深化、协同优化与规模治理。</span><span>PoC 不等同于产品化，所有目标须经功能门禁与证据验证。</span></div>
         </div>
@@ -168,10 +168,10 @@
 
     <section class="stage-section section-pad s30" id="y2030" data-year="30">
       <div class="shell">
-        <div class="section-head reveal"><div><span class="section-num">04 / PHASE 10→100</span><p class="section-kicker">2028—2030 · 规模化复制</p><h2>跨域确定性，<br><em>规模化协同</em></h2></div><p class="section-intro">该阶段不再规划首次建设 MQTT、Zenoh 或云边 / 边端连接，而是深化 2026 基础框架与 2027 协同策略，复制到更多平台、业务与生态，并由契约和认证治理边界。</p></div>
+        <div class="section-head reveal"><div><span class="section-num">04 / PHASE 10→100</span><p class="section-kicker">2028—2030 · 规模化复制</p><h2>跨域确定性，<br><em>规模化协同</em></h2></div><p class="section-intro">该阶段不再规划第一次建设 MQTT、Zenoh 或云边 / 边端连接，而是深化 2026 基础框架与 2027 协同策略，复制到更多平台、业务与生态，并由契约和验收治理边界。</p></div>
         <p class="claim-line reveal">规模化的竞争力：<strong style="color:var(--green)">同一套确定性承诺跨平台复验，软件包原生消费 IBMW 优势。</strong></p>
-        <div class="scale-grid reveal"><article class="scale-card"><span class="index">PLATFORM</span><h3>适配方法复制</h3><p>从 310P RC 计划验证路径扩展至多 SoC、加速器与 RTOS / MCU，减少重复移植。</p><div class="scale-tags"><span>资源发现</span><span>调度映射</span><span>RTOS 对接</span></div></article><article class="scale-card"><span class="index">BUSINESS</span><h3>业务域原生使用</h3><p>覆盖 SLAM、VLA、WBC、感知、规划控制与大小模型，让通信、调度、预算成为业务优势。</p><div class="scale-tags"><span>端侧闭环</span><span>云边协同</span><span>边端协同</span></div></article><article class="scale-card"><span class="index">ECOSYSTEM</span><h3>连接与能力治理</h3><p>以 MQTT / Zenoh 和云边 / 边端拓扑承载跨域协同；以 API / ABI、Schema、Profile、fallback 契约化演进。</p><div class="scale-tags"><span>跨域确定性</span><span>能力协商</span><span>可审计</span></div></article><article class="scale-card"><span class="index">EVIDENCE</span><h3>认证与真实数据复利</h3><p>真实负载、故障注入、长稳与回归证据进入持续交付，新平台继承方法而非重建可信度。</p><div class="scale-tags"><span>统一口径</span><span>版本回归</span><span>支持等级</span></div></article></div>
-        <div class="scale-gates reveal"><div class="scale-gate"><span>2028 / REPRODUCE</span><b>完成首次复制</b><p>建议：除 310P RC 外 ≥2 个认证 Profile、≥2 类重点负载；适配周期 P50 ≤12 周；核心软件包原生能力使用率 20%。</p></div><div class="scale-gate"><span>2029 / PRODUCTIZE</span><b>形成规模交付</b><p>建议：累计 ≥4 个受控 Profile、≥3 类重点负载；适配周期较 2028 缩短 40%；原生能力使用率 50%。</p></div><div class="scale-gate"><span>2030 / ECOSYSTEM</span><b>建立生态门槛</b><p>建议：累计 ≥6 个认证 Profile、≥5 类具身业务域；适配周期较 2028 缩短 60%；原生能力使用率 80%，认证矩阵回归 100%。</p></div></div>
+        <div class="scale-grid reveal"><article class="scale-card"><span class="index">PLATFORM</span><h3>适配方法复制</h3><p>从 310P RC 计划验证路径扩展至多 SoC、加速器与 RTOS / MCU，减少重复移植。</p><div class="scale-tags"><span>资源发现</span><span>调度映射</span><span>RTOS 对接</span></div></article><article class="scale-card"><span class="index">BUSINESS</span><h3>业务域原生使用</h3><p>覆盖 SLAM、VLA、WBC、感知、规划控制与大小模型，让通信、调度、预算成为业务优势。</p><div class="scale-tags"><span>端侧闭环</span><span>云边协同</span><span>边端协同</span></div></article><article class="scale-card"><span class="index">ECOSYSTEM</span><h3>连接与能力治理</h3><p>以 MQTT / Zenoh 和云边 / 边端拓扑承载跨域协同；以 API / ABI、Schema、Profile、fallback 契约化演进。</p><div class="scale-tags"><span>跨域确定性</span><span>能力协商</span><span>可审计</span></div></article><article class="scale-card"><span class="index">EVIDENCE</span><h3>验收与真实数据复利</h3><p>真实负载、故障注入、长稳与回归证据进入持续交付，新平台继承方法而非重建可信度。</p><div class="scale-tags"><span>统一口径</span><span>版本回归</span><span>支持等级</span></div></article></div>
+        <div class="scale-gates reveal"><div class="scale-gate"><span>2028 / REPRODUCE</span><b>完成第一次复制</b><p>建议：除 310P RC 外 ≥2 个验收 Profile、≥2 类重点负载；适配周期 P50 ≤12 周；核心软件包原生能力使用率 20%。</p></div><div class="scale-gate"><span>2029 / PRODUCTIZE</span><b>形成规模交付</b><p>建议：累计 ≥4 个受控 Profile、≥3 类重点负载；适配周期较 2028 缩短 40%；原生能力使用率 50%。</p></div><div class="scale-gate"><span>2030 / ECOSYSTEM</span><b>建立生态门槛</b><p>建议：累计 ≥6 个验收 Profile、≥5 类具身业务域；适配周期较 2028 缩短 60%；原生能力使用率 80%，验收矩阵回归 100%。</p></div></div>
         <p class="path-note"><b>受控边界：</b>每年冻结首批 Platform Profile、重点业务、支持等级和排除项；新增平台须通过资源发现、调度映射、传输、RTOS 对接及统一验收门禁。未进入 Profile 的平台不构成支持承诺。以上为规划目标。</p>
       </div>
     </section>
@@ -179,7 +179,7 @@
     <section class="moat section-pad" id="why-win">
       <div class="shell">
         <div class="section-head reveal"><div><span class="section-num">05 / COMPOUNDING MOAT</span><p class="section-kicker">为什么会赢</p><h2>边界清晰，<br>证据复利</h2></div><p class="section-intro">ROS 2 提供接口资产与生态惯性；IBMW 在具身关键约束上给出更强答案，并把每次验证沉淀为下一次交付的确定性资产。</p></div>
-        <div class="moat-stack reveal"><div class="moat-row"><span class="moat-no">01 / ENTER</span><h3>兼容降低采用门槛</h3><p>复用 ROS 2 接口类型与 Fast DDS 互通，运行时保持独立。</p></div><div class="moat-row"><span class="moat-no">02 / PROVE</span><h3>公平证据赢得信任</h3><p>同硬件、负载、QoS、优化条件；A / B / C 证明迁移与快路径价值。</p></div><div class="moat-row"><span class="moat-no">03 / DEEPEN</span><h3>具身闭环形成差异</h3><p>通信、计算、异构资源与 RTOS 控制预算贯通。</p></div><div class="moat-row"><span class="moat-no">04 / REPEAT</span><h3>契约和方法复制确定性</h3><p>从 310P RC 的计划验证路径抽象 Profile、适配与认证规则。</p></div><div class="moat-row"><span class="moat-no">05 / COMPOUND</span><h3>真实失效数据增厚壁垒</h3><p>版本、工况、故障与恢复数据回流，提升策略、诊断与认证可信度。</p></div></div>
+        <div class="moat-stack reveal"><div class="moat-row"><span class="moat-no">01 / ENTER</span><h3>兼容降低采用门槛</h3><p>复用 ROS 2 接口类型与 Fast DDS 互通，运行时保持独立。</p></div><div class="moat-row"><span class="moat-no">02 / PROVE</span><h3>公平证据赢得信任</h3><p>同硬件、负载、QoS、优化条件；A / B / C 证明迁移与快路径价值。</p></div><div class="moat-row"><span class="moat-no">03 / DEEPEN</span><h3>具身闭环形成差异</h3><p>通信、计算、异构资源与 RTOS 控制预算贯通。</p></div><div class="moat-row"><span class="moat-no">04 / REPEAT</span><h3>契约和方法复制确定性</h3><p>从 310P RC 的计划验证路径抽象 Profile、适配与验收规则。</p></div><div class="moat-row"><span class="moat-no">05 / COMPOUND</span><h3>真实失效数据增厚壁垒</h3><p>版本、工况、故障与恢复数据回流，提升策略、诊断与验收可信度。</p></div></div>
         <p class="win-statement reveal">最终要证明的不是功能删减，而是：<em>兼容得更低成本；在具身关键链路上，运行得更快、更稳、更可证明。</em></p>
       </div>
     </section>
@@ -190,15 +190,42 @@
     (() => {
       const progress = document.getElementById('progress');
       const links = [...document.querySelectorAll('nav a')];
-      const sections = links.map(link => document.querySelector(link.getAttribute('href'))).filter(Boolean);
+      const sections = links.map((link) => document.querySelector(link.getAttribute('href'))).filter(Boolean);
+
       const update = () => {
         const max = document.documentElement.scrollHeight - innerHeight;
         progress.style.width = `${max > 0 ? (scrollY / max) * 100 : 0}%`;
-        let current = sections[0]; sections.forEach(section => { if (section.getBoundingClientRect().top <= 120) current = section; });
-        links.forEach(link => { const active = current && link.getAttribute('href') === `#${current.id}`; link.classList.toggle('active', active); active ? link.setAttribute('aria-current', 'true') : link.removeAttribute('aria-current'); });
+        let [current] = sections;
+        sections.forEach((section) => {
+          if (section.getBoundingClientRect().top <= 120) {
+            current = section;
+          }
+        });
+        links.forEach((link) => {
+          const active = Boolean(current) && link.getAttribute('href') === `#${current.id}`;
+          link.classList.toggle('active', active);
+          if (active) {
+            link.setAttribute('aria-current', 'true');
+          } else {
+            link.removeAttribute('aria-current');
+          }
+        });
       };
-      const observer = new IntersectionObserver(entries => entries.forEach(entry => { if (entry.isIntersecting) { entry.target.classList.add('visible'); observer.unobserve(entry.target); } }), { threshold: .08 });
-      document.querySelectorAll('.reveal').forEach(node => observer.observe(node)); addEventListener('scroll', update, { passive: true }); addEventListener('resize', update, { passive: true }); update();
+
+      const observer = new IntersectionObserver((entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) {
+            entry.target.classList.add('visible');
+            observer.unobserve(entry.target);
+          }
+        });
+      }, { threshold: 0.08 });
+      document.querySelectorAll('.reveal').forEach((node) => {
+        observer.observe(node);
+      });
+      addEventListener('scroll', update, { passive: true });
+      addEventListener('resize', update, { passive: true });
+      update();
     })();
   </script>
 </body>

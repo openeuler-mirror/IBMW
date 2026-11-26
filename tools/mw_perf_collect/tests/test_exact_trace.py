@@ -1,3 +1,16 @@
+# Copyright (c) 2025-2026 IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
 import hashlib
 import json
 import struct
@@ -5,7 +18,7 @@ import struct
 import pytest
 
 from mw_perf_collect.exact_trace import (HEADER_SIZE, RECORD_SIZE, parse_binary,
-    parse_records, validate_exact_artifact, validate_managed_exact)
+                                         parse_records, validate_exact_artifact, validate_managed_exact)
 import mw_perf_collect.core as core
 
 
@@ -96,12 +109,12 @@ def test_managed_exact_binary_roundtrip_checks_header_and_payload_hash():
 
 
 def _validate_managed(files, **kwargs):
-    contract, _ = core._trusted_p0a_contract("mw_perf.p0a_contract.v2")
+    contract, _ = core.trusted_p0a_contract("mw_perf.p0a_contract.v2")
     controls = {"producer_pid": 123, "producer_start_time_ticks": 456,
                 "topology_generation": "generation-1", "topology_sha256": "bb" * 32}
     controls.update(kwargs)
     return validate_managed_exact(files, contract["artifact_schemas"],
-        core._schema_errors, IDENTITY, **controls)
+                                  core.json_schema_errors, IDENTITY, **controls)
 
 
 @pytest.mark.parametrize("field", ["header_pid", "meta_pid", "seal_pid"])
@@ -119,10 +132,10 @@ def test_managed_exact_rejects_producer_start_ticks_tampering(field):
 
 
 def test_managed_exact_requires_manifest_producer_identity_controls():
-    contract, _ = core._trusted_p0a_contract("mw_perf.p0a_contract.v2")
+    contract, _ = core.trusted_p0a_contract("mw_perf.p0a_contract.v2")
     with pytest.raises(ValueError, match="controls are required"):
         validate_managed_exact(_managed_exact_files(), contract["artifact_schemas"],
-                               core._schema_errors, IDENTITY)
+                               core.json_schema_errors, IDENTITY)
 
 
 @pytest.mark.parametrize("controls", [

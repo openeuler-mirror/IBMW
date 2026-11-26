@@ -1,0 +1,88 @@
+/*
+ * Copyright (c) 2025-2026 IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+#include "engine/module/memory_bus.h"
+
+namespace YAML {
+template <>
+struct convert<ibmw::runtime::core::allocator::MemoryBus::Options> {
+    using Options = ibmw::runtime::core::allocator::MemoryBus::Options;
+
+    static Node encode(const Options& rhs)
+    {
+        Node node;
+
+        return node;
+    }
+
+    static bool decode(const Node& node, Options& rhs)
+    {
+        if (!node.IsMap()) {
+            return false;
+        }
+
+        return true;
+    }
+};
+} // namespace YAML
+
+namespace ibmw::runtime::core::allocator {
+
+void MemoryBus::Initialize(YAML::Node optionsNode)
+{
+    MW_REQUIRE(std::atomic_exchange(&state_, State::kInit) == State::kPreInit,
+               "MemoryBus bus can only be initialized once.");
+
+    if (optionsNode && !optionsNode.IsNull()) {
+        options_ = optionsNode.as<Options>();
+    }
+
+    optionsNode = options_;
+
+    MW_INFO("[Memory] initialized");
+}
+
+void MemoryBus::Start()
+{
+    MW_REQUIRE(std::atomic_exchange(&state_, State::kStart) == State::kInit,
+               "Method can only be called when state is 'Init'.");
+
+    MW_INFO("[Memory] started");
+}
+
+void MemoryBus::Shutdown()
+{
+    if (std::atomic_exchange(&state_, State::kShutdown) == State::kShutdown) {
+        return;
+    }
+
+    MW_INFO("[Memory] stopped");
+}
+
+const AllocatorAccess& MemoryBus::GetAllocatorAccess(const util::ModuleDetailInfo& moduleInfo)
+{
+    MW_REQUIRE(state_.load() == State::kInit, "Method can only be called when state is 'Init'.");
+
+    return allocator_access_;
+}
+
+std::list<std::pair<std::string, std::string>> MemoryBus::GenInitializationReport() const
+{
+    MW_REQUIRE(state_.load() == State::kInit, "Method can only be called when state is 'Init'.");
+
+    return {};
+}
+
+} // namespace ibmw::runtime::core::allocator

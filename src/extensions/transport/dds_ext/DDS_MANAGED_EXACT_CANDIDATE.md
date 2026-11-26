@@ -6,7 +6,7 @@ requires the IBMW runtime, communication trace, DDS extension, and protocols.
 The candidate uses the generated native `DdsGenericMsg` protocol and does not
 require ROS 2 runtime libraries or `IBMW_BUILD_ROS2_TYPES`.
 
-For an install build, install component `dds_managed_exact_candidate` places:
+For an install build, install component `dds_managed_exact_candidate` installs:
 
 - `bin/ibmw_dds_managed_exact_candidate`
 - `lib/libibmw_dds_transport.so`
