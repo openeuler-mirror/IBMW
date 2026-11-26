@@ -102,6 +102,10 @@ def _json_schema_for_message(namespace: str, message: dict) -> str:
         "required": required,
         "additionalProperties": False,
     }
+    if message.get("bulk"):
+        # Header of a JSON bulk frame: a binary region follows the header
+        # (cpp/util/json_bulk.h). Part of the schema, so of its hash.
+        schema["x-ibmw-bulk"] = True
     return json.dumps(schema, sort_keys=True, separators=(",", ":"))
 
 
@@ -234,6 +238,9 @@ def generate_json_types(project: dict) -> str:
         lines.append(
             f'  static constexpr const char* kJsonSchema = R"IBMW_JSON({schema})IBMW_JSON";'
         )
+        if msg.get("bulk"):
+            lines.append("  // Header of a JSON bulk frame (cpp/util/json_bulk.h).")
+            lines.append("  static constexpr bool kJsonBulk = true;")
         lines.append("")
 
         field_names = []

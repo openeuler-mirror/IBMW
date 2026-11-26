@@ -40,11 +40,13 @@ endif()
 # dds_types provides IDL-based type registration (IBMW_DDS_TYPE_NAME) and
 # FastCDR serialization helpers used by both the DDS extension and the
 # Iceoryx extension (Iceoryx pubsub demos register IDL-generated types
-# through this header-only interface library). The shm extension is the
-# iceoryx replacement, so code ported from iceoryx_ext keeps registering its
-# IDL types the same way. The benchmark payloads use it too.
+# through this header-only interface library). The benchmark payloads use it
+# too. The shm extension itself does not: its IDL demos get dds_types when
+# Fast DDS is there anyway (protocols), and are skipped in a core build
+# without it (src/samples/cpp/CMakeLists.txt).
 if(IBMW_BUILD_DDS_EXTENSION OR IBMW_BUILD_ICEORYX_EXTENSION OR
-   IBMW_BUILD_SHM_EXTENSION OR IBMW_BUILD_BENCHMARKS)
+   IBMW_BUILD_BENCHMARKS OR
+   (IBMW_BUILD_SHM_EXTENSION AND IBMW_BUILD_PROTOCOLS))
   add_subdirectory(transport/dds_types)
 endif()
 
