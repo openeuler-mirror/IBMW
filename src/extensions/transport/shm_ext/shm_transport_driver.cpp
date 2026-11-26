@@ -968,8 +968,11 @@ bool ShmTransportDriver::LoanCtxMetaSample(const transport::TransportInfo& info,
     }
 }
 
-bool ShmTransportDriver::LoanPodSample(const transport::TransportInfo& info, size_t requestedSize,
-                                       transport::LoanedSampleHandle& outHandle) noexcept
+// Inlined into LoanSample(), the only caller: the POD loan hot path stays one
+// frame, with one prologue and one stack check.
+[[gnu::always_inline]] inline bool ShmTransportDriver::LoanPodSample(const transport::TransportInfo& info,
+                                                                     size_t requestedSize,
+                                                                     transport::LoanedSampleHandle& outHandle) noexcept
 {
     try {
         auto operation = bus_.TryAcquireOperation();
