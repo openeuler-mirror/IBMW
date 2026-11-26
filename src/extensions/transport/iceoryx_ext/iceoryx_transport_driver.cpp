@@ -514,8 +514,8 @@ void PublishSerialized(IoxPublisher& pub, const runtime::core::transport::Messag
         WriteSerializationAndMeta(bufOper, serializationType, metaKeyValsArray, metaKeyValsArrayLen);
 
         // write msg on loaned shm
-        ibmw::util::FlatBufferArrayAllocator allocator(static_cast<char*>(loanedShm.Ptr()) + minShmSize,
-                                                       loanedShm.Size() - minShmSize);
+        ibmw::util::InlineFlatBufferArrayAllocator allocator(static_cast<char*>(loanedShm.Ptr()) + minShmSize,
+                                                             loanedShm.Size() - minShmSize);
         ibmw::util::BufferArray bufferArray(allocator.NativeHandle());
 
         bool serializeRet = msgWrapper.info.msg_type_support_ref.Serialize(serializationType, msgWrapper.msg_ptr,
@@ -1129,7 +1129,7 @@ ChunkFill FillSerializedChunk(IoxPublisher* pub, void* chunk, size_t chunkSize, 
     void* payloadRegion = static_cast<char*>(chunk) + headerSize;
     size_t payloadCapacity = chunkSize - headerSize;
 
-    ibmw::util::FlatBufferArrayAllocator allocator(payloadRegion, payloadCapacity);
+    ibmw::util::InlineFlatBufferArrayAllocator allocator(payloadRegion, payloadCapacity);
     ibmw::util::BufferArray bufferArray(allocator.NativeHandle());
 
     bool serializeRet = info.msg_type_support_ref.Serialize(

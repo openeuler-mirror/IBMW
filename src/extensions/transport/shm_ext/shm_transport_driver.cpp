@@ -309,8 +309,8 @@ void PublishSerializedFrame(ShmPublisher* pub, const std::string& url, const Fra
         bufOper.Skip(kPkgSizeFieldSize);
         WriteFrameHeader(bufOper, header);
 
-        ibmw::util::FlatBufferArrayAllocator allocator(static_cast<char*>(chunk) + header.size,
-                                                       *loanSize - header.size);
+        ibmw::util::InlineFlatBufferArrayAllocator allocator(static_cast<char*>(chunk) + header.size,
+                                                             *loanSize - header.size);
         ibmw::util::BufferArray bufferArray(allocator.NativeHandle());
         const bool serializeRet =
             info.msg_type_support_ref.Serialize(header.serialization_type, msgPtr, bufferArray.AllocatorNativeHandle(),
@@ -1031,7 +1031,8 @@ bool ShmTransportDriver::LoanSerialized(ShmPublisher* pub, const transport::Tran
         void* const token = slot->Token();
         void* const chunk = slot->Chunk();
         LoanGuard guard([pub, token] { pub->ReleaseSlot(token); });
-        ibmw::util::FlatBufferArrayAllocator allocator(static_cast<char*>(chunk) + headerSize, chunkSize - headerSize);
+        ibmw::util::InlineFlatBufferArrayAllocator allocator(static_cast<char*>(chunk) + headerSize,
+                                                             chunkSize - headerSize);
         ibmw::util::BufferArray bufferArray(allocator.NativeHandle());
         if (info.msg_type_support_ref.Serialize(serializationType, msgPtr, bufferArray.AllocatorNativeHandle(),
                                                 bufferArray.BufferArrayNativeHandle())) {
