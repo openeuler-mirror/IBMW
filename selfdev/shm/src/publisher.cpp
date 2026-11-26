@@ -1106,8 +1106,10 @@ bool PublisherImpl::Publish(void* userPayload) noexcept
 }
 
 // Moves a loaned chunk to published and stamps its header; false leaves it loaned.
-bool PublisherImpl::StampPublishLocked(void* userPayload, uint32_t* seg, uint32_t* idx, uint64_t* handle,
-                                       std::vector<std::shared_ptr<PubConn>>& wake) noexcept
+// Inlined into Publish(), the only caller: the publish hot path stays one frame.
+[[gnu::always_inline]] inline bool PublisherImpl::StampPublishLocked(
+    void* userPayload, uint32_t* seg, uint32_t* idx, uint64_t* handle,
+    std::vector<std::shared_ptr<PubConn>>& wake) noexcept
 {
     if (!LocateLocked(userPayload, seg, idx)) {
         return false;
@@ -1135,8 +1137,10 @@ bool PublisherImpl::StampPublishLocked(void* userPayload, uint32_t* seg, uint32_
     return true;
 }
 
-void PublisherImpl::DeliverToAllLocked(uint64_t handle, std::vector<std::shared_ptr<PubConn>>& wake,
-                                       std::vector<std::shared_ptr<PubConn>>& waiting) noexcept
+// Inlined into Publish() as well.
+[[gnu::always_inline]] inline void PublisherImpl::DeliverToAllLocked(
+    uint64_t handle, std::vector<std::shared_ptr<PubConn>>& wake,
+    std::vector<std::shared_ptr<PubConn>>& waiting) noexcept
 {
     for (auto& c : conns_) {
         const Delivery d = DeliverLocked(*c, handle);
