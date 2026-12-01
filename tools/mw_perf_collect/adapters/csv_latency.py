@@ -137,16 +137,18 @@ def archive(value: Any, baseline: dict[str, Any], csv_destination: Path, result_
     if not fresh:
         return {**base, "status": "invalid" if config["required"] else "stale",
                 "validation_errors": ["CSV or lane result is missing/stale"]}
-    validation = validate_csv(Path(config["path"]), config["expected_label"], config["expected_count"])
+    csv_path = Path(csv_meta["path"])
+    result_path = Path(result_meta["path"])
+    validation = validate_csv(csv_path, config["expected_label"], config["expected_count"])
     csv_sha = csv_meta["sha256"]
-    identity_ok, identity_errors, result_sha = _validate_result(Path(config["result_path"]),
+    identity_ok, identity_errors, result_sha = _validate_result(result_path,
                                                                 run_id=run_id, pid=pid, start_ticks=start_ticks,
                                                                 lane=config["lane"], csv_sha256=csv_sha)
     validation["validation_errors"].extend(identity_errors)
     try:
         csv_destination.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(config["path"], csv_destination)
-        shutil.copy2(config["result_path"], result_destination)
+        shutil.copy2(csv_path, csv_destination)
+        shutil.copy2(result_path, result_destination)
         archive_csv_sha = hashlib.sha256(csv_destination.read_bytes()).hexdigest()
         archive_result_sha = hashlib.sha256(result_destination.read_bytes()).hexdigest()
     except OSError as exc:
@@ -157,12 +159,12 @@ def archive(value: Any, baseline: dict[str, Any], csv_destination: Path, result_
         validation["validation_errors"].append("source changed while artifacts were archived")
     provenance = {"run_id": run_id, "mode": mode, "sut_pid": pid,
                   "sut_start_time_ticks": start_ticks, "lane": config["lane"],
-                  "source_path": str(Path(config["path"])), "source_sha256": csv_sha,
-                  "archive_sha256": archive_csv_sha, "lane_result_path": str(Path(config["result_path"])),
+                  "source_path": str(csv_path), "source_sha256": csv_sha,
+                  "archive_sha256": archive_csv_sha, "lane_result_path": str(result_path),
                   "lane_result_sha256": archive_result_sha, "baseline": baseline, "final": current,
                   "graceful_finalization": graceful_finalization, "lane_result_identity_verified": identity_ok}
     return {**base, **validation, "status": "supported" if controlled and hashes_ok else "invalid",
-            "source_path": str(Path(config["path"])), "archive_path": str(csv_destination),
+            "source_path": str(csv_path), "archive_path": str(csv_destination),
             "content_sha256": archive_csv_sha, "provenance": provenance}
 
 

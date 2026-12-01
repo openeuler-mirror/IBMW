@@ -118,6 +118,19 @@ def test_archive_rejects_stale_hash_and_identity(tmp_path):
         assert checked["status"] == "invalid", name
 
 
+def test_archive_expands_home_paths(tmp_path, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    config = {**_config(tmp_path), "path": "~/source.csv", "result_path": "~/result.json"}
+    baseline = snapshot(config)
+    _write_sources(tmp_path)
+    artifact = archive(config, baseline, tmp_path / "raw/latency.csv", tmp_path / "raw/lane_result.json",
+                       run_id="run", mode="managed", pid=10, start_ticks=20,
+                       graceful_finalization=True)
+    assert artifact["status"] == "supported", artifact["validation_errors"]
+    assert (tmp_path / "raw/latency.csv").read_bytes() == (tmp_path / "source.csv").read_bytes()
+    assert (tmp_path / "raw/lane_result.json").read_bytes() == (tmp_path / "result.json").read_bytes()
+
+
 def test_revalidation_binds_archive_and_lane_identity(tmp_path):
     config = _config(tmp_path)
     baseline = snapshot(config)
