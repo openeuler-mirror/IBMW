@@ -1,0 +1,59 @@
+# Copyright (c) 2025-2026 IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+# Identifier naming rules of the IBMW code style, for clang-tidy 18:
+#   clang-tidy --config-file=scripts/codecheck/clang-tidy-naming.yaml -p <build-dir> <file.cpp>
+# scripts/codecheck/self_check.sh runs it on the translation units that compile or include the
+# changed C/C++ files and reports only new identifiers on added lines. Only naming is checked here;
+# this is deliberately not a root .clang-tidy, so editors and other tools are not affected.
+#   types (class, struct, enum, union)       CamelCase
+#   functions and methods                    CamelCase
+#   parameters, local variables,             camelBack
+#   local const/constexpr, static locals
+#   non-static data members                  camelBack, a trailing "_" is allowed (publishCount_)
+#   namespace-scope variables, including     g_ + camelBack (g_shutdownRequested)
+#   file statics and non-const static members
+#   namespace-scope and class constants,     UPPER_CASE, no "k" prefix (DEFAULT_MAX_PENDING)
+#   namespace-scope constexpr, enum constants
+# Names that the language, the standard library or a third-party library look up are not checked:
+#   coroutine promise and awaiter members (await_ready, get_return_object, ...), container and
+#   range members (begin, end, size, data, swap, ...), smart-pointer and allocator members
+#   (get, reset, release, allocate, deallocate), std::hash-style hash, yaml-cpp convert<> encode
+#   and decode, nlohmann::json to_json and from_json, and serialize / deserialize hooks.
+# Any other exception is a "// NOLINT(readability-identifier-naming)" comment with the reason.
+Checks: '-*,readability-identifier-naming'
+CheckOptions:
+  readability-identifier-naming.ClassCase: CamelCase
+  readability-identifier-naming.StructCase: CamelCase
+  readability-identifier-naming.UnionCase: CamelCase
+  readability-identifier-naming.EnumCase: CamelCase
+  readability-identifier-naming.FunctionCase: CamelCase
+  readability-identifier-naming.MethodCase: CamelCase
+  readability-identifier-naming.FunctionIgnoredRegexp: '^(await_ready|await_suspend|await_resume|get_return_object|initial_suspend|final_suspend|unhandled_exception|return_value|return_void|yield_value|begin|end|cbegin|cend|rbegin|rend|crbegin|crend|size|empty|data|swap|hash|front|back|clear|push_back|emplace_back|pop_back|max_size|get|reset|release|allocate|deallocate|encode|decode|to_json|from_json|serialize|deserialize)$'
+  readability-identifier-naming.MethodIgnoredRegexp: '^(await_ready|await_suspend|await_resume|get_return_object|initial_suspend|final_suspend|unhandled_exception|return_value|return_void|yield_value|begin|end|cbegin|cend|rbegin|rend|crbegin|crend|size|empty|data|swap|hash|front|back|clear|push_back|emplace_back|pop_back|max_size|get|reset|release|allocate|deallocate|encode|decode|to_json|from_json|serialize|deserialize)$'
+  readability-identifier-naming.ParameterCase: camelBack
+  readability-identifier-naming.ParameterPackCase: camelBack
+  readability-identifier-naming.ConstantParameterCase: camelBack
+  readability-identifier-naming.PointerParameterCase: camelBack
+  readability-identifier-naming.ConstantPointerParameterCase: camelBack
+  readability-identifier-naming.LocalVariableCase: camelBack
+  readability-identifier-naming.LocalConstantCase: camelBack
+  readability-identifier-naming.LocalPointerCase: camelBack
+  readability-identifier-naming.LocalConstantPointerCase: camelBack
+  readability-identifier-naming.StaticVariableCase: camelBack
+  readability-identifier-naming.MemberCase: camelBack
+  readability-identifier-naming.MemberIgnoredRegexp: '^[a-z][a-zA-Z0-9]*_$'
+  readability-identifier-naming.GlobalVariableCase: camelBack
+  readability-identifier-naming.GlobalVariablePrefix: 'g_'
+  readability-identifier-naming.GlobalConstantCase: UPPER_CASE
+  readability-identifier-naming.EnumConstantCase: UPPER_CASE
