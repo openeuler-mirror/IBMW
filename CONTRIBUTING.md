@@ -12,6 +12,8 @@ Canonical contributor references:
 - [Architecture rules](docs/contributing/architecture-rules.md)
 - [Testing and verification](docs/contributing/testing.md)
 - [Support matrix](docs/reference/support-matrix.md)
+- [IBMW code style](.claude/skills/ibmw-code-style/SKILL.md) (Chinese)
+- [Contributor self-review](.claude/skills/ibmw-self-review/SKILL.md) (Chinese)
 
 ## 1. Red lines R1-R12
 
@@ -61,6 +63,44 @@ bash scripts/install_git_hooks.sh
 
 Hook output supplements review; it does not replace the required commands.
 
+Before committing, run the [contributor self-check](.claude/skills/ibmw-self-review/SKILL.md)
+from the repository root with a configured `build-ci` directory and an up-to-date
+`origin/master` reference:
+
+```bash
+bash scripts/codecheck/self_check.sh --base origin/master --build-dir build-ci
+```
+
+Requirements of the self-check:
+
+- Required: git; python3 3.8 or later; clang-format 18
+  (`pip install clang-format==18.1.8` or a distribution package; set
+  `CLANG_FORMAT` if it is not on `PATH`); flake8, pylint and lizard installed
+  into the `python3` that is first on `PATH`, because the self-check runs them
+  as `python3 -m flake8` and `python3 -m pylint` with that interpreter.
+- Optional: clang-tidy 18 (`pip install clang-tidy==18.1.8` or a distribution
+  package; `CLANG_TIDY`) and a CMake build directory configured with
+  `-DCMAKE_EXPORT_COMPILE_COMMANDS=ON`, for the naming check; PyYAML and jinja2,
+  for the generator check.
+
+Use the actual target branch reference if it differs. Without `--base`, the
+self-check uses the upstream branch only when it is a `master` or `main` branch
+(for example `origin/master`), and otherwise tries `origin/master`, `master`,
+then `main`; the `Scope` line prints the branch and commit it used. This differs
+from `scripts/ci_check.sh`, which takes the upstream branch whatever it is, then
+`master`, then `main`, so pass `--base` to both. Python files report findings on
+added lines only, except hard errors that fail the whole file (flake8 E9, F63,
+F7, F82; pylint error and fatal messages other than the import errors E0401 and
+E0611). Record each check as `PASS`, `FAIL`, or `SKIP` with its evidence or
+reason. This is separate from the merge gate and does not replace functional
+verification or independent review.
+
+The commit-message and sign-off checks only see the commits already in
+`<base>..HEAD`: they report `SKIP` while the branch has no commit, and only cover
+the earlier commits otherwise. Merge commits need no `Signed-off-by`. Run the
+same command again after the final commit (including any amend or rebase) and
+use that run as the evidence for the message and `Signed-off-by`.
+
 Before asking for a merge, run the local gate. It builds, runs the unit tests,
 checks release hygiene and docs governance on the committed tree, and validates
 every commit message on the branch, one step after another:
@@ -71,10 +111,12 @@ bash scripts/ci_check.sh --base <target-branch>   # add --skip-build for policy 
 
 Build and test parallelism defaults to 10 and 8 jobs (`IBMW_CI_JOBS`,
 `IBMW_CI_TEST_JOBS`). `.editorconfig` and `.clang-format` (clang-format 18)
-describe the existing style; apply them to the lines you change, for example
-with `git clang-format`, not to whole files. Files listed in
-`scripts/clang_format_files.txt` must stay fully formatted; `ci_check.sh`
-checks them with clang-format 18 (set `CLANG_FORMAT` if it is not on `PATH`).
+describe the style. The self-check fails every changed C/C++ file that is not
+fully clang-format clean, so before changing a file that is not yet formatted,
+format the whole file in a separate format-only commit and make the functional
+change on top of it. Files listed in `scripts/clang_format_files.txt` must stay
+fully formatted; `ci_check.sh` checks them with clang-format 18 (set
+`CLANG_FORMAT` if it is not on `PATH`).
 
 ## 3. Commit and history policy
 
