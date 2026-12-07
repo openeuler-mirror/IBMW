@@ -172,6 +172,11 @@ cpptoml
   MIT License
   (Optional configuration format support)
 --------------------------------------------------------------------------------
+toml++ v3.4.0
+  https://github.com/marzer/tomlplusplus
+  MIT License
+  (Required for the DMA Broker FPGA Publisher Manager)
+--------------------------------------------------------------------------------
 
 The Python CLI and release workflow declare the following Python packages.
 They are not vendored in this source tree; include their upstream notices when

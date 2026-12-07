@@ -1,0 +1,99 @@
+# Copyright (c) 2025-2026 IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+
+[[streams]]
+name = "queue0"
+device = "/dev/qdma-npu-0000:01:00.0"
+queue_id = 0
+topic = "camera/q0/nchw"
+frame_mode = "irq_notify"
+packet_stride = 16384
+ring_size_index = 6
+buffer_size_index = 15
+completion_ring_size_index = 6
+packet_count = 28
+packet_groups = [{count=3,length=3584}, {count=21,length=14336}, {count=3,length=8960}, {count=1,length=96}]
+payload_layout = "nchw_fp32"
+width = 224
+height = 224
+valid_height = 126
+pad_top = 49
+block_rows = [4,16,16,16,16,16,16,16,10]
+status_offset = 606208
+
+[[streams]]
+name = "queue1"
+device = "/dev/qdma-npu-0000:01:00.0"
+queue_id = 1
+topic = "camera/q1/nchw"
+frame_mode = "irq_notify"
+packet_stride = 16384
+ring_size_index = 6
+buffer_size_index = 15
+completion_ring_size_index = 6
+packet_count = 28
+packet_groups = [{count=3,length=3584}, {count=21,length=14336}, {count=3,length=8960}, {count=1,length=96}]
+payload_layout = "nchw_fp32"
+width = 224
+height = 224
+valid_height = 126
+pad_top = 49
+block_rows = [4,16,16,16,16,16,16,16,10]
+status_offset = 606208
+
+[[streams]]
+name = "queue2"
+device = "/dev/qdma-npu-0000:01:00.0"
+queue_id = 2
+topic = "camera/q2/nchw"
+frame_mode = "irq_notify"
+packet_stride = 16384
+ring_size_index = 6
+buffer_size_index = 15
+completion_ring_size_index = 6
+packet_count = 28
+packet_groups = [{count=3,length=3584}, {count=21,length=14336}, {count=3,length=8960}, {count=1,length=96}]
+payload_layout = "nchw_fp32"
+width = 224
+height = 224
+valid_height = 126
+pad_top = 49
+block_rows = [4,16,16,16,16,16,16,16,10]
+status_offset = 606208
+
+[[streams]]
+name = "queue3"
+device = "/dev/qdma-npu-0000:01:00.0"
+queue_id = 3
+topic = "motor/q3/snapshot"
+frame_mode = "completion"
+packet_stride = 4096
+ring_size_index = 6
+buffer_size_index = 0
+completion_ring_size_index = 6
+packet_count = 1
+packet_groups = [{count=1,length=160}]
+
+[[streams]]
+name = "queue4"
+device = "/dev/qdma-npu-0000:01:00.0"
+queue_id = 4
+topic = "motor/q4/snapshot"
+frame_mode = "completion"
+packet_stride = 4096
+ring_size_index = 6
+buffer_size_index = 0
+completion_ring_size_index = 6
+packet_count = 1
+packet_groups = [{count=1,length=160}]

@@ -60,16 +60,17 @@ public:
     void SetEngine(ibmw::runtime::core::Engine* engine) noexcept { engine_ = engine; }
 
     void RegisterTypeSupportPackage(std::string packagePath);
-    ibmw::util::TypeSupportRef FindTypeSupport(std::string_view msgType, std::string_view packagePath = {}) const;
-    std::string TypeSupportPackage(std::string_view msgType, std::string_view packagePath = {}) const;
+    ibmw::util::TypeSupportRef FindTypeSupport(std::string_view msgType,
+                                               std::string_view packagePath = {}) const override;
+    std::string TypeSupportPackage(std::string_view msgType, std::string_view packagePath = {}) const override;
     std::optional<ibmw::util::SchemaDescriptor> FindSchema(std::string_view msgType,
-                                                           std::string_view serializationType) const;
-    void HideModulePublishers(std::string moduleName);
+                                                           std::string_view serializationType) const override;
+    void HideModulePublishers(std::string moduleName) override;
 
-    void SetStartTapHandler(RuntimeGraphAgent::StartTapHandler handler);
-    void SetStopTapHandler(RuntimeGraphAgent::StopTapHandler handler);
-    void SetStartPlaybackHandler(RuntimeGraphAgent::StartPlaybackHandler handler);
-    void SetStopPlaybackHandler(RuntimeGraphAgent::StopPlaybackHandler handler);
+    void SetStartTapHandler(RuntimeGraphAgent::StartTapHandler handler) override;
+    void SetStopTapHandler(RuntimeGraphAgent::StopTapHandler handler) override;
+    void SetStartPlaybackHandler(RuntimeGraphAgent::StartPlaybackHandler handler) override;
+    void SetStopPlaybackHandler(RuntimeGraphAgent::StopPlaybackHandler handler) override;
 
     void Initialize(YAML::Node optionsNode) override;
     void Start() override;
@@ -80,9 +81,9 @@ public:
     // Capture app-mode RPC registrations before the Service subsystem starts.
     void RefreshServiceList();
 
-    const RuntimeRegistration& Registration() const;
-    bool Enabled() const noexcept { return options_.enabled; }
-    const std::filesystem::path& RegistryPath() const noexcept { return options_.registry_path; }
+    const RuntimeRegistration& Registration() const override;
+    bool Enabled() const noexcept override { return options_.enabled; }
+    const std::filesystem::path& RegistryPath() const noexcept override { return options_.registry_path; }
 
 private:
     RuntimeRegistration BuildRegistration() const;

@@ -431,6 +431,7 @@ Subscribers:
 | `IBMW_BUILD_MQTT_EXTENSION` | MQTT Transport |
 | `IBMW_BUILD_ICEORYX_EXTENSION` | Iceoryx 共享内存 Transport（零拷贝） |
 | `IBMW_BUILD_SHM_EXTENSION` | 自研共享内存 Transport（零拷贝，无 RouDi，不依赖 iceoryx；仅 Linux/OHOS）。可与 iceoryx 同时开启；预设 `shm` |
+| `IBMW_BUILD_DMA_BROKER_EXTENSION` | DMA Broker 传输（默认关闭；需要 IBMW Runtime、Linux 和 Ascend CANN） |
 | `IBMW_BUILD_GRPC_EXTENSION` | gRPC RPC |
 | `IBMW_BUILD_ROS2_EXTENSION` | ROS2 Transport **（已废弃）**—— 改用 DDS Extension |
 | `IBMW_BUILD_ECHO_EXTENSION` | Echo RPC（测试用） |
@@ -1214,7 +1215,7 @@ ibmw:
 ibmw:
   messaging:
     drivers:
-      - type: <string>       # local, dds, mqtt, http, tcp, udp, iceoryx, shm
+      - type: <string>       # local, dds, mqtt, http, tcp, udp, iceoryx, shm, dma_broker
         options: { ... }
     publishers:
       - topic: <regex>       # 匹配 Topic 名
@@ -1426,6 +1427,45 @@ ibmw:
 `shm`，按 iceoryx 驱动类型绑定的模块（`IBMW_USE_DRIVER`、生成的 `direct_iceoryx_*` 模块）要改用 shm
 头文件或重新生成。全部选项、行为差异与未替代项见
 [自研共享内存使用与迁移](../../selfdev/shm/docs/使用与迁移.md)。
+
+#### DMA Broker Extension
+
+DMA Broker 是一个传输后端，支持主机共享内存数据和 NPU 设备帧。
+在安装了 Ascend CANN 的 Linux 上，用 `IBMW_BUILD_DMA_BROKER_EXTENSION=ON`
+启用该扩展，并在启动 IBMW 应用前先启动 Broker。
+
+- `cpu_shm`：数据位于主机共享内存，可由 CPU 访问。
+- `npu_hbm`：数据位于 NPU HBM。示例通过 `AttachDeviceFrames()` 接收图像帧，
+  将每帧 D2D 复制到自身的 HBM 缓冲区，复制完成后归还源 Chunk。
+  图像不经过 CPU DDR，但示例仍会执行这次 D2D 复制。
+
+下例只展示 Q0 的 IBMW 订阅侧配置。`framing: raw` 表示数据不带 IBMW 消息头。
+这段配置不会配置 Broker 内存池、启动 FPGA 发布端，也不会注册应用的图像帧回调。
+
+```yaml
+ibmw:
+  extensions:
+    items:
+      - name: dma_broker_extension
+        path: libibmw_dma_broker_transport.so
+  messaging:
+    drivers:
+      - type: dma_broker
+        options:
+          topics:
+            - topic: camera/q0/nchw
+              ros_type: dma_broker_msgs/msg/NchwImage224
+              memory_domain: npu_hbm
+              framing: raw
+              allow_copy_fallback: false
+    subscribers:
+      - topic: camera/q0/nchw
+        enable_drivers: [dma_broker]
+```
+
+配套硬件、编译命令和完整配置见
+[DMA Broker NPU 直通示例](../../src/samples/cpp/dma_broker_npu_passthrough_demo/README.zh.md)。
+
 
 #### ROS2 Extension
 

@@ -1,0 +1,3 @@
+# The repository's generic crash-dump rule must not hide this source tree.
+!core/
+!core/**

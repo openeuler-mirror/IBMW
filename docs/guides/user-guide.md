@@ -481,6 +481,7 @@ All extensions default to OFF and require `IBMW_BUILD_RUNTIME=ON`:
 | `IBMW_BUILD_MQTT_EXTENSION` | MQTT transport |
 | `IBMW_BUILD_ICEORYX_EXTENSION` | Iceoryx shared-memory transport (zero-copy) |
 | `IBMW_BUILD_SHM_EXTENSION` | Self-developed shared-memory transport (zero-copy, no RouDi, no iceoryx; Linux/OHOS only). Can be enabled together with iceoryx; preset `shm` |
+| `IBMW_BUILD_DMA_BROKER_EXTENSION` | DMA Broker transport (OFF by default; requires IBMW Runtime, Linux, and Ascend CANN) |
 | `IBMW_BUILD_GRPC_EXTENSION` | gRPC RPC |
 | `IBMW_BUILD_ROS2_EXTENSION` | ROS2 transport **(deprecated)** -- use DDS extension instead |
 | `IBMW_BUILD_ECHO_EXTENSION` | Echo RPC (testing) |
@@ -1277,7 +1278,7 @@ ibmw:
 ibmw:
   messaging:
     drivers:
-      - type: <string>       # local, dds, mqtt, http, tcp, udp, iceoryx, shm
+      - type: <string>       # local, dds, mqtt, http, tcp, udp, iceoryx, shm, dma_broker
         options: { ... }
     publishers:
       - topic: <regex>       # Match topic names
@@ -1516,6 +1517,48 @@ iceoryx driver type (`IBMW_USE_DRIVER`, generated `direct_iceoryx_*` modules) mu
 switch to the shm headers or be regenerated. All options, behavior differences and
 what is not replaced yet are described (in Chinese) in
 [selfdev/shm/docs/使用与迁移.md](../../selfdev/shm/docs/使用与迁移.md).
+
+#### DMA Broker Extension
+
+DMA Broker is a transport backend for host shared-memory data and NPU device
+frames. Enable it with `IBMW_BUILD_DMA_BROKER_EXTENSION=ON` on Linux with
+Ascend CANN, and start the Broker before starting the IBMW application.
+
+- `cpu_shm`: The payload is in host shared memory and is accessible to the CPU.
+- `npu_hbm`: The payload is in NPU HBM. The demo receives frames with
+  `AttachDeviceFrames()`, copies each frame to its own HBM buffer using D2D,
+  and returns the source chunk after the copy completes. Image data does not
+  pass through CPU DDR, but the demo still performs this D2D copy.
+
+The fragment below shows only the IBMW subscriber configuration for Q0.
+`framing: raw` selects a payload without an IBMW message header. This fragment
+does not configure the Broker's memory pools, start the FPGA publisher, or
+register the application's frame callback.
+
+```yaml
+ibmw:
+  extensions:
+    items:
+      - name: dma_broker_extension
+        path: libibmw_dma_broker_transport.so
+  messaging:
+    drivers:
+      - type: dma_broker
+        options:
+          topics:
+            - topic: camera/q0/nchw
+              ros_type: dma_broker_msgs/msg/NchwImage224
+              memory_domain: npu_hbm
+              framing: raw
+              allow_copy_fallback: false
+    subscribers:
+      - topic: camera/q0/nchw
+        enable_drivers: [dma_broker]
+```
+
+For the matching hardware, build commands, and complete configuration, see the
+[DMA Broker NPU Passthrough Demo](../../src/samples/cpp/dma_broker_npu_passthrough_demo/README.md).
+
 
 #### ROS2 Extension
 

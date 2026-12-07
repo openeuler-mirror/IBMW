@@ -1,0 +1,60 @@
+# Copyright (c) 2025-2026 IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+ibmw:
+  extensions:
+    items:
+      - name: dma_broker_extension
+        path: libibmw_dma_broker_transport.so
+  logging:
+    core_level: INFO
+    backends:
+      - type: console
+  messaging:
+    drivers:
+      - type: dma_broker
+        options:
+          # socket_path defaults to DMA_BROKER_SOCKET_PATH; runtime_name includes PID.
+          node_name: fpga_subscriber
+          domain_id: 0
+          queue_capacity: 8
+          broker_max_held: 8
+          dispatch_thread_name: ibmw_fpga_rx
+          wait_timeout_ms: 20
+          topics:
+            - topic: camera/q0/nchw
+              ros_type: dma_broker_msgs/msg/NchwImage224
+              memory_domain: npu_hbm
+              framing: raw
+              allow_copy_fallback: false
+            - topic: camera/q1/nchw
+              ros_type: dma_broker_msgs/msg/NchwImage224
+              memory_domain: npu_hbm
+              framing: raw
+              allow_copy_fallback: false
+            - topic: camera/q2/nchw
+              ros_type: dma_broker_msgs/msg/NchwImage224
+              memory_domain: npu_hbm
+              framing: raw
+              allow_copy_fallback: false
+    subscribers:
+      - topic: camera/q0/nchw
+        enable_drivers: [dma_broker]
+      - topic: camera/q1/nchw
+        enable_drivers: [dma_broker]
+      - topic: camera/q2/nchw
+        enable_drivers: [dma_broker]
+  modules:
+    modules:
+      - name: FpgaSubscriberModule
+        log_level: INFO

@@ -1,0 +1,517 @@
+diff --git a/driver/libqdma/libqdma_export.c b/driver/libqdma/libqdma_export.c
+index 9cb6d5d..f8e0f49 100755
+--- a/driver/libqdma/libqdma_export.c
++++ b/driver/libqdma/libqdma_export.c
+@@ -1721,6 +1721,28 @@ int qdma_queue_add(unsigned long dev_hndl, struct qdma_queue_conf *qconf,
+ 	return 0;
+ }
+ 
++static int qdma_queue_start_cleanup(struct xlnx_dma_dev *xdev,
++		struct qdma_descq *descq, int start_rv)
++{
++	if (descq->peer) {
++		int clear_rv = qdma_descq_context_clear(descq->xdev,
++			descq->qidx_hw, descq->conf.st, descq->conf.q_type, 1);
++
++		if (clear_rv) {
++			pci_clear_master(xdev->conf.pdev);
++			qdma_peer_fail(descq->peer, -EUCLEAN);
++			/* Keep descriptors and HBM pinned: HW state is uncertain. */
++			return -EUCLEAN;
++		}
++		qdma_descq_free_resource(descq);
++		return start_rv;
++	}
++	qdma_descq_context_clear(descq->xdev, descq->qidx_hw,
++					descq->conf.st, descq->conf.q_type, 1);
++	qdma_descq_free_resource(descq);
++	return start_rv;
++}
++
+ /*****************************************************************************/
+ /**
+  * qdma_queue_start() - start a queue (i.e, online, ready for dma)
+@@ -1879,23 +1901,7 @@ int qdma_queue_start(unsigned long dev_hndl, unsigned long id,
+ 	return 0;
+ 
+ clear_context:
+-	if (descq->peer) {
+-		int clear_rv = qdma_descq_context_clear(descq->xdev,
+-			descq->qidx_hw, descq->conf.st, descq->conf.q_type, 1);
+-		if (clear_rv) {
+-			pci_clear_master(xdev->conf.pdev);
+-			qdma_peer_fail(descq->peer, -EUCLEAN);
+-			/* Keep descriptors and HBM pinned: HW state is uncertain. */
+-			return -EUCLEAN;
+-		}
+-		qdma_descq_free_resource(descq);
+-		return rv;
+-	}
+-	qdma_descq_context_clear(descq->xdev, descq->qidx_hw,
+-					descq->conf.st, descq->conf.q_type, 1);
+-	qdma_descq_free_resource(descq);
+-
+-	return rv;
++	return qdma_queue_start_cleanup(xdev, descq, rv);
+ }
+ 
+ int qdma_get_queue_state(unsigned long dev_hndl, unsigned long id,
+diff --git a/driver/libqdma/qdma_descq.c b/driver/libqdma/qdma_descq.c
+index 8bb8fe2..6600822 100755
+--- a/driver/libqdma/qdma_descq.c
++++ b/driver/libqdma/qdma_descq.c
+@@ -799,23 +799,55 @@ static bool sensorhub_is_pf0(const struct xlnx_dma_dev *xdev)
+ 		PCI_FUNC(pdev->devfn) == 0;
+ }
+ 
+-static int desc_alloc_irq(struct qdma_descq *descq)
++static int desc_assign_raw3_irq(struct qdma_descq *descq)
+ {
+ 	struct xlnx_dma_dev *xdev = descq->xdev;
++
++	if (xdev->conf.qdma_drv_mode != DIRECT_INTR_MODE ||
++	    xdev->num_vecs != 6 || xdev->dvec_start_idx != 3 ||
++	    xdev->dvec_end_idx != 5 || !descq->conf.st ||
++	    descq->conf.q_type != Q_C2H || descq->conf.qidx > 4)
++		return -EOPNOTSUPP;
++	descq->intr_id = descq->conf.qidx < 3 ? 0 : descq->conf.qidx;
++	descq->data_intr_list_bound = descq->conf.qidx >= 3;
++	return 0;
++}
++
++static int desc_select_direct_irq(struct xlnx_dma_dev *xdev, int idx)
++{
+ 	unsigned long flags;
+-	int i, idx = 0, min = -1;
+-	bool sensorhub_pf0 = sensorhub_is_pf0(xdev);
++	int i, min = -1;
+ 
+-	if (sensorhub_pf0 && xdev->conf.sensorhub_raw3) {
+-		if (xdev->conf.qdma_drv_mode != DIRECT_INTR_MODE ||
+-		    xdev->num_vecs != 6 || xdev->dvec_start_idx != 3 ||
+-		    xdev->dvec_end_idx != 5 || !descq->conf.st ||
+-		    descq->conf.q_type != Q_C2H || descq->conf.qidx > 4)
+-			return -EOPNOTSUPP;
+-		descq->intr_id = descq->conf.qidx < 3 ? 0 : descq->conf.qidx;
+-		descq->data_intr_list_bound = descq->conf.qidx >= 3;
+-		return 0;
++	for (i = xdev->dvec_start_idx; i < xdev->dvec_end_idx; i++) {
++		struct intr_info_t *intr_info_list =
++				&xdev->dev_intr_info_list[i];
++
++		spin_lock_irqsave(&intr_info_list->vec_q_list, flags);
++		if (!intr_info_list->intr_list_cnt) {
++			spin_unlock_irqrestore(&intr_info_list->vec_q_list, flags);
++			idx = i;
++			break;
++		}
++		if (min < 0) {
++			min = intr_info_list->intr_list_cnt;
++			idx = i;
++		} else if (intr_info_list->intr_list_cnt < min) {
++			min = intr_info_list->intr_list_cnt;
++			idx = i;
++		}
++		spin_unlock_irqrestore(&intr_info_list->vec_q_list, flags);
+ 	}
++	return idx;
++}
++
++static int desc_alloc_irq(struct qdma_descq *descq)
++{
++	struct xlnx_dma_dev *xdev = descq->xdev;
++	int idx;
++	bool sensorhub_pf0 = sensorhub_is_pf0(xdev);
++
++	if (sensorhub_pf0 && xdev->conf.sensorhub_raw3)
++		return desc_assign_raw3_irq(descq);
+ 
+ 	/* SensorHub: V0..V4 success hints, V5 shared PL/PF error, V6..V7
+ 	 * data completion. All five C2H queues share the two data vectors.
+@@ -831,31 +863,8 @@ static int desc_alloc_irq(struct qdma_descq *descq)
+ 		return 0;
+ 
+ 	idx = xdev->dvec_start_idx;
+-	if (xdev->conf.qdma_drv_mode == DIRECT_INTR_MODE) {
+-		for (i = xdev->dvec_start_idx; i < xdev->dvec_end_idx; i++) {
+-			struct intr_info_t *intr_info_list =
+-					&xdev->dev_intr_info_list[i];
+-			spin_lock_irqsave(&intr_info_list->vec_q_list,
+-					flags);
+-			if (!intr_info_list->intr_list_cnt) {
+-				spin_unlock_irqrestore(
+-						&intr_info_list->vec_q_list,
+-						flags);
+-				idx = i;
+-				break;
+-			}
+-			if (min < 0) {
+-				min = intr_info_list->intr_list_cnt;
+-				idx = i;
+-			} else if (intr_info_list->intr_list_cnt < min) {
+-				min = intr_info_list->intr_list_cnt;
+-				idx = i;
+-			}
+-
+-			spin_unlock_irqrestore(&intr_info_list->vec_q_list,
+-					flags);
+-		}
+-	}
++	if (xdev->conf.qdma_drv_mode == DIRECT_INTR_MODE)
++		idx = desc_select_direct_irq(xdev, idx);
+ 	if (idx < 0) {
+ 		pr_err("No unreserved MSI-X data vector is available for qidx %u\n",
+ 			descq->qidx_hw);
+diff --git a/driver/libqdma/qdma_st_c2h.c b/driver/libqdma/qdma_st_c2h.c
+index 6b55f1f..151d65b 100755
+--- a/driver/libqdma/qdma_st_c2h.c
++++ b/driver/libqdma/qdma_st_c2h.c
+@@ -267,6 +267,21 @@ static inline int flq_fill_page_one(struct qdma_sw_pg_sg *pg_sdesc,
+ 	return 0;
+ }
+ 
++static int flq_prepare_peer(struct qdma_descq *descq, struct qdma_flq *flq)
++{
++	struct qdma_peer_ring *p = descq->peer;
++
++	if ((!p->broker && p->capacity < flq->size) || p->stride != flq->desc_buf_size ||
++	    p->stride != descq->conf.c2h_bufsz || flq->size < 2)
++		return -EINVAL;
++	flq->num_pages = 0;
++	/* Broker loans are independent of descriptor positions. No packet lease
++	 * storage is accessed in this mode, even when the ring exceeds the pool.
++	 */
++	nq_init(&p->lease, p->lease.packets, flq->size, p->stride);
++	return 0;
++}
++
+ int descq_flq_alloc_resource(struct qdma_descq *descq)
+ {
+ 	struct xlnx_dma_dev *xdev = descq->xdev;
+@@ -284,16 +299,9 @@ int descq_flq_alloc_resource(struct qdma_descq *descq)
+ 
+ 	div_bits = flq->desc_pg_shift;
+ 	if (descq->peer) {
+-		struct qdma_peer_ring *p = descq->peer;
+-
+-		if ((!p->broker && p->capacity < flq->size) || p->stride != flq->desc_buf_size ||
+-		    p->stride != descq->conf.c2h_bufsz || flq->size < 2)
+-			return -EINVAL;
+-		flq->num_pages = 0;
+-		/* Broker loans are independent of descriptor positions. No packet lease
+-		 * storage is accessed in this mode, even when the ring exceeds the pool.
+-		 */
+-		nq_init(&p->lease, p->lease.packets, flq->size, p->stride);
++		rv = flq_prepare_peer(descq, flq);
++		if (rv < 0)
++			return rv;
+ 		goto alloc_sdesc;
+ 	}
+ 	flq->num_bufs_per_pg =
+@@ -478,6 +486,16 @@ static inline int flq_refill_pages(struct qdma_descq *descq,
+ 	return 0;
+ }
+ 
++static inline void flq_finish_refill(struct qdma_descq *descq)
++{
++	if (list_empty(&descq->work_list) &&
++			list_empty(&descq->pend_list)) {
++		descq->pend_list_empty = 1;
++		if (descq->q_stop_wait)
++			qdma_waitq_wakeup(&descq->pend_list_wq);
++	}
++}
++
+ static int qdma_flq_refill(struct qdma_descq *descq, int idx, int count,
+ 			int recycle, gfp_t gfp)
+ {
+@@ -534,13 +552,7 @@ static int qdma_flq_refill(struct qdma_descq *descq, int idx, int count,
+ 		descq->avail++;
+ 	}
+ 
+-	if (list_empty(&descq->work_list) &&
+-			list_empty(&descq->pend_list)) {
+-		descq->pend_list_empty = 1;
+-		if (descq->q_stop_wait)
+-			qdma_waitq_wakeup(&descq->pend_list_wq);
+-	}
+-
++	flq_finish_refill(descq);
+ 	return i;
+ }
+ 
+@@ -816,6 +828,27 @@ static int get_fl_nr(unsigned int len,
+ 	return l_fl_nr;
+ }
+ 
++static inline int rcv_peer_pkt(struct qdma_descq *descq,
++		struct qdma_ul_cmpt_info *cmpl, unsigned int pidx,
++		int fl_nr, unsigned int len, unsigned int next)
++{
++	int rv;
++
++	if (descq->avail < fl_nr) {
++		qdma_peer_fail(descq->peer, -EOVERFLOW);
++		descq->err = 1;
++		return -EOVERFLOW;
++	}
++	rv = qdma_peer_complete(descq, pidx, fl_nr, len);
++	if (rv)
++		return rv;
++	descq->avail -= fl_nr;
++	incr_cmpl_desc_cnt(descq, fl_nr);
++	cmpl->pidx = next;
++	/* Do not move pidx_pend or return any receive credits here. */
++	return 0;
++}
++
+ static int rcv_pkt(struct qdma_descq *descq, struct qdma_ul_cmpt_info *cmpl,
+ 			unsigned int len)
+ {
+@@ -835,28 +868,10 @@ static int rcv_pkt(struct qdma_descq *descq, struct qdma_ul_cmpt_info *cmpl,
+ 	unsigned int cidx_next = ring_idx_incr(descq->cidx_cmpt, 1,
+ 					descq->conf.rngsz_cmpt);
+ 
+-	if (descq->peer) {
+-		int rv;
+-
+-		if (descq->avail < fl_nr) {
+-			qdma_peer_fail(descq->peer, -EOVERFLOW);
+-			descq->err = 1;
+-			return -EOVERFLOW;
+-		}
+-		rv = qdma_peer_complete(descq, pidx, fl_nr, len);
+-		if (rv)
+-			return rv;
+-		descq->avail -= fl_nr;
+-		incr_cmpl_desc_cnt(descq, fl_nr);
+-		cmpl->pidx = next;
+-		/* Do not move pidx_pend or return any receive credits here. */
+-		return 0;
+-	}
++	if (descq->peer)
++		return rcv_peer_pkt(descq, cmpl, pidx, fl_nr, len, next);
+ 
+-	if (!len)
+-		sdesc->len = 0;
+-	else
+-		sdesc->len = l_len;
++	sdesc->len = len ? l_len : 0;
+ 
+ 	if (descq->avail < fl_nr)
+ 		return -EBUSY;
+diff --git a/driver/src/qdma_mod.c b/driver/src/qdma_mod.c
+index 80dbe12..28742e9 100755
+--- a/driver/src/qdma_mod.c
++++ b/driver/src/qdma_mod.c
+@@ -1623,16 +1623,80 @@ int qdma_device_write_bypass_register(struct xlnx_pci_dev *xpdev,
+ 	return 0;
+ }
+ 
++static void probe_init_mode(struct qdma_dev_conf *conf, struct pci_dev *pdev,
++		bool sensorhub_pf0)
++{
++	memset(conf, 0, sizeof(*conf));
++
++	conf->qdma_drv_mode = (enum qdma_drv_mode)extract_mod_param(pdev,
++			DRV_MODE);
++	if (sensorhub_pf0)
++		conf->qdma_drv_mode = DIRECT_INTR_MODE;
++	conf->vf_max = 0;	/* enable via sysfs */
++
++#ifndef __QDMA_VF__
++	conf->master_pf = extract_mod_param(pdev, MASTER_PF);
++	if (sensorhub_pf0)
++		conf->master_pf = 1;
++#endif
++}
++
++static void probe_init_resources(struct qdma_dev_conf *conf,
++		struct pci_dev *pdev, bool sensorhub_pf0)
++{
++	conf->intr_rngsz = QDMA_INTR_COAL_RING_SIZE;
++	conf->pdev = pdev;
++
++	/* initialize all the bar numbers with -1 */
++	conf->bar_num_config = -1;
++	conf->bar_num_user = -1;
++	conf->bar_num_bypass = -1;
++
++	conf->bar_num_config = extract_mod_param(pdev, CONFIG_BAR);
++	conf->qsets_max = 0;
++	conf->qsets_base = -1;
++	conf->msix_qvec_max = 32;
++	conf->user_msix_qvec_max = 1;
++#ifdef __QDMA_VF__
++	conf->fp_flr_free_resource = qdma_flr_resource_free;
++#endif
++	if (conf->master_pf)
++		conf->data_msix_qvec_max = 5;
++	else
++		conf->data_msix_qvec_max = 6;
++	if (sensorhub_pf0) {
++		conf->msix_qvec_max = SENSORHUB_MSIX_TOTAL;
++		conf->user_msix_qvec_max = SENSORHUB_USER_VECTORS;
++		conf->data_msix_qvec_max = SENSORHUB_DATA_VECTORS;
++		conf->error_msix_qvec_last = 0;
++		conf->sensorhub_raw3 = sensorhub_raw3;
++		if (sensorhub_raw3) {
++			conf->msix_qvec_max = 6;
++			conf->user_msix_qvec_max = 3;
++			conf->error_msix_qvec_last = 1;
++		}
++	}
++}
++
++static bool sensorhub_probe_layout_valid(const struct xlnx_dma_dev *xdev)
++{
++	return xdev->conf.qdma_drv_mode == DIRECT_INTR_MODE &&
++		xdev->num_vecs == (sensorhub_raw3 ? 6 : SENSORHUB_MSIX_TOTAL) &&
++		xdev->dvec_start_idx == (sensorhub_raw3 ? 3 : SENSORHUB_DATA_VECTOR_START) &&
++		xdev->dvec_end_idx == (sensorhub_raw3 ? 5 : SENSORHUB_DATA_VECTOR_END) &&
++		xdev->dev_intr_info_list[SENSORHUB_ERROR_VECTOR].intr_vec_map.intr_type ==
++			INTR_TYPE_ERROR;
++}
++
+ static int probe_one(struct pci_dev *pdev, const struct pci_device_id *id)
+ {
+ 	struct qdma_dev_conf conf;
+ 	struct xlnx_pci_dev *xpdev = NULL;
+ 	struct xlnx_dma_dev *xdev;
+ 	struct sensorhub_qdma_event_ctx *event_ctx = NULL;
++	const struct attribute_group *sysfs_group;
+ 	unsigned long dev_hndl;
+ 	bool sensorhub_pf0 = sensorhub_is_pf0(pdev);
+-	bool cdev_initialized = false;
+-	bool sysfs_created = false;
+ 	int rv;
+ 	(void)id;
+ 	rv = qdma_npu_probe_check(pdev);
+@@ -1643,25 +1707,14 @@ static int probe_one(struct pci_dev *pdev, const struct pci_device_id *id)
+ 		dev_name(&pdev->dev), PCI_FUNC(pdev->devfn),
+ 		pdev->is_physfn, pdev->is_virtfn, pdev->physfn);
+ #endif
+-	memset(&conf, 0, sizeof(conf));
+-
+-	conf.qdma_drv_mode = (enum qdma_drv_mode)extract_mod_param(pdev,
+-			DRV_MODE);
+-	if (sensorhub_pf0)
+-		conf.qdma_drv_mode = DIRECT_INTR_MODE;
+-	conf.vf_max = 0;	/* enable via sysfs */
+-
++	probe_init_mode(&conf, pdev, sensorhub_pf0);
+ #ifndef __QDMA_VF__
+-	conf.master_pf = extract_mod_param(pdev, MASTER_PF);
+-	if (sensorhub_pf0)
+-		conf.master_pf = 1;
+ 	if (conf.master_pf)
+ 		pr_info("Configuring '%02x:%02x:%x' as master pf\n",
+ 				pdev->bus->number,
+ 				PCI_SLOT(pdev->devfn),
+ 				PCI_FUNC(pdev->devfn));
+-
+-#endif /* #ifdef __QDMA_VF__ */
++#endif
+ 	pr_info("Driver is loaded in %s(%d) mode\n",
+ 				mode_name_list[conf.qdma_drv_mode].name,
+ 				conf.qdma_drv_mode);
+@@ -1669,37 +1722,8 @@ static int probe_one(struct pci_dev *pdev, const struct pci_device_id *id)
+ 	if (conf.qdma_drv_mode == LEGACY_INTR_MODE)
+ 		intr_legacy_init();
+ 
+-	conf.intr_rngsz = QDMA_INTR_COAL_RING_SIZE;
+-	conf.pdev = pdev;
+-
+-	/* initialize all the bar numbers with -1 */
+-	conf.bar_num_config = -1;
+-	conf.bar_num_user = -1;
+-	conf.bar_num_bypass = -1;
+-
+-	conf.bar_num_config = extract_mod_param(pdev, CONFIG_BAR);
+-	conf.qsets_max = 0;
+-	conf.qsets_base = -1;
+-	conf.msix_qvec_max = 32;
+-	conf.user_msix_qvec_max = 1;
+-#ifdef __QDMA_VF__
+-	conf.fp_flr_free_resource = qdma_flr_resource_free;
+-#endif
+-	if (conf.master_pf)
+-		conf.data_msix_qvec_max = 5;
+-	else
+-		conf.data_msix_qvec_max = 6;
++	probe_init_resources(&conf, pdev, sensorhub_pf0);
+ 	if (sensorhub_pf0) {
+-		conf.msix_qvec_max = SENSORHUB_MSIX_TOTAL;
+-		conf.user_msix_qvec_max = SENSORHUB_USER_VECTORS;
+-		conf.data_msix_qvec_max = SENSORHUB_DATA_VECTORS;
+-		conf.error_msix_qvec_last = 0;
+-		conf.sensorhub_raw3 = sensorhub_raw3;
+-		if (sensorhub_raw3) {
+-			conf.msix_qvec_max = 6;
+-			conf.user_msix_qvec_max = 3;
+-			conf.error_msix_qvec_last = 1;
+-		}
+ 		event_ctx = sensorhub_qdma_event_create(pdev);
+ 		if (!event_ctx)
+ 			return -ENOMEM;
+@@ -1715,13 +1739,7 @@ static int probe_one(struct pci_dev *pdev, const struct pci_device_id *id)
+ 		goto release_event;
+ 
+ 	xdev = (struct xlnx_dma_dev *)dev_hndl;
+-	if (sensorhub_pf0 &&
+-			(xdev->conf.qdma_drv_mode != DIRECT_INTR_MODE ||
+-			xdev->num_vecs != (sensorhub_raw3 ? 6 : SENSORHUB_MSIX_TOTAL) ||
+-			xdev->dvec_start_idx != (sensorhub_raw3 ? 3 : SENSORHUB_DATA_VECTOR_START) ||
+-			xdev->dvec_end_idx != (sensorhub_raw3 ? 5 : SENSORHUB_DATA_VECTOR_END) ||
+-			xdev->dev_intr_info_list[SENSORHUB_ERROR_VECTOR].intr_vec_map.intr_type !=
+-				INTR_TYPE_ERROR)) {
++	if (sensorhub_pf0 && !sensorhub_probe_layout_valid(xdev)) {
+ 		pr_err("SENSORHUB_QDMA_LAYOUT invalid mode=%d total=%d data=[%d,%d) error=%d\n",
+ 			xdev->conf.qdma_drv_mode, xdev->num_vecs,
+ 			xdev->dvec_start_idx, xdev->dvec_end_idx,
+@@ -1743,20 +1761,12 @@ static int probe_one(struct pci_dev *pdev, const struct pci_device_id *id)
+ 	rv = qdma_cdev_device_init(&xpdev->cdev_cb);
+ 	if (rv < 0)
+ 		goto close_device;
+-	cdev_initialized = true;
+ 	/* Create the files for attributes in sysfs */
+-	if (conf.master_pf) {
+-		rv = sysfs_create_group(&pdev->dev.kobj,
+-				&pci_master_device_attr_group);
+-		if (rv < 0)
+-			goto cleanup_cdev;
+-	} else {
+-		rv = sysfs_create_group(&pdev->dev.kobj,
+-				&pci_device_attr_group);
+-		if (rv < 0)
+-			goto cleanup_cdev;
+-	}
+-	sysfs_created = true;
++	sysfs_group = conf.master_pf ? &pci_master_device_attr_group :
++				&pci_device_attr_group;
++	rv = sysfs_create_group(&pdev->dev.kobj, sysfs_group);
++	if (rv < 0)
++		goto cleanup_cdev;
+ 
+ 	if (sensorhub_pf0) {
+ 		rv = sensorhub_qdma_event_register(event_ctx, xdev->conf.bar_num_user);
+@@ -1774,17 +1784,9 @@ static int probe_one(struct pci_dev *pdev, const struct pci_device_id *id)
+ 
+ 	return 0;
+ remove_sysfs:
+-	if (sysfs_created) {
+-		if (conf.master_pf)
+-			sysfs_remove_group(&pdev->dev.kobj,
+-				&pci_master_device_attr_group);
+-		else
+-			sysfs_remove_group(&pdev->dev.kobj,
+-				&pci_device_attr_group);
+-	}
++	sysfs_remove_group(&pdev->dev.kobj, sysfs_group);
+ cleanup_cdev:
+-	if (cdev_initialized)
+-		qdma_cdev_device_cleanup(&xpdev->cdev_cb);
++	qdma_cdev_device_cleanup(&xpdev->cdev_cb);
+ close_device:
+ 	qdma_device_close(pdev, dev_hndl);
+ 

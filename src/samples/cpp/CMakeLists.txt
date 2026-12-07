@@ -48,6 +48,10 @@ if(IBMW_BUILD_EXAMPLES)
     add_subdirectory(iceoryx_interproc_demo)
   endif()
 
+  if(IBMW_BUILD_DMA_BROKER_EXTENSION)
+    add_subdirectory(dma_broker_npu_passthrough_demo)
+  endif()
+
   # The same two demos on the self-developed shm transport (shm_ext, no
   # RouDi). They build the iceoryx demo sources and do not link iceoryx, but
   # register IDL types, so they need dds_types.
