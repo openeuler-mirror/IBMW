@@ -177,6 +177,13 @@ toml++ v3.4.0
   MIT License
   (Required for the DMA Broker FPGA Publisher Manager)
 --------------------------------------------------------------------------------
+QDMA HBM drivers
+  https://gitcode.com/Zh155303/qdma-hbm-drivers
+  Fetched at the commit in selfdev/dma_broker/drivers/qdma/source.cmake.
+  The user-space SDK uses its MIT option; its UAPI header retains the
+  Linux syscall exception. The driver and tools retain their own notices
+  and licenses, as documented in the QDMA repository.
+--------------------------------------------------------------------------------
 
 The Python CLI and release workflow declare the following Python packages.
 They are not vendored in this source tree; include their upstream notices when

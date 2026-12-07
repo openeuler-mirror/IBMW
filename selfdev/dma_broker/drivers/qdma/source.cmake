@@ -11,6 +11,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-set(QDMA_COMMIT "b8466090b4e812e191da9e9305ffb11cb7ace768")
-set(QDMA_URL "https://codeload.github.com/Xilinx/dma_ip_drivers/zip/${QDMA_COMMIT}")
-set(QDMA_SHA256 "b2a52d7fec666a6e92caa3c64b8339e5c5fd3003aac9029d8828d6d48c938a63")
+set(QDMA_REPOSITORY "https://gitcode.com/Zh155303/qdma-hbm-drivers.git")
+set(QDMA_COMMIT "4aafbf49b2d0cda2c23fda18c8f56600ab22a151")
+# Uncompressed git archive with tar.umask=0022, not a hosting service's snapshot.
+set(QDMA_SHA256 "5e3dcebedea17deff4e7e5b019bdda69db7a64df8856f6f5565de3bde731e597")

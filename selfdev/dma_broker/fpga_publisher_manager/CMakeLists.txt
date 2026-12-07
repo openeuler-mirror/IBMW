@@ -13,14 +13,16 @@
 
 include(GetTomlPlusPlus)
 
-set(qdma_root "${CMAKE_CURRENT_SOURCE_DIR}/../drivers/qdma/local")
+include("${CMAKE_CURRENT_LIST_DIR}/../drivers/qdma/PrepareQdma.cmake")
+ibmw_prepare_qdma(qdma_source)
+set(qdma_driver "${qdma_source}/driver")
 add_library(dma_broker_stream_config STATIC source/config/stream_config.cpp)
 target_include_directories(dma_broker_stream_config PUBLIC include)
 target_compile_features(dma_broker_stream_config PUBLIC cxx_std_17)
 target_link_libraries(dma_broker_stream_config PRIVATE tomlplusplus::tomlplusplus)
 add_executable(dma-data-manager source/app/main.cpp source/device/qdma_streams.cpp
-  ${qdma_root}/sdk/qdma_npu.c)
-target_include_directories(dma-data-manager PRIVATE ${qdma_root}/include ${qdma_root}/sdk)
+  "${qdma_driver}/sdk/qdma_npu.c")
+target_include_directories(dma-data-manager PRIVATE "${qdma_driver}/include" "${qdma_driver}/sdk")
 target_include_directories(dma-data-manager SYSTEM PRIVATE ${DMA_BROKER_ASCENDCL_INCLUDE_DIR})
 target_link_libraries(dma-data-manager PRIVATE dma_broker_stream_config dma_broker::core ${DMA_BROKER_ASCENDCL_LIBRARY})
 target_compile_options(dma-data-manager PRIVATE -Wall -Wextra -Wpedantic)
@@ -28,4 +30,6 @@ if(IBMW_INSTALL OR NOT DEFINED IBMW_INSTALL)
   install(TARGETS dma-data-manager RUNTIME DESTINATION bin)
   install(DIRECTORY config/ DESTINATION share/dma_broker/fpga_publisher_manager)
   install(FILES "${tomlplusplus_SOURCE_DIR}/LICENSE" DESTINATION share/dma_broker/licenses/tomlplusplus)
+  install(FILES "${qdma_driver}/LICENSE-MIT" "${qdma_driver}/Linux-syscall-note" "${qdma_source}/COPYING"
+    DESTINATION share/dma_broker/licenses/qdma)
 endif()

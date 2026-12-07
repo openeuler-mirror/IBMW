@@ -63,15 +63,18 @@ of this sample.
 ## Build
 
 Use an AArch64 Linux SensorHub host with CMake 3.24+, a C++20 toolchain,
-Python 3, CANN, and kernel build headers matching the running kernel.
+Git, Python 3, CANN, and kernel build headers matching the running kernel.
 The Ascend kernel driver and its HAL headers must also be installed.
 Run the following commands from the IBMW source root in the same Bash shell.
 
 ### 1. Build the user-space targets
 
-The `minimal` preset is used with DMA Broker and samples enabled.
-CMake fetches the configured dependencies on the first build; neither
-ROS 2, Fast DDS, nor an external DMA Broker SDK is required.
+The `minimal` preset is used with DMA Broker and samples enabled. On first
+configuration, CMake fetches the pinned QDMA source from
+[Zh155303/qdma-hbm-drivers](https://gitcode.com/Zh155303/qdma-hbm-drivers)
+and verifies its SHA-256. The FPGA Publisher Manager uses the user-space SDK
+from that source. No manual driver download, ROS 2, Fast DDS, or external
+DMA Broker SDK is required.
 
 ```bash
 BUILD="$PWD/build-dma-broker-demo"
@@ -103,9 +106,9 @@ JOBS=2 bash "$PWD/selfdev/dma_broker/drivers/build_drivers.sh"
 ```
 
 The Selfdev script loads CANN, checks the running kernel and Ascend exports,
-builds both modules and `dma-ctl`, and runs the driver model tests. The first
-run downloads the pinned QDMA source; subsequent runs reuse its verified
-archive. It does not load drivers or start FPGA upload. `dma_broker.ko` is
+and builds IBMW's `dma_broker.ko` first. It then reuses the verified QDMA source
+cache from step 1 to build `qdma-pf.ko` and `dma-ctl` and run the driver model
+tests. It does not load drivers or start FPGA upload. `dma_broker.ko` is
 under `selfdev/dma_broker/drivers/dma_broker/`. The generated `qdma-pf.ko`
 and `dma-ctl` are under `selfdev/dma_broker/drivers/qdma/_build/bin/`.
 

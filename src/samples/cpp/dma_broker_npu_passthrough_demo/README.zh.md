@@ -54,13 +54,15 @@ CPU DDR 中转。IBMW 订阅者通过 DMA Broker 接收 HBM 中的图像帧。
 ## 环境与构建
 
 使用 AArch64 Linux SensorHub 主机，准备 CMake 3.24+、支持 C++20 的工具链、
-Python 3、CANN，以及与当前内核匹配的构建头文件。主机还需要安装 Ascend
+Git、Python 3、CANN，以及与当前内核匹配的构建头文件。主机还需要安装 Ascend
 内核驱动和 HAL 头文件。在 **IBMW 源码根目录**的同一个 Bash 终端执行以下命令。
 
 ### 1. 编译用户态程序
 
-基于官方 `minimal` 预设，开启 DMA Broker 扩展和示例。首次构建由 CMake 获取
-配置的依赖，不需要 ROS 2、Fast DDS 或外部 DMA Broker SDK。
+基于官方 `minimal` 预设，开启 DMA Broker 扩展和示例。首次配置时，CMake
+会自动从 [Zh155303/qdma-hbm-drivers](https://gitcode.com/Zh155303/qdma-hbm-drivers)
+获取固定版本的 QDMA 源码并校验 SHA-256，FPGA Publisher Manager 使用其中的
+用户态 SDK。无需手动下载驱动，也不需要 ROS 2、Fast DDS 或外部 DMA Broker SDK。
 
 ```bash
 BUILD="$PWD/build-dma-broker-demo"
@@ -90,9 +92,10 @@ cmake --build "$BUILD" --parallel 2 --target \
 JOBS=2 bash "$PWD/selfdev/dma_broker/drivers/build_drivers.sh"
 ```
 
-Selfdev 脚本加载 CANN，检查内核和 Ascend 导出符号，编译两个模块和 `dma-ctl`，
-并运行驱动模型测试。首次运行时下载固定版本的 QDMA 源码，后续复用通过校验的
-归档。本步骤不加载驱动、不启动 FPGA 上传。`dma_broker.ko` 位于
+Selfdev 脚本加载 CANN，检查内核和 Ascend 导出符号，先编译 IBMW 的
+`dma_broker.ko`，再复用步骤 1 的 QDMA 源码缓存编译 `qdma-pf.ko` 和
+`dma-ctl`，并运行驱动模型测试。本步骤不加载驱动、不启动 FPGA 上传。
+`dma_broker.ko` 位于
 `selfdev/dma_broker/drivers/dma_broker/`，生成的 `qdma-pf.ko` 和 `dma-ctl`
 位于 `selfdev/dma_broker/drivers/qdma/_build/bin/`。
 

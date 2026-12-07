@@ -32,7 +32,7 @@ mkdir -p "$qdma_work"
 exec 9>"$qdma_work/build.lock"
 flock 9
 cmake -P "$qdma/PrepareQdma.cmake"
-qdma_source="$qdma_work/source"
+qdma_source="$qdma_work/kernel-source"
 kernel=$(uname -r)
 module=${ASCEND_MODULE:-$(modinfo -n drv_devmm_host)}
 [[ -f "$module" && -r "$module" ]] || { echo "Cannot read Ascend module: $module" >&2; exit 1; }
