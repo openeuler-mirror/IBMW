@@ -25,6 +25,10 @@ all with DDS IDL / FastCDR as the primary type system.
   Iceoryx, or the optional self-developed `shm` transport
   (`IBMW_BUILD_SHM_EXTENSION`, no RouDi daemon, Linux/OHOS; see
   [usage and migration](selfdev/shm/docs/使用与迁移.md), in Chinese)
+- **DMA Broker transport** -- Optional backend for host shared-memory messaging
+  and FPGA-to-NPU image passthrough. FPGA images are written directly to Ascend
+  NPU HBM over PCIe QDMA and received by IBMW subscribers without staging in CPU
+  DDR. See the [DMA Broker extension configuration](docs/guides/user-guide.md#dma-broker-extension).
 - **Multi-driver modules** -- Bind multiple transport drivers (e.g., DDS +
   Iceoryx) to typed slots in a single module via the variadic
   `IBMW_USE_DRIVERS(...)` macro
@@ -314,7 +318,7 @@ ibmw/
     |  pkg/                     #   Package ABI (dynlib entry points)
     |  type_support/            #   Type support ABI (serialization plugins)
     extensions/                 # Pluggable extensions
-    |  transport/               #   DDS, Net (TCP/UDP), MQTT, ROS2, Iceoryx, Shm, Zenoh
+    |  transport/               #   DDS, Net (TCP/UDP), MQTT, ROS2, Iceoryx, Shm, Zenoh, DMA Broker
     |  rpc/                     #   gRPC
     |  observability/           #   Log Control, Topic Logger, OpenTelemetry
     |  management/              #   Parameter, Time Manipulator, Service
@@ -377,6 +381,7 @@ All examples are in `src/samples/cpp/` and built to `build/`.
 | `ros2_point_demo` | Zero-copy with ROS2 Plain types (geometry_msgs::Point) | DDS | app | ROS2 types (rosidl build-time) |
 | `iceoryx_inproc_demo` | Single-process Iceoryx pub/sub (RouDi managed by helper script) | Iceoryx | app | RouDi (auto-started) |
 | `iceoryx_interproc_demo` | Two-process Iceoryx pub/sub with shared-memory zero-copy | Iceoryx | app | RouDi (auto-started) |
+| [`dma_broker_npu_passthrough_demo`](src/samples/cpp/dma_broker_npu_passthrough_demo/README.md) | FPGA image queues Q0-Q2 write directly to Ascend NPU HBM over PCIe QDMA for IBMW subscribers | DMA Broker | app | SensorHub FPGA (Profile6), Ascend NPU, Linux, and CANN |
 | `multi_driver_demo` | Single module bound to **two** drivers (DDS + Iceoryx) via `IBMW_USE_DRIVERS` | DDS + Iceoryx | app, pkg | DDS + Iceoryx extensions |
 
 ## Benchmarking & Verification

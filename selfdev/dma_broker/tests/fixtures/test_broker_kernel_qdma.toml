@@ -1,0 +1,71 @@
+# Copyright (c) 2025-2026 IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+[broker]
+management_backend = "kernel"
+default_max_held_per_subscriber = 8
+
+[[pools]]
+name = "general_64k"
+kind = "general"
+chunk_size = 65536
+chunk_count = 16
+
+[[pools]]
+name = "camera0_hbm"
+dma_registration = "ascend_p2p"
+kind = "specialized"
+chunk_size = 458752
+chunk_count = 8
+payload_memory_domain = "npu_hbm"
+sharing_method = "cann"
+device_id = 0
+alignment = 64
+allocation_alignment = 8388608
+
+[[pools]]
+name = "camera1_hbm"
+dma_registration = "ascend_p2p"
+kind = "specialized"
+chunk_size = 458752
+chunk_count = 8
+payload_memory_domain = "npu_hbm"
+sharing_method = "cann"
+device_id = 0
+alignment = 64
+allocation_alignment = 8388608
+
+[[pools]]
+name = "camera2_hbm"
+dma_registration = "ascend_p2p"
+kind = "specialized"
+chunk_size = 458752
+chunk_count = 8
+payload_memory_domain = "npu_hbm"
+sharing_method = "cann"
+device_id = 0
+alignment = 64
+allocation_alignment = 8388608
+
+[[topics]]
+name = "camera/0/profile5"
+pool = "camera0_hbm"
+ros_type = "sensorhub/Profile5"
+[[topics]]
+name = "camera/1/profile5"
+pool = "camera1_hbm"
+ros_type = "sensorhub/Profile5"
+[[topics]]
+name = "camera/2/profile5"
+pool = "camera2_hbm"
+ros_type = "sensorhub/Profile5"

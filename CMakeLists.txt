@@ -134,6 +134,7 @@ cmake_dependent_option(IBMW_BUILD_MQTT_EXTENSION "IBMW build mqtt extension." OF
 cmake_dependent_option(IBMW_BUILD_ZENOH_EXTENSION "IBMW build zenoh extension." OFF "IBMW_BUILD_RUNTIME" OFF)
 cmake_dependent_option(IBMW_BUILD_ICEORYX_EXTENSION "IBMW build iceoryx extension." OFF "IBMW_BUILD_RUNTIME" OFF)
 cmake_dependent_option(IBMW_BUILD_SHM_EXTENSION "IBMW build self-developed zero-copy shm extension (iceoryx replacement, no RouDi)." OFF "IBMW_BUILD_RUNTIME" OFF)
+cmake_dependent_option(IBMW_BUILD_DMA_BROKER_EXTENSION "IBMW build the complete dma_broker FPGA/CANN transport." OFF "IBMW_BUILD_RUNTIME" OFF)
 cmake_dependent_option(IBMW_BUILD_RETAINED_LOAN_E2E "IBMW build retained-loan iceoryx E2E validator." OFF "IBMW_BUILD_RUNTIME;IBMW_BUILD_ICEORYX_EXTENSION" OFF)
 cmake_dependent_option(IBMW_BUILD_SHM_RETAINED_LOAN_E2E "IBMW build retained-loan shm E2E validator." OFF "IBMW_BUILD_RUNTIME;IBMW_BUILD_SHM_EXTENSION" OFF)
 option(IBMW_ICEORYX_USE_PACKAGE "Use a prebuilt target iceoryx package instead of FetchContent." OFF)
@@ -680,7 +681,8 @@ if(IBMW_BUILD_SHM_EXTENSION)
   endif()
   set(IBMW_SELFDEV_SHM ON)
 endif()
-if(IBMW_BUILD_RUNTIME OR IBMW_EXECUTOR_USE_SELFDEV_CORO OR IBMW_SELFDEV_SHM)
+set(IBMW_SELFDEV_DMA_BROKER ${IBMW_BUILD_DMA_BROKER_EXTENSION})
+if(IBMW_BUILD_RUNTIME OR IBMW_EXECUTOR_USE_SELFDEV_CORO OR IBMW_SELFDEV_SHM OR IBMW_SELFDEV_DMA_BROKER)
   add_subdirectory(selfdev)
 endif()
 
@@ -834,6 +836,7 @@ list(
   IBMW_BUILD_ZENOH_EXTENSION
   IBMW_BUILD_ICEORYX_EXTENSION
   IBMW_BUILD_SHM_EXTENSION
+  IBMW_BUILD_DMA_BROKER_EXTENSION
   IBMW_BUILD_OPENTELEMETRY_EXTENSION
   IBMW_BUILD_ECHO_EXTENSION
   IBMW_BUILD_ROS2_EXTENSION

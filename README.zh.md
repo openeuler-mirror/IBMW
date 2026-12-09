@@ -63,6 +63,9 @@ cmake --build build/source-fastdds2-deps --target ibmw_third_party_source_prefix
 - **零拷贝支持** —— 用于共享内存传输的 LoanedMessage API：Iceoryx，或可选的自研
   `shm` 传输（`IBMW_BUILD_SHM_EXTENSION`，无需 RouDi，Linux/OHOS，见
   [使用与迁移](selfdev/shm/docs/使用与迁移.md)）
+- **DMA Broker 传输** —— 可选后端，支持主机共享内存通信和 FPGA 到 NPU 的图像直通。
+  FPGA 图像通过 PCIe QDMA 直写 Ascend NPU HBM，再由 IBMW 订阅者接收，无需经过 CPU DDR
+  中转。见 [DMA Broker 扩展配置](docs/guides/user-guide.zh.md#dma-broker-extension)。
 - **多 Driver direct 模块** —— 明确命名的 `direct_<transport>_*`、benchmark
   或 transport-specific 零拷贝模块可通过 `IBMW_USE_DRIVERS(...)` 将多个具体
   Driver 绑定到 typed slot；普通 managed Module 应使用 transport-neutral API
@@ -324,7 +327,7 @@ ibmw/
     |  pkg/                     #   Package ABI（动态库入口）
     |  type_support/            #   Type Support ABI（序列化插件）
     extensions/                 # 可插拔 Extension
-    |  transport/               #   DDS、Net (TCP/UDP)、MQTT、ROS2、Iceoryx、Shm、Zenoh
+    |  transport/               #   DDS、Net (TCP/UDP)、MQTT、ROS2、Iceoryx、Shm、Zenoh、DMA Broker
     |  rpc/                     #   gRPC
     |  observability/           #   Log Control、Topic Logger、OpenTelemetry
     |  management/              #   Parameter、Time Manipulator、Service
@@ -387,6 +390,7 @@ ibmw/
 | `ros2_point_demo` | 使用 ROS2 Plain 类型的零拷贝（geometry_msgs::Point） | DDS | app | ROS2 类型（rosidl 构建期） |
 | `iceoryx_inproc_demo` | 单进程 Iceoryx Pub/Sub（RouDi 由辅助脚本管理） | Iceoryx | app | RouDi（自动启动） |
 | `iceoryx_interproc_demo` | 双进程 Iceoryx Pub/Sub，共享内存零拷贝 | Iceoryx | app | RouDi（自动启动） |
+| [`dma_broker_npu_passthrough_demo`](src/samples/cpp/dma_broker_npu_passthrough_demo/README.zh.md) | FPGA 的 Q0–Q2 三路图像经 PCIe QDMA 直写 Ascend NPU HBM，由 IBMW 订阅者接收 | DMA Broker | app | SensorHub FPGA（Profile6）、Ascend NPU、Linux 和 CANN |
 | `multi_driver_demo` | 单个 Module 通过 `IBMW_USE_DRIVERS` 绑定 **两个** Driver（DDS + Iceoryx） | DDS + Iceoryx | app, pkg | DDS + Iceoryx extensions |
 
 ## Benchmark 与验证

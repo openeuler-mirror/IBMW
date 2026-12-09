@@ -34,6 +34,7 @@ if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
   option(IBMW_SELFDEV_CONCURRENT "Build selfdev concurrent." ON)
   option(IBMW_EXECUTOR_USE_SELFDEV_CORO "Build selfdev coro." ON)
   option(IBMW_SELFDEV_SHM "Build selfdev shm (zero-copy shared memory transport)." ON)
+  option(IBMW_SELFDEV_DMA_BROKER "Build the complete dma_broker FPGA/CANN components." OFF)
   # Benchmarks against oneTBB / libunifex / backward-cpp (see bench/).
   option(IBMW_SELFDEV_BUILD_BENCH "Build selfdev performance benchmarks." OFF)
   set(IBMW_BUILD_WITH_WERROR ON)
@@ -122,6 +123,10 @@ endif()
 # runtime); shm is used by the shm transport extension only.
 if(IBMW_SELFDEV_SHM)
   add_subdirectory(shm)
+endif()
+
+if(IBMW_SELFDEV_DMA_BROKER)
+  add_subdirectory(dma_broker)
 endif()
 
 # Standalone only: an IBMW build never configures the benchmarks.
